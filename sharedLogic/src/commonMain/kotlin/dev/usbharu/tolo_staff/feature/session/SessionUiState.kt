@@ -7,6 +7,7 @@ data class SessionUiState(
     val environmentName: String = "",
     val tenantSubdomain: String = "",
     val tenantId: String = "",
+    val tenantUrlInput: String = "",
     val events: List<SessionEventOption> = emptyList(),
     val selectedEventId: String? = null,
     val pendingEventId: String? = null,
@@ -15,6 +16,7 @@ data class SessionUiState(
 
 enum class SessionPhase {
     RESTORING,
+    TENANT_INPUT,
     AUTH_REQUIRED,
     AUTHORIZING,
     LOADING,

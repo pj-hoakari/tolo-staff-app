@@ -27,6 +27,7 @@ class SessionViewModel(
 ) : StateEffectViewModel<SessionUiState, Unit>(
     initialState = SessionUiState(
         environmentName = environment.displayName,
+        tenantUrlInput = environment.tenantUrl,
     ),
     coroutineContext = coroutineContext,
 ) {
@@ -51,6 +52,56 @@ class SessionViewModel(
         } else {
             resolveTenant()
         }
+    }
+
+    fun showTenantInput() {
+        resolveJob?.cancel()
+        loadJob?.cancel()
+        tenantResolved = false
+        loadedSubject = null
+        updateState {
+            it.copy(
+                phase = SessionPhase.TENANT_INPUT,
+                tenantUrlInput = it.tenantUrlInput.ifBlank { environment.tenantUrl },
+                events = emptyList(),
+                selectedEventId = null,
+                pendingEventId = null,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun submitTenantUrl(input: String) {
+        val normalized = normalizeTenantUrl(input)
+        if (normalized.isEmpty()) {
+            updateState {
+                it.copy(
+                    phase = SessionPhase.TENANT_INPUT,
+                    errorMessage = "テナントURLを入力してください",
+                )
+            }
+            return
+        }
+        updateState {
+            it.copy(
+                phase = SessionPhase.TENANT_INPUT,
+                tenantUrlInput = normalized,
+                errorMessage = null,
+            )
+        }
+        resolveTenant(normalized)
+    }
+
+    private fun normalizeTenantUrl(input: String): String {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) {
+            return ""
+        }
+        if (trimmed.contains("://")) {
+            return trimmed
+        }
+        val scheme = environment.tenantUrl.substringBefore("://", "http")
+        return "$scheme://$trimmed"
     }
 
     fun beginEventExchange(eventId: String) {
@@ -121,18 +172,20 @@ class SessionViewModel(
                     AuthPhase.ERROR,
                     -> {
                         loadedSubject = null
-                        updateState {
-                            it.copy(
-                                phase = SessionPhase.AUTH_REQUIRED,
-                                events = emptyList(),
-                                selectedEventId = null,
-                                pendingEventId = null,
-                                errorMessage = if (authState.phase == AuthPhase.ERROR) {
-                                    "ログインに失敗しました"
-                                } else {
-                                    null
-                                },
-                            )
+                        if (currentState.phase != SessionPhase.TENANT_INPUT) {
+                            updateState {
+                                it.copy(
+                                    phase = SessionPhase.AUTH_REQUIRED,
+                                    events = emptyList(),
+                                    selectedEventId = null,
+                                    pendingEventId = null,
+                                    errorMessage = if (authState.phase == AuthPhase.ERROR) {
+                                        "ログインに失敗しました"
+                                    } else {
+                                        null
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -165,14 +218,15 @@ class SessionViewModel(
         }
     }
 
-    private fun resolveTenant() {
+    private fun resolveTenant(tenantUrl: String = environment.tenantUrl) {
         if (resolveJob?.isActive == true) {
             return
         }
         resolveJob = viewModelScope.launch {
             updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
+            val previousTenantId = currentState.tenantId
             try {
-                val urls = environment.resolveUrls()
+                val urls = environment.copy(tenantUrl = tenantUrl).resolveUrls()
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
                 operationsSession.bindTenant(tenant.tenantId)
@@ -180,20 +234,31 @@ class SessionViewModel(
                     it.copy(
                         tenantSubdomain = tenant.subdomain,
                         tenantId = tenant.tenantId,
+                        tenantUrlInput = tenantUrl,
                         errorMessage = null,
                     )
                 }
                 logger.info {
                     "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}"
                 }
+                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
+                    logger.info {
+                        "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
+                    }
+                    authRepository.logout()
+                }
                 onTenantResolved()
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
-                logger.warn(throwable) { "Failed to resolve the app session: environment=${environment.id}" }
+                logger.warn(throwable) { "Failed to resolve the app session: environment=${environment.id}, tenantUrl=$tenantUrl" }
                 updateState {
                     it.copy(
-                        phase = SessionPhase.ERROR,
+                        phase = if (tenantUrl != environment.tenantUrl) {
+                            SessionPhase.TENANT_INPUT
+                        } else {
+                            SessionPhase.ERROR
+                        },
                         errorMessage = throwable.message ?: "接続先の解決に失敗しました",
                     )
                 }

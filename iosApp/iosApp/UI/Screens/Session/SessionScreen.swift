@@ -11,10 +11,16 @@ struct SessionRootView: View {
             switch wrapper.state.phase {
             case .restoring, .loading, .authorizing, .exchangingEvent:
                 SessionLoadingView(state: wrapper.state)
+            case .tenantInput:
+                TenantInputView(
+                    state: wrapper.state,
+                    onSubmit: wrapper.submitTenantUrl
+                )
             case .authRequired:
                 AuthRequiredView(
                     state: wrapper.state,
-                    onLogin: { auth.login(tenantId: wrapper.state.tenantId) }
+                    onLogin: { auth.login(tenantId: wrapper.state.tenantId) },
+                    onChangeTenant: wrapper.showTenantInput
                 )
             case .eventSelection:
                 EventSelectionView(
@@ -23,7 +29,10 @@ struct SessionRootView: View {
                     onRetry: wrapper.onRetry
                 )
             case .ready:
-                AppShellScreen(onLogout: { auth.logout() })
+                AppShellScreen(
+                    onLogout: { auth.logout() },
+                    onChangeTenant: wrapper.showTenantInput
+                )
             case .error:
                 SessionErrorView(
                     state: wrapper.state,
@@ -95,6 +104,7 @@ private struct SessionLoadingView: View {
 private struct AuthRequiredView: View {
     let state: SessionUiState
     let onLogin: () -> Void
+    let onChangeTenant: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
@@ -116,9 +126,58 @@ private struct AuthRequiredView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(state.tenantId.isEmpty)
                 .accessibilityIdentifier("auth_login_button")
+            Button("接続先を変更", action: onChangeTenant)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("auth_change_tenant_button")
         }
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+private struct TenantInputView: View {
+    let state: SessionUiState
+    let onSubmit: (String) -> Void
+    @State private var tenantUrl = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("test.tolo.localhost", text: $tenantUrl)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .accessibilityIdentifier("tenant_input_field")
+                } header: {
+                    Text("テナントURL")
+                } footer: {
+                    Text("接続するテナントのURLを入力してください。サブドメインからテナントを解決します。")
+                }
+
+                if let error = state.errorMessage, !error.isEmpty {
+                    Section {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                Section {
+                    Button("接続する") {
+                        onSubmit(tenantUrl)
+                    }
+                    .disabled(tenantUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("tenant_input_submit")
+                }
+            }
+            .navigationTitle("接続先を選択")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                if tenantUrl.isEmpty {
+                    tenantUrl = state.tenantUrlInput
+                }
+            }
+        }
     }
 }
 

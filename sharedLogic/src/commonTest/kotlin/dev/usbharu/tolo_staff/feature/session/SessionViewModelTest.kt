@@ -15,6 +15,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -157,6 +158,57 @@ class SessionViewModelTest {
     }
 
     @Test
+    fun `resolves the tenant entered on the tenant input screen`() = runTest {
+        val tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One")))
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = tenantDirectory,
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        viewModel.showTenantInput()
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.TENANT_INPUT, viewModel.uiState.value.phase)
+        assertEquals("https://test.example.com", viewModel.uiState.value.tenantUrlInput)
+
+        viewModel.submitTenantUrl("other.example.com")
+        advanceUntilIdle()
+
+        assertEquals("other", tenantDirectory.lastSubdomain)
+        assertEquals("https://other.example.com", viewModel.uiState.value.tenantUrlInput)
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `keeps the tenant input screen when the entered tenant URL is invalid`() = runTest {
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        viewModel.showTenantInput()
+        viewModel.submitTenantUrl("not-a-tenant")
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.TENANT_INPUT, viewModel.uiState.value.phase)
+        assertNotNull(viewModel.uiState.value.errorMessage)
+        viewModel.clear()
+    }
+
+    @Test
     fun `reports resolution failures`() = runTest {
         val viewModel = SessionViewModel(
             environment = environment,
@@ -207,7 +259,11 @@ class SessionViewModelTest {
         private val events: List<TenantEvent> = emptyList(),
         private val error: Throwable? = null,
     ) : TenantDirectory {
+        var lastSubdomain: String? = null
+            private set
+
         override suspend fun resolveTenant(subdomain: String): TenantIdentity {
+            lastSubdomain = subdomain
             error?.let { throw it }
             return TenantIdentity(subdomain = subdomain, tenantId = "tenant-1")
         }

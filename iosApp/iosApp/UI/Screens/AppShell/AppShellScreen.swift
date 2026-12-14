@@ -4,12 +4,15 @@ import SharedLogic
 struct AppShellScreen: View {
     @StateObject private var wrapper: AppShellViewModelWrapper
     private let onLogout: () -> Void
+    private let onChangeTenant: () -> Void
 
     init(
         onLogout: @escaping () -> Void = {},
+        onChangeTenant: @escaping () -> Void = {},
         wrapper: AppShellViewModelWrapper = AppShellViewModelWrapper()
     ) {
         self.onLogout = onLogout
+        self.onChangeTenant = onChangeTenant
         _wrapper = StateObject(wrappedValue: wrapper)
     }
 
@@ -17,6 +20,7 @@ struct AppShellScreen: View {
         AppShellContentView(
             state: wrapper.state,
             onLogout: onLogout,
+            onChangeTenant: onChangeTenant,
             onTabSelected: wrapper.onTabSelected,
             onHomeInstructionSelected: wrapper.onHomeInstructionSelected,
             onPlacementChangeConfirmed: wrapper.onPlacementChangeConfirmed,
@@ -53,6 +57,7 @@ struct AppShellScreen: View {
 struct AppShellContentView: View {
     let state: AppShellUiState
     var onLogout: () -> Void = {}
+    var onChangeTenant: () -> Void = {}
     var onTabSelected: (AppTab) -> Void = { _ in }
     var onHomeInstructionSelected: () -> Void = {}
     var onPlacementChangeConfirmed: () -> Void = {}
@@ -136,7 +141,15 @@ struct AppShellContentView: View {
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
-                            CurrentStaffHeaderIconView(currentStaff: state.currentStaff)
+                            Menu {
+                                Button("接続先を変更", systemImage: "building.2") {
+                                    onChangeTenant()
+                                }
+                                .accessibilityIdentifier("app_shell_change_tenant")
+                            } label: {
+                                CurrentStaffHeaderIconView(currentStaff: state.currentStaff)
+                            }
+                            .accessibilityIdentifier("app_shell_account_menu")
                         }
                         ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
                             Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)

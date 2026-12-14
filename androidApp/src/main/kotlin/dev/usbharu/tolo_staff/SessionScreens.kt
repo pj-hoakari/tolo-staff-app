@@ -15,6 +15,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,7 +23,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -73,6 +76,11 @@ internal fun ToloStaffAndroidRoot(
         SessionPhase.EXCHANGING_EVENT,
         -> SessionLoadingScreen(state)
 
+        SessionPhase.TENANT_INPUT -> TenantInputScreen(
+            state = state,
+            onSubmit = sessionViewModel::submitTenantUrl,
+        )
+
         SessionPhase.AUTH_REQUIRED -> AuthRequiredScreen(
             state = state,
             onLogin = {
@@ -81,6 +89,7 @@ internal fun ToloStaffAndroidRoot(
                     launch = authLauncher::launch,
                 )
             },
+            onChangeTenant = sessionViewModel::showTenantInput,
         )
 
         SessionPhase.EVENT_SELECTION -> EventSelectionScreen(
@@ -101,6 +110,7 @@ internal fun ToloStaffAndroidRoot(
 private fun AuthRequiredScreen(
     state: SessionUiState,
     onLogin: () -> Unit,
+    onChangeTenant: () -> Unit,
 ) {
     MaterialTheme {
         Box(
@@ -132,6 +142,53 @@ private fun AuthRequiredScreen(
                     enabled = sessionTenantReady(state),
                 ) {
                     Text("ログイン")
+                }
+                Button(onClick = onChangeTenant) {
+                    Text("接続先を変更")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TenantInputScreen(
+    state: SessionUiState,
+    onSubmit: (String) -> Unit,
+) {
+    var tenantUrl by remember(state.tenantUrlInput) { mutableStateOf(state.tenantUrlInput) }
+    MaterialTheme {
+        Scaffold { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ScreenHeader(
+                    title = "接続先を選択",
+                    description = "接続するテナントのURLを入力してください。サブドメインからテナントを解決します。",
+                )
+                OutlinedTextField(
+                    value = tenantUrl,
+                    onValueChange = { tenantUrl = it },
+                    label = { Text("テナントURL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.errorMessage?.takeIf(String::isNotBlank)?.let { message ->
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = { onSubmit(tenantUrl) },
+                    enabled = tenantUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("接続する")
                 }
             }
         }

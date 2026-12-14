@@ -38,6 +38,14 @@ final class SessionViewModelWrapper: ObservableObject {
         viewModel.retry()
     }
 
+    func showTenantInput() {
+        viewModel.showTenantInput()
+    }
+
+    func submitTenantUrl(_ tenantUrl: String) {
+        viewModel.submitTenantUrl(input: tenantUrl)
+    }
+
     deinit {
         stateJob?.cancel(cause: nil)
         viewModel.clear()
