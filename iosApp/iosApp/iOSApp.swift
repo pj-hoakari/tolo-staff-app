@@ -4,6 +4,11 @@ import SharedLogic
 @main
 struct iOSApp: App {
     init() {
+        let authRepository = AuthRepository()
+        authRepository.restore(
+            restoredTokens: IOSKeychainAuthVault().load(),
+            nowEpochSeconds: Int64(Date().timeIntervalSince1970)
+        )
         KoinInitializer.shared.start(
             scope: OperationsScope(
                 eventId: "",
@@ -12,7 +17,8 @@ struct iOSApp: App {
                 tenantAccessToken: "",
                 accessToken: ""
             ),
-            environment: Self.deploymentEnvironment
+            environment: Self.deploymentEnvironment,
+            authRepository: authRepository
         )
     }
 
