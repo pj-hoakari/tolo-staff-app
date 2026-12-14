@@ -15,6 +15,7 @@ import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
+import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
@@ -62,6 +63,11 @@ fun grpcOperationsModule(
         )
     }
     single<ConnectCommunicationClient> { get<ConnectClients>().event }
+    single {
+        FirestoreTokenIssuer(
+            realtime = get<ConnectCommunicationClient>().realtimeFetchService,
+        )
+    }
     single<TenantDirectory> {
         val clients = get<ConnectClients>()
         GrpcTenantDirectory(

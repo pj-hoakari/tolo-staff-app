@@ -7,6 +7,9 @@ import dev.usbharu.tolo_staff.feature.contactchat.ContactChatViewModel
 import dev.usbharu.tolo_staff.feature.sample.SampleViewModel
 import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
+import dev.usbharu.tolo_staff.streaming.FirestoreOperationsChangeNotifier
+import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
+import dev.usbharu.tolo_staff.streaming.OperationsSession
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
@@ -24,4 +27,10 @@ class KoinHelper : KoinComponent {
     fun getAuthRepository(): AuthRepository = get()
 
     fun getDeploymentEnvironment(): DeploymentEnvironment = get()
+
+    fun getFirestoreTokenIssuer(): FirestoreTokenIssuer = get()
+
+    fun getFirestoreOperationsChangeNotifier(): FirestoreOperationsChangeNotifier = get()
+
+    fun getOperationsSession(): OperationsSession = get()
 }
