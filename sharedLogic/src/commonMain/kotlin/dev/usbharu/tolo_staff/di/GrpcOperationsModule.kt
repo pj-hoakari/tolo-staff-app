@@ -5,6 +5,7 @@ import dev.usbharu.tolo_staff.feature.appshell.EventRepository
 import dev.usbharu.tolo_staff.feature.appshell.GrpcAssignmentStatusService
 import dev.usbharu.tolo_staff.feature.appshell.NoOpReportRepository
 import dev.usbharu.tolo_staff.feature.appshell.ReportRepository
+import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.GrpcContactChatService
 import dev.usbharu.tolo_staff.feature.session.SessionEventRepository
@@ -75,7 +76,13 @@ fun grpcOperationsModule(
             tenantClient = clients.tenant,
         )
     }
-    single<MembershipDirectory> { GrpcMembershipDirectory(grpcClient = get<ConnectClients>().tenant) }
+    single<MembershipDirectory> {
+        val authRepository = get<AuthRepository>()
+        GrpcMembershipDirectory(
+            grpcClient = get<ConnectClients>().tenant,
+            currentSubject = { authRepository.state.value.subject },
+        )
+    }
     single<OperationsChangeNotifier> { changeNotifier() }
     single<ReportRepository> { NoOpReportRepository() }
     single<EventRepository> { SessionEventRepository(session = get()) }

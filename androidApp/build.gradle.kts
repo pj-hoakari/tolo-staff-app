@@ -12,6 +12,17 @@ kotlin {
         jvmTarget = JvmTarget.JVM_17
     }
 }
+configurations.configureEach {
+    // Firebase Firestore pulls grpc-okhttp 1.62.2 while kotlinx-rpc brings
+    // grpc-core 1.79.0. Align all io.grpc modules to avoid NoSuchMethodError
+    // when Firestore opens its watch stream.
+    resolutionStrategy.eachDependency {
+        if (requested.group == "io.grpc") {
+            useVersion("1.79.0")
+        }
+    }
+}
+
 dependencies {
     implementation(projects.sharedLogic) {
         exclude(group = "io.grpc", module = "grpc-protobuf-lite")
@@ -58,6 +69,14 @@ android {
             "TOLO_STAGING_GATEWAY_URL" to "tolo.staging.gatewayUrl",
             "TOLO_STAGING_ISSUER_URL" to "tolo.staging.issuerUrl",
             "TOLO_STAGING_RESOURCE_BASE_URL" to "tolo.staging.resourceBaseUrl",
+            "TOLO_FIREBASE_PROJECT_ID" to "tolo.firebase.projectId",
+            "TOLO_FIREBASE_APP_ID" to "tolo.firebase.appId",
+            "TOLO_FIREBASE_API_KEY" to "tolo.firebase.apiKey",
+            "TOLO_FIREBASE_SENDER_ID" to "tolo.firebase.senderId",
+            "TOLO_FIREBASE_USE_EMULATOR" to "tolo.firebase.useEmulator",
+            "TOLO_FIREBASE_EMULATOR_HOST" to "tolo.firebase.emulatorHost",
+            "TOLO_FIREBASE_FIRESTORE_PORT" to "tolo.firebase.firestorePort",
+            "TOLO_FIREBASE_AUTH_PORT" to "tolo.firebase.authPort",
         ).forEach { (field, key) ->
             val value = localValue(key, if (field == "TOLO_ENVIRONMENT_ID") "local" else "")
             buildConfigField("String", field, "\"$value\"")

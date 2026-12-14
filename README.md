@@ -83,6 +83,22 @@ TOLO_STAGING_RESOURCE_BASE_URL=https:/$()/api.example.com
 In xcconfig files `//` starts a comment, so the empty `$()` is needed to keep
 `https://` intact.
 
+Staging uses the real Firebase project `tolo-staging-9acec`. Set the Firebase
+values alongside the staging URLs:
+
+```properties
+# Android local.properties / iOS Config.local.xcconfig (with $() escaping)
+TOLO_FIREBASE_PROJECT_ID=tolo-staging-9acec
+TOLO_FIREBASE_APP_ID=<app id for this platform>
+TOLO_FIREBASE_API_KEY=<api key>
+TOLO_FIREBASE_SENDER_ID=742483075689
+TOLO_FIREBASE_USE_EMULATOR=NO
+```
+
+On iOS, `FirebaseCore` requires an app ID registered for the iOS bundle; a web
+app ID is rejected. Android accepts the web app ID, but a registered Android app
+ID is preferable.
+
 The app signs in through the IdP with Authorization Code + PKCE. It does not read
 access tokens from build configuration. The current tenant is resolved from the
 tenant URL, and the event access token is issued when an event is selected.

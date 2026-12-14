@@ -12,12 +12,16 @@ import dev.usbharu.tolo_staff.runtime.EnvironmentCatalog
 import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.OperationsFirebaseBootstrap
 import dev.usbharu.tolo_staff.streaming.OperationsScope
+import dev.usbharu.tolo_staff.streaming.OperationsStreamingConfig
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        OperationsFirebaseBootstrap().initialize(applicationContext)
         val environment = deploymentEnvironment()
+        OperationsFirebaseBootstrap().initialize(
+            context = applicationContext,
+            config = firebaseConfig(environment),
+        )
         val urls = environment.resolveUrls()
         val authRepository = AuthRepository()
         val oidcCoordinator = AndroidOidcCoordinator(
@@ -49,6 +53,21 @@ class MainActivity : ComponentActivity() {
             )
             else -> defaultDeploymentEnvironment()
         }
+
+    private fun firebaseConfig(environment: DeploymentEnvironment): OperationsStreamingConfig {
+        val useEmulator = environment.isDebugOnly ||
+            BuildConfig.TOLO_FIREBASE_USE_EMULATOR.equals("true", ignoreCase = true)
+        return OperationsStreamingConfig(
+            enabled = useEmulator,
+            host = BuildConfig.TOLO_FIREBASE_EMULATOR_HOST.ifBlank { "10.0.2.2" },
+            port = BuildConfig.TOLO_FIREBASE_FIRESTORE_PORT.ifBlank { "8081" }.toIntOrNull() ?: 8081,
+            authPort = BuildConfig.TOLO_FIREBASE_AUTH_PORT.ifBlank { "9099" }.toIntOrNull() ?: 9099,
+            projectId = BuildConfig.TOLO_FIREBASE_PROJECT_ID.ifBlank { "demo-tolo" },
+            applicationId = BuildConfig.TOLO_FIREBASE_APP_ID.ifBlank { "1:1234567890:tolostaff:streaming" },
+            apiKey = BuildConfig.TOLO_FIREBASE_API_KEY.ifBlank { "fake-api-key" },
+            senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID.ifBlank { "1234567890" },
+        )
+    }
 }
 
 @Preview
