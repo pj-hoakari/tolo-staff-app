@@ -57,6 +57,32 @@ values. iOS reads the matching `TOLO_*` values from
 committed `iosApp/Configuration/Config.xcconfig` contains empty staging and
 Firebase values only.
 
+The current staging deployment at `https://test.tolo.mercuryksm.net` uses
+`https://api.tolo.mercuryksm.net` as the gateway and
+`https://auth.tolo.mercuryksm.net` as the issuer. Its IdP expects the resource
+host `https://api.example.com`, so set the resource override too:
+
+```properties
+# Android local.properties
+tolo.environmentId=staging
+tolo.staging.tenantUrl=https\://test.tolo.mercuryksm.net
+tolo.staging.gatewayUrl=https\://api.tolo.mercuryksm.net
+tolo.staging.issuerUrl=https\://auth.tolo.mercuryksm.net
+tolo.staging.resourceBaseUrl=https\://api.example.com
+```
+
+```properties
+# iOS Config.local.xcconfig
+TOLO_ENVIRONMENT_ID=staging
+TOLO_STAGING_TENANT_URL=https:/$()/test.tolo.mercuryksm.net
+TOLO_STAGING_GATEWAY_URL=https:/$()/api.tolo.mercuryksm.net
+TOLO_STAGING_ISSUER_URL=https:/$()/auth.tolo.mercuryksm.net
+TOLO_STAGING_RESOURCE_BASE_URL=https:/$()/api.example.com
+```
+
+In xcconfig files `//` starts a comment, so the empty `$()` is needed to keep
+`https://` intact.
+
 The app signs in through the IdP with Authorization Code + PKCE. It does not read
 access tokens from build configuration. The current tenant is resolved from the
 tenant URL, and the event access token is issued when an event is selected.
