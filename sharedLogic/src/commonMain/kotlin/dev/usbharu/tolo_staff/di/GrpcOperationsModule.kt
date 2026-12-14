@@ -37,9 +37,10 @@ fun grpcOperationsModule(
 ): Module = module {
     single { defaultOperationsPollingConfig() }
     single { get<DeploymentEnvironment>().resolveUrls() }
+    single { OperationsSession(get<OperationsScope>()) }
     single {
         val urls = get<DeploymentUrls>()
-        val scope = get<OperationsScope>()
+        val session = get<OperationsSession>()
         fun client(metadataProvider: GrpcMetadataProvider) =
             GrpcCommunicationClient(
                 host = urls.gatewayHost,
@@ -50,12 +51,21 @@ fun grpcOperationsModule(
 
         GrpcClients(
             public = client(NoOpGrpcMetadataProvider),
-            tenant = client(scope.tenantGrpcMetadataProvider()),
-            event = client(scope.eventGrpcMetadataProvider()),
+            tenant = client(
+                GrpcMetadataProvider {
+                    val token = session.current.tenantAccessToken
+                    if (token.isBlank()) emptyMap() else mapOf("authorization" to "Bearer $token")
+                },
+            ),
+            event = client(
+                GrpcMetadataProvider {
+                    val token = session.current.accessToken
+                    if (token.isBlank()) emptyMap() else mapOf("authorization" to "Bearer $token")
+                },
+            ),
         )
     }
     single<GrpcCommunicationClient> { get<GrpcClients>().event }
-    single { OperationsSession(get<OperationsScope>()) }
     single<TenantDirectory> {
         val clients = get<GrpcClients>()
         GrpcTenantDirectory(

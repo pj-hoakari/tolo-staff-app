@@ -24,6 +24,23 @@ class OperationsSession(
     val current: OperationsScope
         get() = _scope.value
 
+    fun bindTenant(tenantId: String) {
+        require(tenantId.isNotBlank()) { "tenantId must not be blank" }
+        val previous = _scope.value
+        _scope.value = previous.copy(tenantId = tenantId)
+        logger.info { "Bound tenant session: tenantId=$tenantId, previousTenantId=${previous.tenantId}" }
+    }
+
+    fun updateTenantAccessToken(token: String) {
+        _scope.value = _scope.value.copy(tenantAccessToken = token)
+        logger.debug { "Updated tenant access token: tokenBlank=${token.isBlank()}" }
+    }
+
+    fun updateEventAccessToken(token: String) {
+        _scope.value = _scope.value.copy(accessToken = token)
+        logger.debug { "Updated event access token: tokenBlank=${token.isBlank()}" }
+    }
+
     fun bind(tenantId: String, eventId: String, eventName: String = "") {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }

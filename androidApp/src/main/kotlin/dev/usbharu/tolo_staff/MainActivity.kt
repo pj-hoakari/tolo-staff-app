@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import dev.usbharu.tolo_staff.di.KoinInitializer
+import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.EnvironmentCatalog
 import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
@@ -16,6 +17,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         OperationsFirebaseBootstrap().initialize(applicationContext)
+        val environment = deploymentEnvironment()
+        val urls = environment.resolveUrls()
+        val authRepository = AuthRepository()
+        val oidcCoordinator = AndroidOidcCoordinator(
+            context = applicationContext,
+            issuerUrl = urls.issuerUrl,
+            resourceBaseUrl = urls.resourceBaseUrl,
+            repository = authRepository,
+        )
         KoinInitializer.start(
             scope = OperationsScope(
                 eventId = BuildConfig.TOLO_EVENT_ID,
@@ -23,11 +33,12 @@ class MainActivity : ComponentActivity() {
                 tenantAccessToken = BuildConfig.TOLO_TENANT_ACCESS_TOKEN,
                 accessToken = BuildConfig.TOLO_ACCESS_TOKEN,
             ),
-            environment = deploymentEnvironment(),
+            environment = environment,
+            authRepository = authRepository,
         )
 
         setContent {
-            ToloStaffAndroidRoot()
+            ToloStaffAndroidRoot(oidcCoordinator = oidcCoordinator)
         }
     }
 

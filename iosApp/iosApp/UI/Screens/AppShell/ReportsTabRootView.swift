@@ -98,25 +98,30 @@ struct ReportsTabRootView: View {
     private var reportTypeSelection: some View {
         List {
             Section("報告種別") {
-                ForEach(state.reportTypes, id: \.id) { type in
-                    Button {
-                        onTypeSelected(type.id)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(type.title)
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                            Text(type.detailText)
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                if state.reportTypes.isEmpty {
+                    Text("報告機能は現在利用できません")
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(state.reportTypes, id: \.id) { type in
+                        Button {
+                            onTypeSelected(type.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(type.title)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text(type.detailText)
+                                    .font(.subheadline)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44, alignment: .center)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(minHeight: 44, alignment: .center)
-                        .padding(.vertical, 6)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("report_type_\(type.id)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("report_type_\(type.id)")
                 }
             }
 

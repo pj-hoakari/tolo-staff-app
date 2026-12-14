@@ -18,6 +18,7 @@ dependencies {
     }
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.appauth.android)
     implementation(libs.grpc.okhttp)
     implementation(libs.koin.core)
 
@@ -44,6 +45,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appAuthRedirectScheme"] = "dev.usbharu.tolostaff"
 
         val localProperties = Properties().apply {
             rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(::load)

@@ -10,6 +10,7 @@ import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
 
 @Composable
 fun ToloStaffAndroidApp(
+    onLogout: () -> Unit = {},
     viewModel: AppShellViewModel = remember { KoinHelper().getAppShellViewModel() }
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -46,5 +47,6 @@ fun ToloStaffAndroidApp(
         onContactDraftChanged = viewModel::onContactDraftChanged,
         onContactSendClicked = viewModel::onContactSendClicked,
         onCurrentStaffSelected = viewModel::onCurrentStaffSelected,
+        onLogout = onLogout,
     )
 }

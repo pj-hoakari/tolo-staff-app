@@ -9,7 +9,7 @@ import dev.usbharu.tolo_staff.feature.contactchat.toUiMessage
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.CurrentStaffMember
 import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
-import dev.usbharu.tolo_staff.streaming.MockCurrentStaffSession
+import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.NoOpOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.OperationAssignment
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
@@ -41,7 +41,7 @@ class AppShellViewModel(
     ),
     private val dataSource: OperationsStreamDataSource = NoOpOperationsStreamDataSource(),
     private val contactChatService: ContactChatService = NoOpContactChatService(),
-    private val currentStaffSession: CurrentStaffSession = MockCurrentStaffSession(),
+    private val currentStaffSession: CurrentStaffSession = AuthenticatedCurrentStaffSession(),
     private val reportRepository: ReportRepository = NoOpReportRepository(),
     private val assignmentStatusService: AssignmentStatusService = NoOpAssignmentStatusService(),
     coroutineContext: CoroutineContext = Dispatchers.Default
@@ -1073,23 +1073,7 @@ class AppShellViewModel(
                 OperationInstructionStatus.ACTIVE -> "対応中"
             }
 
-        fun defaultReportTypes(): List<ReportTypeUiModel> = listOf(
-            ReportTypeUiModel(
-                id = "queue",
-                title = "導線報告",
-                detailText = "入場列や人の流れ、混雑状況を本部へ共有します。",
-            ),
-            ReportTypeUiModel(
-                id = "incident",
-                title = "トラブル報告",
-                detailText = "来場者対応や設備異常など、即時共有が必要な事項を報告します。",
-            ),
-            ReportTypeUiModel(
-                id = "handover",
-                title = "引き継ぎ報告",
-                detailText = "次の担当者や本部へ、現場状況と注意点を引き継ぎます。",
-            ),
-        )
+        fun defaultReportTypes(): List<ReportTypeUiModel> = emptyList()
 
         fun OperationInstruction.toTarget(
             pointsById: Map<String, OperationPoint>,

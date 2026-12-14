@@ -146,16 +146,9 @@ private fun PlacementSummaryCard(overview: AppShellHomeOverview) {
                 Text(overview.placementName, fontWeight = FontWeight.SemiBold)
             }
         }
-        Text(overview.placementDetail, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = overview.mapState.venueName,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            text = "緯度 ${overview.mapState.latitude}, 経度 ${overview.mapState.longitude}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (overview.placementDetail.isNotBlank()) {
+            Text(overview.placementDetail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

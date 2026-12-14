@@ -1,5 +1,7 @@
 package dev.usbharu.tolo_staff.feature.session
 
+import dev.usbharu.tolo_staff.feature.auth.AuthPhase
+import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.tenant.MembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantEvent
@@ -7,15 +9,19 @@ import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
-import kotlinx.coroutines.Dispatchers
 
 class SessionViewModel(
     private val environment: DeploymentEnvironment,
     private val tenantDirectory: TenantDirectory,
     private val membershipDirectory: MembershipDirectory,
+    private val authRepository: AuthRepository,
+    private val currentStaffSession: dev.usbharu.tolo_staff.streaming.CurrentStaffSession,
     private val operationsSession: OperationsSession,
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : StateEffectViewModel<SessionUiState, Unit>(
@@ -26,28 +32,50 @@ class SessionViewModel(
 ) {
     private val logger = AppLogger.withTag("SessionViewModel")
     private var resolveJob: Job? = null
-    private var resolvedTenantSubdomain: String = ""
+    private var loadJob: Job? = null
+    private var tenantResolved = false
+    private var loadedSubject: String? = null
+
+    val tenantIdForLogin: String
+        get() = currentState.tenantId
 
     init {
-        resolve()
+        observeAuthState()
+        resolveTenant()
     }
 
     fun retry() {
-        resolve()
+        loadedSubject = null
+        if (tenantResolved) {
+            onTenantResolved()
+        } else {
+            resolveTenant()
+        }
     }
 
-    fun selectEvent(eventId: String) {
+    fun beginEventExchange(eventId: String) {
         val event = currentState.events.firstOrNull { it.eventId == eventId } ?: run {
             logger.warn { "Selected event is not in the current list: eventId=$eventId" }
             return
         }
-        val subdomain = resolvedTenantSubdomain
-        if (subdomain.isBlank()) {
-            logger.warn { "Cannot select an event before the tenant is resolved: eventId=$eventId" }
+        updateState {
+            it.copy(
+                phase = SessionPhase.EXCHANGING_EVENT,
+                pendingEventId = event.eventId,
+                errorMessage = null,
+            )
+        }
+        logger.info { "Started event access exchange: eventId=${event.eventId}, name=${event.name}" }
+    }
+
+    fun completeEventExchange(eventId: String, accessToken: String) {
+        val event = currentState.events.firstOrNull { it.eventId == eventId } ?: run {
+            failEventExchange("イベント情報を取得できませんでした")
             return
         }
+        operationsSession.updateEventAccessToken(accessToken)
         operationsSession.bind(
-            tenantId = currentTenantId,
+            tenantId = currentState.tenantId,
             eventId = event.eventId,
             eventName = event.name,
         )
@@ -55,78 +83,110 @@ class SessionViewModel(
             it.copy(
                 phase = SessionPhase.READY,
                 selectedEventId = event.eventId,
+                pendingEventId = null,
                 errorMessage = null,
             )
         }
-        logger.info { "Selected event: subdomain=$subdomain, eventId=${event.eventId}, name=${event.name}" }
+        logger.info { "Completed event access exchange: eventId=${event.eventId}" }
     }
 
-    private var currentTenantId: String = ""
+    fun failEventExchange(message: String) {
+        logger.warn { "Event access exchange failed: message=$message" }
+        updateState {
+            it.copy(
+                phase = SessionPhase.EVENT_SELECTION,
+                pendingEventId = null,
+                errorMessage = message,
+            )
+        }
+    }
 
-    private fun resolve() {
-        if (currentState.phase == SessionPhase.LOADING && resolveJob?.isActive == true) {
+    private fun observeAuthState() {
+        authRepository.state
+            .onEach { authState ->
+                when (authState.phase) {
+                    AuthPhase.RESTORING -> if (currentState.phase == SessionPhase.LOADING) {
+                        updateState { it.copy(phase = SessionPhase.RESTORING) }
+                    }
+
+                    AuthPhase.AUTHENTICATED -> onAuthenticated(authState.subject)
+                    AuthPhase.AUTHORIZING -> updateState {
+                        it.copy(
+                            phase = SessionPhase.AUTHORIZING,
+                            errorMessage = null,
+                        )
+                    }
+
+                    AuthPhase.SIGNED_OUT,
+                    AuthPhase.ERROR,
+                    -> {
+                        loadedSubject = null
+                        updateState {
+                            it.copy(
+                                phase = SessionPhase.AUTH_REQUIRED,
+                                events = emptyList(),
+                                selectedEventId = null,
+                                pendingEventId = null,
+                                errorMessage = if (authState.phase == AuthPhase.ERROR) {
+                                    "ログインに失敗しました"
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun onAuthenticated(subject: String?) {
+        if (!tenantResolved) {
             return
         }
-        resolveJob?.cancel()
-        updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
+        val tenantToken = authRepository.validTenantAccessToken()
+        if (tenantToken.isNullOrBlank()) {
+            authRepository.fail(dev.usbharu.tolo_staff.feature.auth.AuthFailure.SESSION_EXPIRED)
+            return
+        }
+        operationsSession.updateTenantAccessToken(tenantToken)
+        if (loadedSubject == subject) {
+            return
+        }
+        loadedSubject = subject
+        loadMembershipAndEvents()
+    }
+
+    private fun onTenantResolved() {
+        when (authRepository.state.value.phase) {
+            AuthPhase.AUTHENTICATED -> onAuthenticated(authRepository.state.value.subject)
+            AuthPhase.RESTORING -> updateState { it.copy(phase = SessionPhase.RESTORING) }
+            else -> updateState { it.copy(phase = SessionPhase.AUTH_REQUIRED) }
+        }
+    }
+
+    private fun resolveTenant() {
+        if (resolveJob?.isActive == true) {
+            return
+        }
         resolveJob = viewModelScope.launch {
+            updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
             try {
                 val urls = environment.resolveUrls()
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
-                currentTenantId = tenant.tenantId
-                resolvedTenantSubdomain = tenant.subdomain
-                val membership = membershipDirectory.getMyMembership()
-                require(membership.tenantId == tenant.tenantId) {
-                    "Membership tenant does not match the resolved tenant: membershipTenantId=${membership.tenantId}, resolvedTenantId=${tenant.tenantId}"
+                tenantResolved = true
+                operationsSession.bindTenant(tenant.tenantId)
+                updateState {
+                    it.copy(
+                        tenantSubdomain = tenant.subdomain,
+                        tenantId = tenant.tenantId,
+                        errorMessage = null,
+                    )
                 }
-                val events = tenantDirectory.listEvents(tenant.tenantId)
-                    .filter { it.eventId in membership.assignedEventIds }
-                val options = events.map(TenantEvent::toOption)
                 logger.info {
-                    "Resolved session: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}, events=${options.size}"
+                    "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}"
                 }
-                when {
-                    options.isEmpty() -> {
-                        updateState {
-                            it.copy(
-                                phase = SessionPhase.ERROR,
-                                tenantSubdomain = tenant.subdomain,
-                                events = emptyList(),
-                                errorMessage = "担当イベントがありません",
-                            )
-                        }
-                    }
-
-                    options.size == 1 -> {
-                        operationsSession.bind(
-                            tenantId = tenant.tenantId,
-                            eventId = options.single().eventId,
-                            eventName = options.single().name,
-                        )
-                        updateState {
-                            it.copy(
-                                phase = SessionPhase.READY,
-                                tenantSubdomain = tenant.subdomain,
-                                events = options,
-                                selectedEventId = options.single().eventId,
-                                errorMessage = null,
-                            )
-                        }
-                        logger.info { "Auto-selected the only event: eventId=${options.single().eventId}" }
-                    }
-
-                    else -> {
-                        updateState {
-                            it.copy(
-                                phase = SessionPhase.EVENT_SELECTION,
-                                tenantSubdomain = tenant.subdomain,
-                                events = options,
-                                selectedEventId = null,
-                                errorMessage = null,
-                            )
-                        }
-                    }
-                }
+                onTenantResolved()
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
@@ -135,6 +195,76 @@ class SessionViewModel(
                     it.copy(
                         phase = SessionPhase.ERROR,
                         errorMessage = throwable.message ?: "接続先の解決に失敗しました",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun loadMembershipAndEvents() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
+            try {
+                val tenantId = currentState.tenantId
+                val membership = membershipDirectory.getMyMembership()
+                require(membership.tenantId == tenantId) {
+                    "Membership tenant does not match the resolved tenant: membershipTenantId=${membership.tenantId}, resolvedTenantId=$tenantId"
+                }
+                currentStaffSession.updateAuthenticatedStaff(
+                    staffId = membership.userId,
+                    displayName = membership.displayName,
+                    roleLabel = when (membership.tenantRole) {
+                        dev.usbharu.tolo_staff.feature.tenant.TenantRole.OWNER -> "オーナー"
+                        dev.usbharu.tolo_staff.feature.tenant.TenantRole.STAFF -> "スタッフ"
+                        dev.usbharu.tolo_staff.feature.tenant.TenantRole.ADMIN -> "管理者"
+                        dev.usbharu.tolo_staff.feature.tenant.TenantRole.UNKNOWN -> null
+                    },
+                )
+                val events = tenantDirectory.listEvents(tenantId)
+                    .filter { it.eventId in membership.assignedEventIds }
+                val options = events.map(TenantEvent::toOption)
+                logger.info {
+                    "Loaded events: tenantId=$tenantId, assignedEvents=${options.size}"
+                }
+                when {
+                    options.isEmpty() -> updateState {
+                        it.copy(
+                            phase = SessionPhase.ERROR,
+                            events = emptyList(),
+                            errorMessage = "担当イベントがありません",
+                        )
+                    }
+
+                    options.size == 1 -> {
+                        updateState {
+                            it.copy(
+                                phase = SessionPhase.EVENT_SELECTION,
+                                events = options,
+                                selectedEventId = null,
+                                errorMessage = null,
+                            )
+                        }
+                        beginEventExchange(options.single().eventId)
+                    }
+
+                    else -> updateState {
+                        it.copy(
+                            phase = SessionPhase.EVENT_SELECTION,
+                            events = options,
+                            selectedEventId = null,
+                            errorMessage = null,
+                        )
+                    }
+                }
+            } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) { "Failed to load membership and events: tenantId=${currentState.tenantId}" }
+                updateState {
+                    it.copy(
+                        phase = SessionPhase.ERROR,
+                        errorMessage = throwable.message ?: "イベント情報の取得に失敗しました",
                     )
                 }
             }

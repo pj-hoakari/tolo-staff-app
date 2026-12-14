@@ -79,6 +79,13 @@ private struct ContactThreadListView: View {
 
     var body: some View {
         List {
+            if state.threads.isEmpty && state.formerAssignments.isEmpty {
+                Section {
+                    Text("表示できる連絡はありません")
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section("現在の連絡") {
                 ForEach(state.threads.filter { !$0.isFormerAssignment }, id: \.id) { thread in
                     contactThreadRow(thread)

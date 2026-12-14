@@ -1,5 +1,7 @@
 package dev.usbharu.tolo_staff.feature.session
 
+import dev.usbharu.tolo_staff.feature.auth.AuthRepository
+import dev.usbharu.tolo_staff.feature.auth.AuthTokens
 import dev.usbharu.tolo_staff.feature.tenant.MembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantEvent
@@ -8,6 +10,7 @@ import dev.usbharu.tolo_staff.feature.tenant.TenantIdentity
 import dev.usbharu.tolo_staff.feature.tenant.TenantMembership
 import dev.usbharu.tolo_staff.feature.tenant.TenantRole
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
+import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import kotlin.test.Test
@@ -34,11 +37,16 @@ class SessionViewModelTest {
                 events = listOf(event("event-1", "One")),
             ),
             membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = operationsSession,
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
 
         advanceUntilIdle()
+
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        viewModel.completeEventExchange("event-1", "event-token")
 
         assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
         assertEquals("event-1", viewModel.uiState.value.selectedEventId)
@@ -60,6 +68,8 @@ class SessionViewModelTest {
                 ),
             ),
             membershipDirectory = FakeMembershipDirectory(setOf("event-1", "event-2")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = operationsSession,
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
@@ -70,8 +80,9 @@ class SessionViewModelTest {
         assertEquals(2, viewModel.uiState.value.events.size)
         assertEquals("", operationsSession.current.eventId)
 
-        viewModel.selectEvent("event-2")
-        advanceUntilIdle()
+        viewModel.beginEventExchange("event-2")
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        viewModel.completeEventExchange("event-2", "event-token")
 
         assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
         assertEquals("event-2", operationsSession.current.eventId)
@@ -91,15 +102,38 @@ class SessionViewModelTest {
                 ),
             ),
             membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = operationsSession,
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
 
         advanceUntilIdle()
 
-        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
         assertEquals(listOf("event-1"), viewModel.uiState.value.events.map { it.eventId })
+        viewModel.completeEventExchange("event-1", "event-token")
+        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
         assertEquals("event-1", operationsSession.current.eventId)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `requires login before loading events`() = runTest {
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = AuthRepository().apply { restoreWithoutSession() },
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        assertEquals("tenant-1", viewModel.tenantIdForLogin)
         viewModel.clear()
     }
 
@@ -109,6 +143,8 @@ class SessionViewModelTest {
             environment = environment,
             tenantDirectory = FakeTenantDirectory(events = emptyList()),
             membershipDirectory = FakeMembershipDirectory(emptySet()),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = OperationsSession(OperationsScope()),
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
@@ -126,6 +162,8 @@ class SessionViewModelTest {
             environment = environment,
             tenantDirectory = FakeTenantDirectory(error = IllegalStateException("network down")),
             membershipDirectory = FakeMembershipDirectory(emptySet()),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = OperationsSession(OperationsScope()),
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
@@ -135,6 +173,16 @@ class SessionViewModelTest {
         assertEquals(SessionPhase.ERROR, viewModel.uiState.value.phase)
         assertEquals("network down", viewModel.uiState.value.errorMessage)
         viewModel.clear()
+    }
+
+    private fun authenticatedRepository(): AuthRepository = AuthRepository().apply {
+        authenticate(
+            AuthTokens(
+                tenantAccessToken = "tenant-token",
+                tenantExpiresAtEpochSeconds = Long.MAX_VALUE,
+                subject = "user-1",
+            )
+        )
     }
 
     private fun event(id: String, name: String): TenantEvent = TenantEvent(

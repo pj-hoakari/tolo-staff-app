@@ -6,14 +6,20 @@ data class SessionUiState(
     val phase: SessionPhase = SessionPhase.LOADING,
     val environmentName: String = "",
     val tenantSubdomain: String = "",
+    val tenantId: String = "",
     val events: List<SessionEventOption> = emptyList(),
     val selectedEventId: String? = null,
+    val pendingEventId: String? = null,
     val errorMessage: String? = null,
 )
 
 enum class SessionPhase {
+    RESTORING,
+    AUTH_REQUIRED,
+    AUTHORIZING,
     LOADING,
     EVENT_SELECTION,
+    EXCHANGING_EVENT,
     READY,
     ERROR,
 }

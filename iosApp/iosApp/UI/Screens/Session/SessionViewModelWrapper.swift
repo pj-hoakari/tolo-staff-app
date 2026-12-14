@@ -22,8 +22,16 @@ final class SessionViewModelWrapper: ObservableObject {
         }
     }
 
-    func onEventSelected(_ eventId: String) {
-        viewModel.selectEvent(eventId: eventId)
+    func beginEventExchange(_ eventId: String) {
+        viewModel.beginEventExchange(eventId: eventId)
+    }
+
+    func completeEventExchange(_ eventId: String, accessToken: String) {
+        viewModel.completeEventExchange(eventId: eventId, accessToken: accessToken)
+    }
+
+    func failEventExchange(_ message: String) {
+        viewModel.failEventExchange(message: message)
     }
 
     func onRetry() {

@@ -14,5 +14,31 @@
 	<string>$(TOLO_STAGING_ISSUER_URL)</string>
 	<key>ToloStagingResourceBaseUrl</key>
 	<string>$(TOLO_STAGING_RESOURCE_BASE_URL)</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>auth.tolo.localhost</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.usbharu.tolostaff.oidc</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dev.usbharu.tolostaff</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

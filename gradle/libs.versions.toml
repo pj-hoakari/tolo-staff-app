@@ -15,6 +15,7 @@ coroutines = "1.11.0"
 gitliveFirebase = "2.4.0"
 junit = "4.13.2"
 koin = "4.2.1"
+appauthAndroid = "0.11.1"
 kotlin = "2.3.21"
 kotlinx-serialization = "1.9.0"
 kotlinx-datetime = "0.8.0"
@@ -28,6 +29,7 @@ grpc = "1.79.0"
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
 koin-core = { module = "io.insert-koin:koin-core", version.ref = "koin" }
+appauth-android = { module = "net.openid:appauth", version.ref = "appauthAndroid" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }

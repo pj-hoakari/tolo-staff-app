@@ -1,0 +1,232 @@
+import AppAuth
+import AuthenticationServices
+import Foundation
+import SharedLogic
+import UIKit
+
+@MainActor
+final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private let repository: AuthRepository
+    private let issuer: URL
+    private let resourceBaseUrl: String
+    private let clientId = "tolo-staff-mobile"
+    private let redirectUri = "dev.usbharu.tolostaff:/oauth2redirect"
+    private let scopes = ["openid", "profile", "tenant.read", "events.read", "events.operate"]
+    private let audience = "backend-api"
+    private let vault = IOSKeychainAuthVault()
+    private var authorizationFlow: OIDExternalUserAgentSession?
+    private var discoveredConfiguration: OIDServiceConfiguration?
+
+    init(
+        repository: AuthRepository = KoinHelper().getAuthRepository(),
+        environment: DeploymentEnvironment = KoinHelper().getDeploymentEnvironment()
+    ) {
+        self.repository = repository
+        let urls = environment.resolveUrls()
+        self.issuer = URL(string: urls.issuerUrl)!
+        self.resourceBaseUrl = urls.resourceBaseUrl
+        super.init()
+    }
+
+    func restore() {
+        let now = Int64(Date().timeIntervalSince1970)
+        repository.restore(
+            restoredTokens: vault.load(),
+            nowEpochSeconds: now
+        )
+    }
+
+    func login(tenantId: String) {
+        repository.startAuthorization()
+        guard let redirect = URL(string: redirectUri) else {
+            repository.fail(failure: .configuration)
+            return
+        }
+        OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { [weak self] configuration, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let configuration, error == nil else {
+                    repository.fail(failure: .configuration)
+                    return
+                }
+                discoveredConfiguration = configuration
+                let request = OIDAuthorizationRequest(
+                    configuration: configuration,
+                    clientId: clientId,
+                    clientSecret: nil,
+                    scopes: scopes,
+                    redirectURL: redirect,
+                    responseType: OIDResponseTypeCode,
+                    additionalParameters: [
+                        "audience": audience,
+                        "resource": tenantResource(tenantId),
+                    ]
+                )
+                guard let presenter = Self.presentingViewController() else {
+                    repository.fail(failure: .configuration)
+                    return
+                }
+                authorizationFlow = OIDAuthState.authState(byPresenting: request, presenting: presenter) { [weak self] state, error in
+                    Task { @MainActor [weak self] in
+                        self?.completeAuthorization(state: state, error: error)
+                    }
+                }
+            }
+        }
+    }
+
+    func exchangeEventAccess(tenantId: String, eventId: String) async throws -> String {
+        let tenantToken = try await ensureTenantToken()
+        let configuration = try await discoverIfNeeded()
+        let response = try await postToken(configuration.tokenEndpoint, parameters: [
+            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "subject_token": tenantToken,
+            "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+            "client_id": clientId,
+            "audience": audience,
+            "resource": eventResource(tenantId: tenantId, eventId: eventId),
+            "scope": "events.read events.operate",
+        ])
+        guard let token = response["access_token"] as? String else {
+            throw OIDCError.invalidResponse
+        }
+        return token
+    }
+
+    func logout() {
+        vault.delete()
+        repository.logout()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        Self.presentingViewController()?.view.window ?? ASPresentationAnchor()
+    }
+
+    private func completeAuthorization(state: OIDAuthState?, error: Error?) {
+        guard error == nil,
+              let tokenResponse = state?.lastTokenResponse,
+              let tenantToken = tokenResponse.accessToken else {
+            repository.fail(failure: .authorization)
+            return
+        }
+        guard let subject = Self.subject(from: tokenResponse.idToken ?? tenantToken) else {
+            repository.fail(failure: .authorization)
+            return
+        }
+        let now = Int64(Date().timeIntervalSince1970)
+        let tokens = AuthTokens(
+            tenantAccessToken: tenantToken,
+            tenantExpiresAtEpochSeconds: Int64(tokenResponse.accessTokenExpirationDate?.timeIntervalSince1970 ?? Double(now + 900)),
+            refreshToken: tokenResponse.refreshToken,
+            idToken: tokenResponse.idToken,
+            subject: subject
+        )
+        do {
+            try vault.save(tokens)
+            repository.authenticate(newTokens: tokens)
+        } catch {
+            repository.fail(failure: .sessionExpired)
+        }
+    }
+
+    private func ensureTenantToken() async throws -> String {
+        if let token = repository.validTenantAccessToken(nowEpochSeconds: Int64(Date().timeIntervalSince1970), leewaySeconds: 30) {
+            return token
+        }
+        guard let tokens = repository.currentTokens() else {
+            throw OIDCError.sessionExpired
+        }
+        guard let refreshToken = tokens.refreshToken else {
+            throw OIDCError.sessionExpired
+        }
+        let configuration = try await discoverIfNeeded()
+        let response = try await postToken(configuration.tokenEndpoint, parameters: [
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+            "client_id": clientId,
+        ])
+        guard let tenantToken = response["access_token"] as? String else {
+            throw OIDCError.invalidResponse
+        }
+        let now = Int64(Date().timeIntervalSince1970)
+        let refreshed = AuthTokens(
+            tenantAccessToken: tenantToken,
+            tenantExpiresAtEpochSeconds: now + Int64(response["expires_in"] as? Int ?? 900),
+            refreshToken: response["refresh_token"] as? String ?? refreshToken,
+            idToken: response["id_token"] as? String ?? tokens.idToken,
+            subject: tokens.subject
+        )
+        try vault.save(refreshed)
+        repository.updateTokens(newTokens: refreshed)
+        return refreshed.tenantAccessToken
+    }
+
+    private func discoverIfNeeded() async throws -> OIDServiceConfiguration {
+        if let discoveredConfiguration {
+            return discoveredConfiguration
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { configuration, error in
+                if let configuration {
+                    continuation.resume(returning: configuration)
+                } else {
+                    continuation.resume(throwing: error ?? OIDCError.invalidConfiguration)
+                }
+            }
+        }
+    }
+
+    private func postToken(_ endpoint: URL, parameters: [String: String]) async throws -> [String: Any] {
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = parameters.map { key, value in
+            "\(key.urlFormEncoded)=\(value.urlFormEncoded)"
+        }.sorted().joined(separator: "&").data(using: .utf8)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, 200..<300 ~= http.statusCode,
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw OIDCError.invalidResponse
+        }
+        return object
+    }
+
+    private func tenantResource(_ tenantId: String) -> String {
+        "\(resourceBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/tenants/\(tenantId)"
+    }
+
+    private func eventResource(tenantId: String, eventId: String) -> String {
+        "\(tenantResource(tenantId))/events/\(eventId)"
+    }
+
+    private static func subject(from jwt: String) -> String? {
+        let segments = jwt.split(separator: ".")
+        guard segments.count > 1 else { return nil }
+        var payload = String(segments[1]).replacing("-", with: "+").replacing("_", with: "/")
+        payload += String(repeating: "=", count: (4 - payload.count % 4) % 4)
+        guard let data = Data(base64Encoded: payload),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return json["sub"] as? String
+    }
+
+    private static func presentingViewController() -> UIViewController? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        var controller = scene?.keyWindow?.rootViewController
+        while let presented = controller?.presentedViewController {
+            controller = presented
+        }
+        return controller
+    }
+
+    private enum OIDCError: Error {
+        case invalidConfiguration
+        case invalidResponse
+        case sessionExpired
+    }
+}
+
+private extension String {
+    var urlFormEncoded: String {
+        addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "+&="))) ?? self
+    }
+}

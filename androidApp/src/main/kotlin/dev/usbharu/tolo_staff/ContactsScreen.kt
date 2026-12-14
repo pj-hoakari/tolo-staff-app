@@ -43,6 +43,16 @@ internal fun ContactThreadListScreen(
                 description = "現在のスレッドと新規連絡の開始",
             )
         }
+        if (state.threads.isEmpty() && state.formerAssignments.isEmpty()) {
+            item {
+                SectionCard {
+                    Text(
+                        "表示できる連絡はありません",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         if (state.threads.any { !it.isFormerAssignment }) {
             item { Text("現在の連絡", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(state.threads.filter { !it.isFormerAssignment }, key = { it.id }) { thread ->

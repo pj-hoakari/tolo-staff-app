@@ -3,14 +3,20 @@ import SharedLogic
 
 struct AppShellScreen: View {
     @StateObject private var wrapper: AppShellViewModelWrapper
+    private let onLogout: () -> Void
 
-    init(wrapper: AppShellViewModelWrapper = AppShellViewModelWrapper()) {
+    init(
+        onLogout: @escaping () -> Void = {},
+        wrapper: AppShellViewModelWrapper = AppShellViewModelWrapper()
+    ) {
+        self.onLogout = onLogout
         _wrapper = StateObject(wrappedValue: wrapper)
     }
 
     var body: some View {
         AppShellContentView(
             state: wrapper.state,
+            onLogout: onLogout,
             onTabSelected: wrapper.onTabSelected,
             onHomeInstructionSelected: wrapper.onHomeInstructionSelected,
             onPlacementChangeConfirmed: wrapper.onPlacementChangeConfirmed,
@@ -46,6 +52,7 @@ struct AppShellScreen: View {
 
 struct AppShellContentView: View {
     let state: AppShellUiState
+    var onLogout: () -> Void = {}
     var onTabSelected: (AppTab) -> Void = { _ in }
     var onHomeInstructionSelected: () -> Void = {}
     var onPlacementChangeConfirmed: () -> Void = {}
@@ -130,6 +137,10 @@ struct AppShellContentView: View {
                     .toolbar {
                         ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
                             CurrentStaffHeaderIconView(currentStaff: state.currentStaff)
+                        }
+                        ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
+                            Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
+                                .accessibilityIdentifier("auth_logout_button")
                         }
                     }
                 }

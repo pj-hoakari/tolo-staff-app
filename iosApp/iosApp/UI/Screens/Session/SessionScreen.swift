@@ -3,20 +3,26 @@ import SharedLogic
 
 struct SessionRootView: View {
     @StateObject private var wrapper = SessionViewModelWrapper()
+    @StateObject private var auth = AuthCoordinatorHolder()
 
     var body: some View {
         Group {
             switch wrapper.state.phase {
-            case .loading:
+            case .restoring, .loading, .authorizing, .exchangingEvent:
                 SessionLoadingView(state: wrapper.state)
+            case .authRequired:
+                AuthRequiredView(
+                    state: wrapper.state,
+                    onLogin: { auth.login(tenantId: wrapper.state.tenantId) }
+                )
             case .eventSelection:
                 EventSelectionView(
                     state: wrapper.state,
-                    onEventSelected: wrapper.onEventSelected,
+                    onEventSelected: wrapper.beginEventExchange,
                     onRetry: wrapper.onRetry
                 )
             case .ready:
-                AppShellScreen()
+                AppShellScreen(onLogout: { auth.logout() })
             case .error:
                 SessionErrorView(
                     state: wrapper.state,
@@ -24,6 +30,18 @@ struct SessionRootView: View {
                 )
             default:
                 EmptyView()
+            }
+        }
+        .task(id: wrapper.state.pendingEventId) {
+            guard let eventId = wrapper.state.pendingEventId else { return }
+            do {
+                let token = try await auth.exchangeEventAccess(
+                    tenantId: wrapper.state.tenantId,
+                    eventId: eventId
+                )
+                wrapper.completeEventExchange(eventId, accessToken: token)
+            } catch {
+                wrapper.failEventExchange(error.localizedDescription)
             }
         }
     }
@@ -44,6 +62,36 @@ private struct SessionLoadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
+    }
+}
+
+private struct AuthRequiredView: View {
+    let state: SessionUiState
+    let onLogin: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.badge.key.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.tint)
+            Text("Tolo Staff")
+                .font(.largeTitle)
+                .bold()
+            Text("イベントの情報を見るにはログインしてください。")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            if let error = state.errorMessage, !error.isEmpty {
+                Text(error)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+            Button("ログイン", action: onLogin)
+                .buttonStyle(.borderedProminent)
+                .disabled(state.tenantId.isEmpty)
+                .accessibilityIdentifier("auth_login_button")
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -73,6 +121,13 @@ private struct EventSelectionView: View {
                     }
                 } footer: {
                     Text("担当するイベントを選ぶと、現場の情報を読み込みます。")
+                }
+
+                if let error = state.errorMessage, !error.isEmpty {
+                    Section {
+                        Text(error)
+                            .foregroundStyle(.red)
+                    }
                 }
 
                 Section {

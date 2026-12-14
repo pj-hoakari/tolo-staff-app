@@ -1,5 +1,7 @@
 package dev.usbharu.tolo_staff
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +19,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,29 +35,111 @@ import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.feature.tenant.TenantEventStatus
 
 @Composable
-fun ToloStaffAndroidRoot(
+internal fun ToloStaffAndroidRoot(
+    oidcCoordinator: AndroidOidcCoordinator,
     sessionViewModel: SessionViewModel = remember { KoinHelper().getSessionViewModel() },
 ) {
     val state by sessionViewModel.uiState.collectAsState()
+    val authLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        oidcCoordinator.handleAuthorizationResult(result.data)
+    }
 
-    DisposableEffect(sessionViewModel) {
-        onDispose { sessionViewModel.clear() }
+    DisposableEffect(sessionViewModel, oidcCoordinator) {
+        onDispose {
+            sessionViewModel.clear()
+            oidcCoordinator.close()
+        }
+    }
+
+    LaunchedEffect(state.pendingEventId, state.tenantId) {
+        val eventId = state.pendingEventId ?: return@LaunchedEffect
+        runCatching {
+            oidcCoordinator.exchangeEventAccess(state.tenantId, eventId)
+        }.onSuccess { accessToken ->
+            sessionViewModel.completeEventExchange(eventId, accessToken)
+        }.onFailure { throwable ->
+            sessionViewModel.failEventExchange(
+                throwable.message ?: "イベントの認可に失敗しました"
+            )
+        }
     }
 
     when (state.phase) {
-        SessionPhase.LOADING -> SessionLoadingScreen(state)
+        SessionPhase.RESTORING,
+        SessionPhase.AUTHORIZING,
+        SessionPhase.LOADING,
+        SessionPhase.EXCHANGING_EVENT,
+        -> SessionLoadingScreen(state)
+
+        SessionPhase.AUTH_REQUIRED -> AuthRequiredScreen(
+            state = state,
+            onLogin = {
+                oidcCoordinator.beginAuthorization(
+                    tenantId = sessionViewModel.tenantIdForLogin,
+                    launch = authLauncher::launch,
+                )
+            },
+        )
+
         SessionPhase.EVENT_SELECTION -> EventSelectionScreen(
             state = state,
-            onEventSelected = sessionViewModel::selectEvent,
+            onEventSelected = sessionViewModel::beginEventExchange,
             onRetry = sessionViewModel::retry,
         )
-        SessionPhase.READY -> ToloStaffAndroidApp()
+
+        SessionPhase.READY -> ToloStaffAndroidApp(onLogout = oidcCoordinator::logout)
         SessionPhase.ERROR -> SessionErrorScreen(
             state = state,
             onRetry = sessionViewModel::retry,
         )
     }
 }
+
+@Composable
+private fun AuthRequiredScreen(
+    state: SessionUiState,
+    onLogin: () -> Unit,
+) {
+    MaterialTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    "Tolo Staff",
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                Text(
+                    "イベントの情報を見るにはログインしてください。",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                state.errorMessage?.takeIf(String::isNotBlank)?.let { message ->
+                    Text(
+                        message,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Button(
+                    onClick = onLogin,
+                    enabled = sessionTenantReady(state),
+                ) {
+                    Text("ログイン")
+                }
+            }
+        }
+    }
+}
+
+private fun sessionTenantReady(state: SessionUiState): Boolean =
+    state.tenantId.isNotBlank()
 
 @Composable
 private fun SessionLoadingScreen(state: SessionUiState) {
