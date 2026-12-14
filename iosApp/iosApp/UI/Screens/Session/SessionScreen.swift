@@ -4,6 +4,7 @@ import SharedLogic
 struct SessionRootView: View {
     @StateObject private var wrapper = SessionViewModelWrapper()
     @StateObject private var auth = AuthCoordinatorHolder()
+    @State private var deliveryWatcher = FirestoreDeliveryWatcher()
 
     var body: some View {
         Group {
@@ -43,6 +44,32 @@ struct SessionRootView: View {
             } catch {
                 wrapper.failEventExchange(error.localizedDescription)
             }
+        }
+        .onChange(of: deliveryWatcherKey, initial: true) { _, _ in
+            updateDeliveryWatcher()
+        }
+        .onDisappear {
+            deliveryWatcher.stop()
+        }
+    }
+
+    private var deliveryWatcherKey: String {
+        guard wrapper.state.phase == .ready else { return "" }
+        return "\(wrapper.state.tenantId)|\(wrapper.state.selectedEventId ?? "")"
+    }
+
+    private func updateDeliveryWatcher() {
+        guard wrapper.state.phase == .ready,
+              let eventId = wrapper.state.selectedEventId,
+              !eventId.isEmpty else {
+            deliveryWatcher.stop()
+            return
+        }
+        deliveryWatcher.start(
+            eventId: eventId,
+            tenantId: wrapper.state.tenantId
+        ) { tenantId, eventId in
+            try await auth.exchangeEventAccess(tenantId: tenantId, eventId: eventId)
         }
     }
 }

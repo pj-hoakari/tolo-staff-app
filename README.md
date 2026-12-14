@@ -42,6 +42,57 @@ The app signs in through the IdP with Authorization Code + PKCE. It does not rea
 access tokens from build configuration. The current tenant is resolved from the
 tenant URL, and the event access token is issued when an event is selected.
 
+### Firebase / Firestore realtime delivery notifications (iOS)
+
+The iOS app listens to `deliveryNotifications/{eventId}` in Firestore. The
+backend issues a Firebase custom token through
+`tolo.realtime.v1.RealtimeFetchService/IssueFirestoreToken`, and the app signs in
+with it before starting the snapshot listener. The event access token is
+refreshed before it expires so token reissue keeps working.
+
+Firebase settings are injected through `Info.plist` from these xcconfig values:
+
+```properties
+TOLO_FIREBASE_PROJECT_ID=
+TOLO_FIREBASE_APP_ID=
+TOLO_FIREBASE_API_KEY=
+TOLO_FIREBASE_SENDER_ID=
+TOLO_FIREBASE_USE_EMULATOR=
+TOLO_FIREBASE_EMULATOR_HOST=
+TOLO_FIREBASE_FIRESTORE_PORT=
+TOLO_FIREBASE_AUTH_PORT=
+```
+
+Local builds fall back to the emulator defaults (`projectId=demo-tolo`,
+`127.0.0.1`, Firestore `8081`, Auth `9099`, dummy app ID / API key / sender ID).
+The committed `Config.xcconfig` intentionally contains empty defaults. Put
+staging or production Firebase values in `Config.local.xcconfig` or inject them
+from CI, and set `TOLO_FIREBASE_USE_EMULATOR=NO` for those environments. The
+Firebase project must match the project used by the realtime backend that signs
+the custom tokens.
+
+To try the iOS listener with the Firebase Emulator Suite:
+
+1. Start the emulators, including the Emulator UI:
+
+   ```sh
+   firebase emulators:start --project demo-tolo --only auth,firestore
+   ```
+
+2. Start the local backend with its Firebase emulator settings so
+   `IssueFirestoreToken` signs tokens for `demo-tolo`.
+3. Run the iOS app, sign in, and select an event.
+4. In the Emulator UI (`http://127.0.0.1:4000/firestore`), create or update
+   `deliveryNotifications/{eventId}` with a string field `latestDeliveryId`.
+   Changing the value should refresh the operations data in the app.
+5. For a physical device, set `TOLO_FIREBASE_EMULATOR_HOST` to the Mac's LAN IP
+   in `Config.local.xcconfig` and allow the local network permission prompt.
+   The Firebase emulators must listen on an address reachable from the device.
+
+The app does not log Firebase custom tokens or event access tokens. When
+debugging, look for the `FirestoreDeliveryWatcher` and
+`FirestoreOperationsChangeNotifier` categories instead.
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
