@@ -4,14 +4,13 @@ import SharedLogic
 @main
 struct iOSApp: App {
     init() {
-        let processEnvironment = ProcessInfo.processInfo.environment
         KoinInitializer.shared.start(
             scope: OperationsScope(
-                eventId: processEnvironment["TOLO_EVENT_ID"] ?? "",
+                eventId: "",
                 eventName: "",
-                tenantId: processEnvironment["TOLO_TENANT_ID"] ?? "",
-                tenantAccessToken: processEnvironment["TOLO_TENANT_ACCESS_TOKEN"] ?? "",
-                accessToken: processEnvironment["TOLO_ACCESS_TOKEN"] ?? ""
+                tenantId: "",
+                tenantAccessToken: "",
+                accessToken: ""
             ),
             environment: Self.deploymentEnvironment
         )

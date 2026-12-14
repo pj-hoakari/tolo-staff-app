@@ -54,10 +54,6 @@ android {
             localProperties.getProperty(key)?.takeIf { it.isNotBlank() } ?: default
 
         listOf(
-            "TOLO_EVENT_ID" to "tolo.eventId",
-            "TOLO_TENANT_ID" to "tolo.tenantId",
-            "TOLO_TENANT_ACCESS_TOKEN" to "tolo.tenantAccessToken",
-            "TOLO_ACCESS_TOKEN" to "tolo.accessToken",
             "TOLO_ENVIRONMENT_ID" to "tolo.environmentId",
             "TOLO_STAGING_TENANT_URL" to "tolo.staging.tenantUrl",
             "TOLO_STAGING_GATEWAY_URL" to "tolo.staging.gatewayUrl",

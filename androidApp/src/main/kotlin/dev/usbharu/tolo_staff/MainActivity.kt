@@ -27,12 +27,7 @@ class MainActivity : ComponentActivity() {
             repository = authRepository,
         )
         KoinInitializer.start(
-            scope = OperationsScope(
-                eventId = BuildConfig.TOLO_EVENT_ID,
-                tenantId = BuildConfig.TOLO_TENANT_ID,
-                tenantAccessToken = BuildConfig.TOLO_TENANT_ACCESS_TOKEN,
-                accessToken = BuildConfig.TOLO_ACCESS_TOKEN,
-            ),
+            scope = OperationsScope(),
             environment = environment,
             authRepository = authRepository,
         )

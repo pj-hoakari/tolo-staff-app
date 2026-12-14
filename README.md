@@ -26,8 +26,6 @@ Android reads `local.properties`:
 
 ```properties
 tolo.environmentId=local
-tolo.tenantAccessToken=<tenant_access token>
-tolo.accessToken=<event_access token>
 # Required only when environmentId=staging. Do not commit the real value.
 tolo.staging.tenantUrl=
 # Optional overrides. The defaults are https://api.<root> and https://auth.<root>.
@@ -36,10 +34,13 @@ tolo.staging.issuerUrl=
 tolo.staging.resourceBaseUrl=
 ```
 
-iOS reads the matching `TOLO_*` values. Put local environment URLs in
+iOS reads the matching `TOLO_*` values. Put local environment values in
 `iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The committed
-`iosApp/Configuration/Config.xcconfig` contains empty defaults only. Pass the two
-tokens as process environment values (`TOLO_TENANT_ACCESS_TOKEN`, `TOLO_ACCESS_TOKEN`).
+`iosApp/Configuration/Config.xcconfig` contains empty defaults only.
+
+The app signs in through the IdP with Authorization Code + PKCE. It does not read
+access tokens from build configuration. The current tenant is resolved from the
+tenant URL, and the event access token is issued when an event is selected.
 
 ### Running the apps
 
