@@ -2,14 +2,14 @@ package dev.usbharu.tolo_staff.feature.appshell
 
 import com.google.protobuf.kotlin.invoke
 import dev.usbharu.tolo_staff.logging.AppLogger
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import tolo.operation.v1.ApplyReassignmentRequest
 import tolo.operation.v1.invoke
 
 class GrpcAssignmentStatusService(
-    private val grpcClient: GrpcCommunicationClient,
+    private val grpcClient: ConnectCommunicationClient,
     private val session: OperationsSession,
 ) : AssignmentStatusService {
     private val logger = AppLogger.withTag("GrpcAssignmentStatusService")

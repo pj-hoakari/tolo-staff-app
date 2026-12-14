@@ -14,8 +14,8 @@ import dev.usbharu.tolo_staff.feature.tenant.MembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsPollingRemoteDataSource
@@ -26,8 +26,6 @@ import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.defaultOperationsPollingConfig
-import dev.usbharu.tolo_staff.streaming.eventGrpcMetadataProvider
-import dev.usbharu.tolo_staff.streaming.tenantGrpcMetadataProvider
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
@@ -42,14 +40,12 @@ fun grpcOperationsModule(
         val urls = get<DeploymentUrls>()
         val session = get<OperationsSession>()
         fun client(metadataProvider: GrpcMetadataProvider) =
-            GrpcCommunicationClient(
-                host = urls.gatewayHost,
-                port = urls.gatewayPort,
-                secure = urls.gatewaySecure,
+            ConnectCommunicationClient(
+                gatewayUrl = urls.gatewayUrl,
                 metadataProvider = metadataProvider,
             )
 
-        GrpcClients(
+        ConnectClients(
             public = client(NoOpGrpcMetadataProvider),
             tenant = client(
                 GrpcMetadataProvider {
@@ -65,15 +61,15 @@ fun grpcOperationsModule(
             ),
         )
     }
-    single<GrpcCommunicationClient> { get<GrpcClients>().event }
+    single<ConnectCommunicationClient> { get<ConnectClients>().event }
     single<TenantDirectory> {
-        val clients = get<GrpcClients>()
+        val clients = get<ConnectClients>()
         GrpcTenantDirectory(
             publicClient = clients.public,
             tenantClient = clients.tenant,
         )
     }
-    single<MembershipDirectory> { GrpcMembershipDirectory(grpcClient = get<GrpcClients>().tenant) }
+    single<MembershipDirectory> { GrpcMembershipDirectory(grpcClient = get<ConnectClients>().tenant) }
     single<OperationsChangeNotifier> { changeNotifier() }
     single<ReportRepository> { NoOpReportRepository() }
     single<EventRepository> { SessionEventRepository(session = get()) }
@@ -92,5 +88,5 @@ fun grpcOperationsModule(
             changeNotifier = get(),
         )
     }
-    single<ContactChatService> { GrpcContactChatService(dataSource = get(), grpcClient = get()) }
+    single<ContactChatService> { GrpcContactChatService(dataSource = get()) }
 }

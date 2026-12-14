@@ -3,7 +3,6 @@ package dev.usbharu.tolo_staff.feature.contactchat
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.OperationsPollingConfig
 import dev.usbharu.tolo_staff.streaming.OperationsPollingRemoteDataSource
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
 import dev.usbharu.tolo_staff.streaming.OperationMessage
 import dev.usbharu.tolo_staff.streaming.SharedPollingFlowFactory
 import dev.usbharu.tolo_staff.streaming.defaultOperationsPollingConfig
@@ -17,7 +16,6 @@ import kotlinx.coroutines.withContext
 class PollingContactChatService(
     private val remoteDataSource: OperationsPollingRemoteDataSource,
     private val config: OperationsPollingConfig = defaultOperationsPollingConfig(),
-    grpcClient: GrpcCommunicationClient,
 ) : ContactChatService {
     private val logger = AppLogger.withTag("PollingContactChatService")
     private val writer = GrpcContactChatWriter()

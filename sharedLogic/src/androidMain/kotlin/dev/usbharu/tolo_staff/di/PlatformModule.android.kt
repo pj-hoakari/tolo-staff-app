@@ -1,7 +1,7 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.FirestoreLatestDeliveryIds
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryFeed
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryRepository
@@ -20,7 +20,7 @@ actual fun platformModule(): Module = module {
     includes(grpcOperationsModule(changeNotifier = { RealtimeOperationsChangeNotifier(get<SharedFlow<RealtimeFeedEvent>>()) }))
     single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
     single<SharedFlow<RealtimeFeedEvent>> {
-        val client = get<GrpcCommunicationClient>()
+        val client = get<ConnectCommunicationClient>()
         RealtimeDeliveryFeed(
             realtime = client.realtimeFetchService,
             deliveryCoordination = client.deliveryCoordinationService,

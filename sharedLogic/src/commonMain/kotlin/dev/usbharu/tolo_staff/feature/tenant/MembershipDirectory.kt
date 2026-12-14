@@ -1,7 +1,7 @@
 package dev.usbharu.tolo_staff.feature.tenant
 
 import dev.usbharu.tolo_staff.logging.AppLogger
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import tolo.relation.v1.GetMyMembershipRequest
 import tolo.relation.v1.Membership
 import tolo.relation.v1.Role
@@ -27,7 +27,7 @@ interface MembershipDirectory {
 }
 
 class GrpcMembershipDirectory(
-    private val grpcClient: GrpcCommunicationClient,
+    private val grpcClient: ConnectCommunicationClient,
 ) : MembershipDirectory {
     private val logger = AppLogger.withTag("GrpcMembershipDirectory")
 

@@ -58,16 +58,6 @@ data class DeploymentUrls(
     val issuerUrl: String,
     val resourceBaseUrl: String,
 ) {
-    val gatewayHost: String
-        get() = UrlParts.parse(gatewayUrl).host
-
-    val gatewayPort: Int
-        get() = UrlParts.parse(gatewayUrl).port
-            ?: if (gatewayUrl.startsWith("https://")) 443 else 80
-
-    val gatewaySecure: Boolean
-        get() = gatewayUrl.startsWith("https://")
-
     internal companion object {
         fun validate(
             id: String,

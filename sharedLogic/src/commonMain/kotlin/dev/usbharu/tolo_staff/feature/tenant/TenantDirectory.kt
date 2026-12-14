@@ -1,7 +1,7 @@
 package dev.usbharu.tolo_staff.feature.tenant
 
 import dev.usbharu.tolo_staff.logging.AppLogger
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import tolo.tenant.v1.Event
 import tolo.tenant.v1.EventStatus
 import tolo.tenant.v1.ListEventsRequest
@@ -34,8 +34,8 @@ interface TenantDirectory {
 }
 
 class GrpcTenantDirectory(
-    private val publicClient: GrpcCommunicationClient,
-    private val tenantClient: GrpcCommunicationClient,
+    private val publicClient: ConnectCommunicationClient,
+    private val tenantClient: ConnectCommunicationClient,
 ) : TenantDirectory {
     private val logger = AppLogger.withTag("GrpcTenantDirectory")
 

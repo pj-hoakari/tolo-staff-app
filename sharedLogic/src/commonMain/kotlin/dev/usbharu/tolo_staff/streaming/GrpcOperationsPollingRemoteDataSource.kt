@@ -20,7 +20,7 @@ data class PagedResult<T>(
 )
 
 class GrpcOperationsPollingRemoteDataSource(
-    private val grpcClient: GrpcCommunicationClient,
+    private val grpcClient: ConnectCommunicationClient,
     private val session: OperationsSession,
 ) : OperationsPollingRemoteDataSource {
     private val logger = AppLogger.withTag("GrpcOperationsPollingRemoteDataSource")
@@ -44,19 +44,19 @@ class GrpcOperationsPollingRemoteDataSource(
 
     override suspend fun listAssignments(): List<OperationAssignment> =
         listAssignmentsPage().items
-            .also { logger.debug { "Fetched assignments via gRPC: count=${it.size}" } }
+            .also { logger.debug { "Fetched assignments via Connect: count=${it.size}" } }
 
     override suspend fun listInstructions(): List<OperationInstruction> =
         listStaffMessages()
             .map { message -> message.toOperationInstruction(staffIds = emptyList()) }
-            .also { logger.debug { "Fetched instructions via gRPC: count=${it.size}" } }
+            .also { logger.debug { "Fetched instructions via Connect: count=${it.size}" } }
 
     override suspend fun listRelevantInstructions(staffId: String): List<OperationInstruction> =
         listStaffMessages()
             .map { message -> message.toOperationInstruction(staffIds = listOf(staffId)) }
             .also {
                 logger.debug {
-                    "Fetched relevant instructions via gRPC: staffId=$staffId, count=${it.size}"
+                    "Fetched relevant instructions via Connect: staffId=$staffId, count=${it.size}"
                 }
             }
 
@@ -143,7 +143,7 @@ class GrpcOperationsPollingRemoteDataSource(
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (throwable: Throwable) {
-        logger.warn(throwable) { "gRPC call failed: operation=$operation" }
+        logger.warn(throwable) { "Connect RPC call failed: operation=$operation" }
         null
     }
 

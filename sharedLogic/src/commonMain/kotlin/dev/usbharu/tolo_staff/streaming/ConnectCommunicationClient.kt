@@ -1,0 +1,409 @@
+@file:OptIn(ExperimentalRpcApi::class, InternalRpcApi::class)
+
+package dev.usbharu.tolo_staff.streaming
+
+import dev.usbharu.tolo_staff.logging.AppLogger
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
+import kotlinx.rpc.internal.utils.InternalRpcApi
+import tolo.operation.v1.*
+import tolo.realtime.v1.*
+import tolo.relation.v1.*
+import tolo.tenant.v1.*
+
+/**
+ * Connect-backed facade for the service interfaces generated from the proto
+ * definitions.
+ *
+ * The generated interfaces are kept so existing call sites can keep using the
+ * typed methods, while the transport underneath is [ConnectRpcClient] instead
+ * of a gRPC client.
+ */
+class ConnectCommunicationClient(
+    gatewayUrl: String,
+    metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
+    timeout: Duration = DEFAULT_TIMEOUT,
+) {
+    private val logger = AppLogger.withTag("ConnectCommunicationClient")
+    private val rpc = ConnectRpcClient(
+        gatewayUrl = gatewayUrl,
+        metadataProvider = metadataProvider,
+        timeout = timeout,
+    )
+
+    init {
+        logger.info { "Configured Connect communication client: gatewayUrl=$gatewayUrl, timeout=$timeout" }
+    }
+
+    val staffCommunicationService: StaffCommunicationService = ConnectStaffCommunicationService(rpc)
+    val operationControlService: OperationControlService = ConnectOperationControlService(rpc)
+    val deliveryCoordinationService: DeliveryCoordinationService = ConnectDeliveryCoordinationService(rpc)
+    val digestService: DigestService = ConnectDigestService(rpc)
+    val realtimeFetchService: RealtimeFetchService = ConnectRealtimeFetchService(rpc)
+    val tenantService: TenantService = ConnectTenantService(rpc)
+    val relationAdminService: RelationAdminService = ConnectRelationAdminService(rpc)
+
+    private companion object {
+        val DEFAULT_TIMEOUT = 30.seconds
+    }
+}
+
+private class ConnectStaffCommunicationService(
+    private val rpc: ConnectRpcClient,
+) : StaffCommunicationService {
+    override suspend fun SendStaffMessage(message: SendStaffMessageRequest): StaffMessage =
+        rpc.unary(
+            SERVICE,
+            "SendStaffMessage",
+            message,
+            SendStaffMessageRequestInternal.MARSHALLER,
+            StaffMessageInternal.MARSHALLER,
+        )
+
+    override suspend fun RevokeStaffMessage(message: RevokeStaffMessageRequest): RevokeStaffMessageResponse =
+        rpc.unary(
+            SERVICE,
+            "RevokeStaffMessage",
+            message,
+            RevokeStaffMessageRequestInternal.MARSHALLER,
+            RevokeStaffMessageResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun ShareGuidanceInfo(message: ShareGuidanceInfoRequest): StaffMessage =
+        rpc.unary(
+            SERVICE,
+            "ShareGuidanceInfo",
+            message,
+            ShareGuidanceInfoRequestInternal.MARSHALLER,
+            StaffMessageInternal.MARSHALLER,
+        )
+
+    override suspend fun ListStaffMessages(message: ListStaffMessagesRequest): ListStaffMessagesResponse =
+        rpc.unary(
+            SERVICE,
+            "ListStaffMessages",
+            message,
+            ListStaffMessagesRequestInternal.MARSHALLER,
+            ListStaffMessagesResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.operation.v1.StaffCommunicationService"
+    }
+}
+
+private class ConnectOperationControlService(
+    private val rpc: ConnectRpcClient,
+) : OperationControlService {
+    override suspend fun DirectReassignment(message: DirectReassignmentRequest): Reassignment =
+        rpc.unary(
+            SERVICE,
+            "DirectReassignment",
+            message,
+            DirectReassignmentRequestInternal.MARSHALLER,
+            ReassignmentInternal.MARSHALLER,
+        )
+
+    override suspend fun ApplyReassignment(message: ApplyReassignmentRequest): Reassignment =
+        rpc.unary(
+            SERVICE,
+            "ApplyReassignment",
+            message,
+            ApplyReassignmentRequestInternal.MARSHALLER,
+            ReassignmentInternal.MARSHALLER,
+        )
+
+    override suspend fun ListReassignments(message: ListReassignmentsRequest): ListReassignmentsResponse =
+        rpc.unary(
+            SERVICE,
+            "ListReassignments",
+            message,
+            ListReassignmentsRequestInternal.MARSHALLER,
+            ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.operation.v1.OperationControlService"
+    }
+}
+
+private class ConnectDeliveryCoordinationService(
+    private val rpc: ConnectRpcClient,
+) : DeliveryCoordinationService {
+    override suspend fun RequestProposalDelivery(
+        message: RequestProposalDeliveryRequest,
+    ): RequestProposalDeliveryResponse = rpc.unary(
+        SERVICE,
+        "RequestProposalDelivery",
+        message,
+        RequestProposalDeliveryRequestInternal.MARSHALLER,
+        RequestProposalDeliveryResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun RecordFeedbackValues(
+        message: RecordFeedbackValuesRequest,
+    ): RecordFeedbackValuesResponse = rpc.unary(
+        SERVICE,
+        "RecordFeedbackValues",
+        message,
+        RecordFeedbackValuesRequestInternal.MARSHALLER,
+        RecordFeedbackValuesResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun UpdateConnectionState(
+        message: UpdateConnectionStateRequest,
+    ): UpdateConnectionStateResponse = rpc.unary(
+        SERVICE,
+        "UpdateConnectionState",
+        message,
+        UpdateConnectionStateRequestInternal.MARSHALLER,
+        UpdateConnectionStateResponseInternal.MARSHALLER,
+    )
+
+    private companion object {
+        const val SERVICE = "tolo.operation.v1.DeliveryCoordinationService"
+    }
+}
+
+private class ConnectDigestService(
+    private val rpc: ConnectRpcClient,
+) : DigestService {
+    override suspend fun GetHistoryDigest(message: GetHistoryDigestRequest): HistoryDigest =
+        rpc.unary(
+            SERVICE,
+            "GetHistoryDigest",
+            message,
+            GetHistoryDigestRequestInternal.MARSHALLER,
+            HistoryDigestInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.operation.v1.DigestService"
+    }
+}
+
+private class ConnectRealtimeFetchService(
+    private val rpc: ConnectRpcClient,
+) : RealtimeFetchService {
+    override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
+        rpc.unary(
+            SERVICE,
+            "FetchDeliveries",
+            message,
+            FetchDeliveriesRequestInternal.MARSHALLER,
+            FetchDeliveriesResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+        rpc.unary(
+            SERVICE,
+            "IssueFirestoreToken",
+            message,
+            IssueFirestoreTokenRequestInternal.MARSHALLER,
+            IssueFirestoreTokenResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.realtime.v1.RealtimeFetchService"
+    }
+}
+
+private class ConnectTenantService(
+    private val rpc: ConnectRpcClient,
+) : TenantService {
+    override suspend fun StartTenantRegistration(
+        message: StartTenantRegistrationRequest,
+    ): StartTenantRegistrationResponse = rpc.unary(
+        SERVICE,
+        "StartTenantRegistration",
+        message,
+        StartTenantRegistrationRequestInternal.MARSHALLER,
+        StartTenantRegistrationResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ClaimTenantOwnership(
+        message: ClaimTenantOwnershipRequest,
+    ): ClaimTenantOwnershipResponse = rpc.unary(
+        SERVICE,
+        "ClaimTenantOwnership",
+        message,
+        ClaimTenantOwnershipRequestInternal.MARSHALLER,
+        ClaimTenantOwnershipResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ResolveTenantSubdomain(
+        message: ResolveTenantSubdomainRequest,
+    ): ResolveTenantSubdomainResponse = rpc.unary(
+        SERVICE,
+        "ResolveTenantSubdomain",
+        message,
+        ResolveTenantSubdomainRequestInternal.MARSHALLER,
+        ResolveTenantSubdomainResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ChangeTenantContract(
+        message: ChangeTenantContractRequest,
+    ): ChangeTenantContractResponse = rpc.unary(
+        SERVICE,
+        "ChangeTenantContract",
+        message,
+        ChangeTenantContractRequestInternal.MARSHALLER,
+        ChangeTenantContractResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ArchiveTenant(message: ArchiveTenantRequest): ArchiveTenantResponse =
+        rpc.unary(
+            SERVICE,
+            "ArchiveTenant",
+            message,
+            ArchiveTenantRequestInternal.MARSHALLER,
+            ArchiveTenantResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun CreateEvent(message: CreateEventRequest): CreateEventResponse =
+        rpc.unary(
+            SERVICE,
+            "CreateEvent",
+            message,
+            CreateEventRequestInternal.MARSHALLER,
+            CreateEventResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun TransitionEventStatus(
+        message: TransitionEventStatusRequest,
+    ): TransitionEventStatusResponse = rpc.unary(
+        SERVICE,
+        "TransitionEventStatus",
+        message,
+        TransitionEventStatusRequestInternal.MARSHALLER,
+        TransitionEventStatusResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun GetEvent(message: GetEventRequest): GetEventResponse =
+        rpc.unary(
+            SERVICE,
+            "GetEvent",
+            message,
+            GetEventRequestInternal.MARSHALLER,
+            GetEventResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun ListEvents(message: ListEventsRequest): ListEventsResponse =
+        rpc.unary(
+            SERVICE,
+            "ListEvents",
+            message,
+            ListEventsRequestInternal.MARSHALLER,
+            ListEventsResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.tenant.v1.TenantService"
+    }
+}
+
+private class ConnectRelationAdminService(
+    private val rpc: ConnectRpcClient,
+) : RelationAdminService {
+    override suspend fun CreateTenantInvitation(
+        message: CreateTenantInvitationRequest,
+    ): CreateTenantInvitationResponse = rpc.unary(
+        SERVICE,
+        "CreateTenantInvitation",
+        message,
+        CreateTenantInvitationRequestInternal.MARSHALLER,
+        CreateTenantInvitationResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ListTenantInvitations(
+        message: ListTenantInvitationsRequest,
+    ): ListTenantInvitationsResponse = rpc.unary(
+        SERVICE,
+        "ListTenantInvitations",
+        message,
+        ListTenantInvitationsRequestInternal.MARSHALLER,
+        ListTenantInvitationsResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun RevokeTenantInvitation(
+        message: RevokeTenantInvitationRequest,
+    ): RevokeTenantInvitationResponse = rpc.unary(
+        SERVICE,
+        "RevokeTenantInvitation",
+        message,
+        RevokeTenantInvitationRequestInternal.MARSHALLER,
+        RevokeTenantInvitationResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun AcceptTenantInvitation(
+        message: AcceptTenantInvitationRequest,
+    ): AcceptTenantInvitationResponse = rpc.unary(
+        SERVICE,
+        "AcceptTenantInvitation",
+        message,
+        AcceptTenantInvitationRequestInternal.MARSHALLER,
+        AcceptTenantInvitationResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun AddTenantMember(
+        message: AddTenantMemberRequest,
+    ): AddTenantMemberResponse = rpc.unary(
+        SERVICE,
+        "AddTenantMember",
+        message,
+        AddTenantMemberRequestInternal.MARSHALLER,
+        AddTenantMemberResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun ChangeTenantRole(
+        message: ChangeTenantRoleRequest,
+    ): ChangeTenantRoleResponse = rpc.unary(
+        SERVICE,
+        "ChangeTenantRole",
+        message,
+        ChangeTenantRoleRequestInternal.MARSHALLER,
+        ChangeTenantRoleResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun GrantEventRole(
+        message: GrantEventRoleRequest,
+    ): GrantEventRoleResponse = rpc.unary(
+        SERVICE,
+        "GrantEventRole",
+        message,
+        GrantEventRoleRequestInternal.MARSHALLER,
+        GrantEventRoleResponseInternal.MARSHALLER,
+    )
+
+    override suspend fun RevokeRole(message: RevokeRoleRequest): RevokeRoleResponse =
+        rpc.unary(
+            SERVICE,
+            "RevokeRole",
+            message,
+            RevokeRoleRequestInternal.MARSHALLER,
+            RevokeRoleResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun ListMemberships(message: ListMembershipsRequest): ListMembershipsResponse =
+        rpc.unary(
+            SERVICE,
+            "ListMemberships",
+            message,
+            ListMembershipsRequestInternal.MARSHALLER,
+            ListMembershipsResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun GetMyMembership(message: GetMyMembershipRequest): GetMyMembershipResponse =
+        rpc.unary(
+            SERVICE,
+            "GetMyMembership",
+            message,
+            GetMyMembershipRequestInternal.MARSHALLER,
+            GetMyMembershipResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.relation.v1.RelationAdminService"
+    }
+}
