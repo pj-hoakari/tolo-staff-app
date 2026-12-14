@@ -14,9 +14,10 @@ enum FirebaseBootstrap {
         subsystem: Bundle.main.bundleIdentifier ?? "ToloStaff",
         category: "FirebaseBootstrap"
     )
+    private static var isConfigured = false
 
     static func configure() {
-        guard FirebaseApp.app() == nil else {
+        guard !isConfigured else {
             logger.debug("Firebase is already configured")
             return
         }
@@ -29,6 +30,7 @@ enum FirebaseBootstrap {
         options.projectID = environment.projectId
         options.apiKey = environment.apiKey
         FirebaseApp.configure(options: options)
+        isConfigured = true
 
         if environment.useEmulator {
             Auth.auth().useEmulator(withHost: environment.emulatorHost, port: environment.authPort)
