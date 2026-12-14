@@ -4,6 +4,7 @@ import SharedLogic
 @main
 struct iOSApp: App {
     init() {
+        FirebaseBootstrap.configure()
         let authRepository = AuthRepository()
         authRepository.restore(
             restoredTokens: IOSKeychainAuthVault().load(),

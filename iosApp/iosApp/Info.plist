@@ -14,6 +14,24 @@
 	<string>$(TOLO_STAGING_ISSUER_URL)</string>
 	<key>ToloStagingResourceBaseUrl</key>
 	<string>$(TOLO_STAGING_RESOURCE_BASE_URL)</string>
+	<key>ToloFirebaseProjectId</key>
+	<string>$(TOLO_FIREBASE_PROJECT_ID)</string>
+	<key>ToloFirebaseAppId</key>
+	<string>$(TOLO_FIREBASE_APP_ID)</string>
+	<key>ToloFirebaseApiKey</key>
+	<string>$(TOLO_FIREBASE_API_KEY)</string>
+	<key>ToloFirebaseSenderId</key>
+	<string>$(TOLO_FIREBASE_SENDER_ID)</string>
+	<key>ToloFirebaseUseEmulator</key>
+	<string>$(TOLO_FIREBASE_USE_EMULATOR)</string>
+	<key>ToloFirebaseEmulatorHost</key>
+	<string>$(TOLO_FIREBASE_EMULATOR_HOST)</string>
+	<key>ToloFirebaseFirestorePort</key>
+	<string>$(TOLO_FIREBASE_FIRESTORE_PORT)</string>
+	<key>ToloFirebaseAuthPort</key>
+	<string>$(TOLO_FIREBASE_AUTH_PORT)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ローカルのFirebase Emulatorに接続して、配信の更新をリアルタイムに受け取るために使用します。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
