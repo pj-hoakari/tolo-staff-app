@@ -42,12 +42,7 @@ struct iOSApp: App {
                 resourceBaseUrlOverride: (info["ToloStagingResourceBaseUrl"] as? String)?.nilIfBlank
             )
         }
-        return EnvironmentCatalog.shared.local(
-            tenantUrl: "http://test.localhost",
-            gatewayUrl: "http://127.0.0.1:8080",
-            issuerUrl: "http://auth.tolo.localhost:18080",
-            resourceBaseUrl: "https://api.example.com"
-        )
+        return defaultDeploymentEnvironment()
     }
 }
 

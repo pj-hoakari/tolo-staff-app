@@ -2,7 +2,7 @@ package dev.usbharu.tolo_staff.runtime
 
 object EnvironmentCatalog {
     fun local(
-        tenantUrl: String = "http://test.localhost",
+        tenantUrl: String = "http://test.tolo.localhost",
         gatewayUrl: String,
         issuerUrl: String,
         resourceBaseUrl: String,

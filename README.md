@@ -34,9 +34,28 @@ tolo.staging.issuerUrl=
 tolo.staging.resourceBaseUrl=
 ```
 
-iOS reads the matching `TOLO_*` values. Put local environment values in
-`iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The committed
-`iosApp/Configuration/Config.xcconfig` contains empty defaults only.
+`tolo.environmentId=local` (the default) connects to the local `tolo` compose
+stack:
+
+| | iOS simulator | Android emulator |
+| --- | --- | --- |
+| IdP issuer | `http://auth.tolo.localhost` | `http://auth.tolo.localhost` |
+| Service Gateway | `http://127.0.0.1:18090` | `http://10.0.2.2:18090` |
+| Tenant subdomain | `test` | `test` |
+| Firestore emulator | `127.0.0.1:8081` / `9099` | `10.0.2.2:8081` / `9099` |
+
+The gateway on port 18090 and the IdP on port 80 come from `compose.idp.yml`
+and `compose.idp-web.yml` in the `tolo` repository. The local seed user is
+`user-123` / `password`. The iOS simulator reaches both hosts directly; the
+Android emulator does not resolve `*.localhost`, so map `auth.tolo.localhost`
+and `tolo.localhost` to `10.0.2.2` (for example in a writable-system AVD's
+hosts file) before signing in.
+
+To point at staging, set `tolo.environmentId=staging` and the `tolo.staging.*`
+values. iOS reads the matching `TOLO_*` values from
+`iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The
+committed `iosApp/Configuration/Config.xcconfig` contains empty staging and
+Firebase values only.
 
 The app signs in through the IdP with Authorization Code + PKCE. It does not read
 access tokens from build configuration. The current tenant is resolved from the
