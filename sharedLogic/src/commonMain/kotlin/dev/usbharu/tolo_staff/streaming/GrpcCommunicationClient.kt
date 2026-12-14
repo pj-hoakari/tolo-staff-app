@@ -12,19 +12,23 @@ import tolo.operation.v1.DigestService
 import tolo.operation.v1.OperationControlService
 import tolo.operation.v1.StaffCommunicationService
 import tolo.realtime.v1.RealtimeFetchService
+import tolo.relation.v1.RelationAdminService
+import tolo.tenant.v1.TenantService
 
 class GrpcCommunicationClient(
     host: String,
     port: Int,
+    secure: Boolean = false,
     private val metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
 ) {
     private val logger = AppLogger.withTag("GrpcCommunicationClient")
     private val client = GrpcClient(host, port) {
-        credentials = plaintext() + MetadataCallCredentials(metadataProvider)
+        val transport = if (secure) tls {} else plaintext()
+        credentials = transport + MetadataCallCredentials(metadataProvider)
     }
 
     init {
-        logger.info { "Configured gRPC client: host=$host, port=$port" }
+        logger.info { "Configured gRPC client: host=$host, port=$port, secure=$secure" }
     }
 
     val staffCommunicationService: StaffCommunicationService by lazy {
@@ -41,6 +45,12 @@ class GrpcCommunicationClient(
     }
     val realtimeFetchService: RealtimeFetchService by lazy {
         client.withService<RealtimeFetchService>()
+    }
+    val tenantService: TenantService by lazy {
+        client.withService<TenantService>()
+    }
+    val relationAdminService: RelationAdminService by lazy {
+        client.withService<RelationAdminService>()
     }
 }
 

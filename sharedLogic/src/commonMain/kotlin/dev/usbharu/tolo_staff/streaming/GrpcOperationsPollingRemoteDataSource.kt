@@ -21,18 +21,9 @@ data class PagedResult<T>(
 
 class GrpcOperationsPollingRemoteDataSource(
     private val grpcClient: GrpcCommunicationClient,
-    private val eventId: String = "",
-    private val tenantId: String = "",
+    private val session: OperationsSession,
 ) : OperationsPollingRemoteDataSource {
     private val logger = AppLogger.withTag("GrpcOperationsPollingRemoteDataSource")
-
-    init {
-        if (eventId.isBlank() || tenantId.isBlank()) {
-            logger.warn {
-                "Operations scope is not configured: eventIdBlank=${eventId.isBlank()}, tenantIdBlank=${tenantId.isBlank()}"
-            }
-        }
-    }
 
     override suspend fun listPoints(): List<OperationPoint> = emptyList()
 
@@ -79,11 +70,18 @@ class GrpcOperationsPollingRemoteDataSource(
         pageSize: Int = DEFAULT_PAGE_SIZE,
         pageToken: String = "",
     ): PagedResult<OperationAssignment> {
+        val scope = session.current
+        if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
+            logger.warn {
+                "Skipping ListReassignments because the operations session is not bound: eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}"
+            }
+            return PagedResult(items = emptyList())
+        }
         val reassignments = safeCall("ListReassignments") {
             grpcClient.operationControlService.ListReassignments(
                 ListReassignmentsRequest {
-                    this.eventId = this@GrpcOperationsPollingRemoteDataSource.eventId
-                    this.tenantId = this@GrpcOperationsPollingRemoteDataSource.tenantId
+                    this.eventId = scope.eventId
+                    this.tenantId = scope.tenantId
                 }
             ).reassignments
         }.orEmpty()
@@ -114,20 +112,28 @@ class GrpcOperationsPollingRemoteDataSource(
         pageToken: String = "",
     ): PagedResult<OperationMessage> = PagedResult(items = emptyList())
 
-    private suspend fun listStaffMessages(): List<StaffMessage> =
-        listOf(Audience.AUDIENCE_STAFF, Audience.AUDIENCE_BOTH)
+    private suspend fun listStaffMessages(): List<StaffMessage> {
+        val scope = session.current
+        if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
+            logger.warn {
+                "Skipping ListStaffMessages because the operations session is not bound: eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}"
+            }
+            return emptyList()
+        }
+        return listOf(Audience.AUDIENCE_STAFF, Audience.AUDIENCE_BOTH)
             .flatMap { audience ->
                 safeCall("ListStaffMessages[$audience]") {
                     grpcClient.staffCommunicationService.ListStaffMessages(
                         ListStaffMessagesRequest {
-                            this.eventId = this@GrpcOperationsPollingRemoteDataSource.eventId
-                            this.tenantId = this@GrpcOperationsPollingRemoteDataSource.tenantId
+                            this.eventId = scope.eventId
+                            this.tenantId = scope.tenantId
                             this.audience = audience
                         }
                     ).messages
                 }.orEmpty()
             }
             .distinctBy { it.messageId }
+    }
 
     private suspend fun <T> safeCall(
         operation: String,

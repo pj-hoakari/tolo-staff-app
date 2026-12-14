@@ -16,6 +16,31 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
     Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./sharedUI/src/jvmMain/kotlin)
     folder is the appropriate location.
 
+### Environment configuration
+
+The app derives the tenant subdomain from a tenant URL and resolves the tenant ID with
+`ResolveTenantSubdomain`. Events are listed after the tenant is resolved; neither a tenant ID nor an
+event ID is configured by hand.
+
+Android reads `local.properties`:
+
+```properties
+tolo.environmentId=local
+tolo.tenantAccessToken=<tenant_access token>
+tolo.accessToken=<event_access token>
+# Required only when environmentId=staging. Do not commit the real value.
+tolo.staging.tenantUrl=
+# Optional overrides. The defaults are https://api.<root> and https://auth.<root>.
+tolo.staging.gatewayUrl=
+tolo.staging.issuerUrl=
+tolo.staging.resourceBaseUrl=
+```
+
+iOS reads the matching `TOLO_*` values. Put local environment URLs in
+`iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The committed
+`iosApp/Configuration/Config.xcconfig` contains empty defaults only. Pass the two
+tokens as process environment values (`TOLO_TENANT_ACCESS_TOKEN`, `TOLO_ACCESS_TOKEN`).
+
 ### Running the apps
 
 Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:

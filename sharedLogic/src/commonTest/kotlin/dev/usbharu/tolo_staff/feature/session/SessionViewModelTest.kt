@@ -1,0 +1,172 @@
+package dev.usbharu.tolo_staff.feature.session
+
+import dev.usbharu.tolo_staff.feature.tenant.MembershipDirectory
+import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
+import dev.usbharu.tolo_staff.feature.tenant.TenantEvent
+import dev.usbharu.tolo_staff.feature.tenant.TenantEventStatus
+import dev.usbharu.tolo_staff.feature.tenant.TenantIdentity
+import dev.usbharu.tolo_staff.feature.tenant.TenantMembership
+import dev.usbharu.tolo_staff.feature.tenant.TenantRole
+import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
+import dev.usbharu.tolo_staff.streaming.OperationsScope
+import dev.usbharu.tolo_staff.streaming.OperationsSession
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SessionViewModelTest {
+    private val environment = DeploymentEnvironment(
+        id = "test",
+        displayName = "Test",
+        tenantUrl = "https://test.example.com",
+    )
+
+    @Test
+    fun `auto selects the only event`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(
+                events = listOf(event("event-1", "One")),
+            ),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
+        assertEquals("event-1", viewModel.uiState.value.selectedEventId)
+        assertEquals("tenant-1", operationsSession.current.tenantId)
+        assertEquals("event-1", operationsSession.current.eventId)
+        assertEquals("One", operationsSession.current.eventName)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `shows the selection screen when several events exist`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(
+                events = listOf(
+                    event("event-1", "One"),
+                    event("event-2", "Two"),
+                ),
+            ),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1", "event-2")),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.EVENT_SELECTION, viewModel.uiState.value.phase)
+        assertEquals(2, viewModel.uiState.value.events.size)
+        assertEquals("", operationsSession.current.eventId)
+
+        viewModel.selectEvent("event-2")
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
+        assertEquals("event-2", operationsSession.current.eventId)
+        assertEquals("Two", operationsSession.current.eventName)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `filters events that are not assigned to the current membership`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(
+                events = listOf(
+                    event("event-1", "Assigned"),
+                    event("event-2", "Unassigned"),
+                ),
+            ),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
+        assertEquals(listOf("event-1"), viewModel.uiState.value.events.map { it.eventId })
+        assertEquals("event-1", operationsSession.current.eventId)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `reports an empty event list`() = runTest {
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = emptyList()),
+            membershipDirectory = FakeMembershipDirectory(emptySet()),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.ERROR, viewModel.uiState.value.phase)
+        assertEquals("担当イベントがありません", viewModel.uiState.value.errorMessage)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `reports resolution failures`() = runTest {
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(error = IllegalStateException("network down")),
+            membershipDirectory = FakeMembershipDirectory(emptySet()),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.ERROR, viewModel.uiState.value.phase)
+        assertEquals("network down", viewModel.uiState.value.errorMessage)
+        viewModel.clear()
+    }
+
+    private fun event(id: String, name: String): TenantEvent = TenantEvent(
+        eventId = id,
+        name = name,
+        status = TenantEventStatus.OPEN,
+    )
+
+    private class FakeMembershipDirectory(
+        private val assignedEventIds: Set<String>,
+    ) : MembershipDirectory {
+        override suspend fun getMyMembership(): TenantMembership = TenantMembership(
+            userId = "user-1",
+            tenantId = "tenant-1",
+            tenantRole = TenantRole.STAFF,
+            displayName = "User One",
+            assignedEventIds = assignedEventIds,
+        )
+    }
+
+    private class FakeTenantDirectory(
+        private val events: List<TenantEvent> = emptyList(),
+        private val error: Throwable? = null,
+    ) : TenantDirectory {
+        override suspend fun resolveTenant(subdomain: String): TenantIdentity {
+            error?.let { throw it }
+            return TenantIdentity(subdomain = subdomain, tenantId = "tenant-1")
+        }
+
+        override suspend fun listEvents(tenantId: String): List<TenantEvent> {
+            error?.let { throw it }
+            return events
+        }
+    }
+}

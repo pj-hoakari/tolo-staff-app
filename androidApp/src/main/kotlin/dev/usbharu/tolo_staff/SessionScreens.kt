@@ -1,0 +1,200 @@
+package dev.usbharu.tolo_staff
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.usbharu.tolo_staff.di.KoinHelper
+import dev.usbharu.tolo_staff.feature.session.SessionEventOption
+import dev.usbharu.tolo_staff.feature.session.SessionPhase
+import dev.usbharu.tolo_staff.feature.session.SessionUiState
+import dev.usbharu.tolo_staff.feature.session.SessionViewModel
+import dev.usbharu.tolo_staff.feature.tenant.TenantEventStatus
+
+@Composable
+fun ToloStaffAndroidRoot(
+    sessionViewModel: SessionViewModel = remember { KoinHelper().getSessionViewModel() },
+) {
+    val state by sessionViewModel.uiState.collectAsState()
+
+    DisposableEffect(sessionViewModel) {
+        onDispose { sessionViewModel.clear() }
+    }
+
+    when (state.phase) {
+        SessionPhase.LOADING -> SessionLoadingScreen(state)
+        SessionPhase.EVENT_SELECTION -> EventSelectionScreen(
+            state = state,
+            onEventSelected = sessionViewModel::selectEvent,
+            onRetry = sessionViewModel::retry,
+        )
+        SessionPhase.READY -> ToloStaffAndroidApp()
+        SessionPhase.ERROR -> SessionErrorScreen(
+            state = state,
+            onRetry = sessionViewModel::retry,
+        )
+    }
+}
+
+@Composable
+private fun SessionLoadingScreen(state: SessionUiState) {
+    MaterialTheme {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                CircularProgressIndicator()
+                Text("接続先を確認しています", style = MaterialTheme.typography.titleMedium)
+                if (state.environmentName.isNotBlank()) {
+                    Text(
+                        state.environmentName,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventSelectionScreen(
+    state: SessionUiState,
+    onEventSelected: (String) -> Unit,
+    onRetry: () -> Unit,
+) {
+    MaterialTheme {
+        Scaffold { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                ScreenHeader(
+                    title = "イベントを選択",
+                    description = "担当するイベントを選ぶと、現場の情報を読み込みます。",
+                )
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(
+                        items = state.events,
+                        key = SessionEventOption::eventId,
+                    ) { event ->
+                        EventSelectionCard(
+                            event = event,
+                            onClick = { onEventSelected(event.eventId) },
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("再読み込み")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventSelectionCard(
+    event: SessionEventOption,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                event.name.ifBlank { event.eventId },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = event.status.label(),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionErrorScreen(
+    state: SessionUiState,
+    onRetry: () -> Unit,
+) {
+    MaterialTheme {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Text(
+                    state.errorMessage ?: "接続できませんでした",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    state.environmentName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(onClick = onRetry) {
+                    Text("再試行")
+                }
+            }
+        }
+    }
+}
+
+internal fun TenantEventStatus.label(): String = when (this) {
+    TenantEventStatus.DRAFT -> "下書き"
+    TenantEventStatus.OPEN -> "公開中"
+    TenantEventStatus.LOCKED -> "ロック中"
+    TenantEventStatus.CLOSED -> "終了"
+    TenantEventStatus.ARCHIVED -> "アーカイブ"
+    TenantEventStatus.UNKNOWN -> "不明"
+}
