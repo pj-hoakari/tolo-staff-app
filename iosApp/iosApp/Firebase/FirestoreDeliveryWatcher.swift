@@ -207,8 +207,12 @@ final class FirestoreDeliveryWatcher {
         }
         defer { refreshTask.cancel() }
 
-        for await _ in signals {
-            break
+        await withTaskCancellationHandler {
+            for await _ in signals {
+                break
+            }
+        } onCancel: {
+            continuation.finish()
         }
         try Task.checkCancellation()
     }
