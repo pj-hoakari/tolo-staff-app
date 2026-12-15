@@ -170,6 +170,56 @@ class RealtimeDeliveryFeedTest {
     }
 
     @Test
+    fun `delivery fetching continues when reporting connected fails`() = runTest {
+        val realtime = FakeRealtime(
+            pages = mapOf(null to page("d1", envelope("d1", "first")))
+        )
+        val coordination = FakeCoordination(failConnected = true)
+
+        val events = feed(realtime, coordination, flowOf("d1")).events().toList()
+
+        assertEquals(listOf("d1"), events.deliveries().map { it.deliveryId })
+        assertEquals(2, coordination.requests.size)
+        assertEquals(true, coordination.requests.first().connected)
+        assertEquals(false, coordination.requests.last().connected)
+    }
+
+    @Test
+    fun `cursor survives transient fetch failures and duplicate deliveries are not re-emitted`() = runTest {
+        val realtime = SequenceRealtime(
+            responses = ArrayDeque(
+                listOf(
+                    Result.success(page("d1", envelope("d1", "first"))),
+                    Result.failure(IllegalStateException("temporary")),
+                    Result.success(page("d2", envelope("d1", "first"), envelope("d2", "second"))),
+                )
+            )
+        )
+        val coordination = FakeCoordination()
+
+        val events = feed(realtime, coordination, flowOf("d1", "d2")).events().toList()
+
+        assertEquals(listOf("d1", "d2"), events.deliveries().map { it.deliveryId })
+        assertEquals(listOf(null, "d1", "d1"), realtime.cursors)
+    }
+
+    @Test
+    fun `malformed delivery is skipped while following deliveries are kept`() = runTest {
+        val malformed = Envelope {
+            deliveryId = "bad"
+            sentAt = Timestamp { seconds = 1_750_324_800L }
+            payload = kotlinx.io.bytestring.ByteString(byteArrayOf(0x7f.toByte(), 0x7f.toByte(), 0x7f.toByte()))
+        }
+        val realtime = FakeRealtime(
+            pages = mapOf(null to page("d2", malformed, envelope("d2", "good")))
+        )
+
+        val events = feed(realtime, FakeCoordination(), flowOf("d2")).events().toList()
+
+        assertEquals(listOf("d2"), events.deliveries().map { it.deliveryId })
+    }
+
+    @Test
     fun `feed follows the live scope and reports connection state on scope changes`() = runTest {
         val coordination = FakeCoordination()
         val realtime = FakeRealtime(emptyMap())
@@ -246,11 +296,32 @@ class RealtimeDeliveryFeedTest {
             error("not used")
     }
 
-    private class FakeCoordination : DeliveryCoordinationService {
+    private class SequenceRealtime(
+        private val responses: ArrayDeque<Result<FetchDeliveriesResponse>>,
+    ) : RealtimeFetchService {
+        val cursors = mutableListOf<String?>()
+
+        override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
+            cursors += message.resumeAfterDeliveryId
+            val result = responses.removeFirstOrNull()
+                ?: return page(message.resumeAfterDeliveryId.orEmpty())
+            return result.getOrThrow()
+        }
+
+        override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+            error("not used")
+    }
+
+    private class FakeCoordination(
+        private val failConnected: Boolean = false,
+    ) : DeliveryCoordinationService {
         val requests = mutableListOf<UpdateConnectionStateRequest>()
 
         override suspend fun UpdateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
             requests += message
+            if (failConnected && message.connected) {
+                error("connection state unavailable")
+            }
             return UpdateConnectionStateResponse {}
         }
 

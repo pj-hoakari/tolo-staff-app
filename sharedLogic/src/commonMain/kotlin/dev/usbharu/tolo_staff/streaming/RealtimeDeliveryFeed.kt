@@ -9,6 +9,7 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -19,13 +20,13 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
@@ -124,11 +125,7 @@ class RealtimeDeliveryFeed constructor(
                 logger.debug { "Realtime delivery feed is idle because the operations scope is incomplete" }
                 emptyFlow()
             } else {
-                boundEvents(scope).retryWhen { cause, attempt ->
-                    logger.warn(cause) { "Realtime delivery feed failed: attempt=$attempt" }
-                    delay(retryDelay)
-                    true
-                }
+                boundEvents(scope)
             }
         }
 
@@ -157,32 +154,73 @@ class RealtimeDeliveryFeed constructor(
                 }
             }
         }
-        reportForegroundState(foregroundFlow.first())
-        val reportingJob = launch {
-            foregroundFlow.distinctUntilChanged().collect { foreground ->
-                reportForegroundState(foreground)
-            }
-        }
+        var reportingJob: Job? = null
+        var cursor: String? = null
+        val seenDeliveryIds = LinkedHashSet<String>()
         try {
+            reportForegroundState(foregroundFlow.first())
+            reportingJob = launch {
+                foregroundFlow.distinctUntilChanged().collect { foreground ->
+                    reportForegroundState(foreground)
+                }
+            }
             send(RealtimeFeedEvent.Connected)
-            var cursor: String? = null
-            latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
-                while (cursor != latest) {
-                    val response = realtime.FetchDeliveries(
-                        FetchDeliveriesRequest {
-                            eventId = scope.eventId
-                            resumeAfterDeliveryId = cursor
+            while (isActive) {
+                try {
+                    latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
+                        while (cursor != latest) {
+                            val response = realtime.FetchDeliveries(
+                                FetchDeliveriesRequest {
+                                    eventId = scope.eventId
+                                    resumeAfterDeliveryId = cursor
+                                }
+                            )
+                            response.envelopes.forEach { envelope ->
+                                if (!seenDeliveryIds.add(envelope.deliveryId)) {
+                                    logger.debug {
+                                        "Skipping already handled delivery: deliveryId=${envelope.deliveryId}"
+                                    }
+                                    return@forEach
+                                }
+                                while (seenDeliveryIds.size > MAX_SEEN_DELIVERY_IDS) {
+                                    val oldest = seenDeliveryIds.firstOrNull() ?: break
+                                    seenDeliveryIds.remove(oldest)
+                                }
+                                val delivery = try {
+                                    envelope.toRealtimeDelivery()
+                                } catch (cancellation: CancellationException) {
+                                    throw cancellation
+                                } catch (throwable: Throwable) {
+                                    logger.warn(throwable) {
+                                        "Skipping malformed realtime delivery: deliveryId=${envelope.deliveryId}"
+                                    }
+                                    return@forEach
+                                }
+                                send(RealtimeFeedEvent.Delivered(delivery))
+                            }
+                            val next = response.latestDeliveryId
+                            if (next.isBlank() || next == cursor) break
+                            cursor = next
                         }
-                    )
-                    response.envelopes.forEach { send(RealtimeFeedEvent.Delivered(it.toRealtimeDelivery())) }
-                    val next = response.latestDeliveryId
-                    if (next.isBlank() || next == cursor) break
-                    cursor = next
+                    }
+                    break
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
+                    if (throwable is ConnectRpcException && throwable.code.equals("out_of_range", ignoreCase = true)) {
+                        logger.warn(throwable) {
+                            "Realtime delivery cursor is out of range; restarting from the latest page"
+                        }
+                        cursor = null
+                    } else {
+                        logger.warn(throwable) { "Realtime delivery feed failed; retrying in ${retryDelay}" }
+                    }
+                    delay(retryDelay)
                 }
             }
         } finally {
             withContext(NonCancellable) {
-                reportingJob.cancelAndJoin()
+                reportingJob?.cancelAndJoin()
                 runCatching {
                     reportConnectionState(
                         deliveryCoordination = deliveryCoordination,
@@ -196,6 +234,10 @@ class RealtimeDeliveryFeed constructor(
                 }.onFailure { logger.warn(it) { "Failed to report disconnection" } }
             }
         }
+    }
+
+    private companion object {
+        const val MAX_SEEN_DELIVERY_IDS = 500
     }
 }
 
@@ -220,7 +262,8 @@ class RealtimeDeliveryRepository(events: Flow<RealtimeFeedEvent>, scope: Corouti
     val deliveries: StateFlow<List<RealtimeDelivery>> = events
         .filterIsInstance<RealtimeFeedEvent.Delivered>()
         .runningFold(emptyList<RealtimeDelivery>()) { received, event ->
-            (received + event.delivery).takeLast(MAX_RETAINED_DELIVERIES)
+            (received.filterNot { it.deliveryId == event.delivery.deliveryId } + event.delivery)
+                .takeLast(MAX_RETAINED_DELIVERIES)
         }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
