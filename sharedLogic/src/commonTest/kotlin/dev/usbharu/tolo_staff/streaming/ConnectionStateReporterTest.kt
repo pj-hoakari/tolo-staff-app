@@ -43,6 +43,57 @@ class ConnectionStateReporterTest {
     }
 
     @Test
+    fun `reports an explicit scope after the session moves to another event`() = runTest {
+        val previousScope = OperationsScope(
+            eventId = "event-old",
+            tenantId = "tenant-old",
+            accessToken = jwtWithSubject("staff-old"),
+        )
+        val session = OperationsSession(
+            OperationsScope(
+                eventId = "event-new",
+                tenantId = "tenant-new",
+                accessToken = jwtWithSubject("staff-new"),
+            )
+        )
+        val coordination = RecordingCoordination()
+        val scopedCoordination = RecordingCoordination()
+        val reporter = ConnectionStateReporter(
+            session = session,
+            deliveryCoordination = coordination,
+            deviceId = "device-1",
+            scopedDeliveryCoordination = { scopedCoordination },
+        )
+
+        reporter.reportDisconnectedFor(previousScope)
+
+        assertEquals(emptyList(), coordination.requests)
+        val request = scopedCoordination.requests.single()
+        assertEquals("event-old", request.eventId)
+        assertEquals("tenant-old", request.tenantId)
+        assertEquals("staff-old", request.userId)
+        assertEquals("device-1", request.deviceId)
+        assertEquals(false, request.connected)
+    }
+
+    @Test
+    fun `bind updates the event scope and token atomically`() = runTest {
+        val session = OperationsSession(OperationsScope())
+
+        session.bind(
+            tenantId = "tenant-1",
+            eventId = "event-1",
+            accessToken = jwtWithSubject("staff-1"),
+        )
+
+        val scope = session.current
+        assertEquals("tenant-1", scope.tenantId)
+        assertEquals("event-1", scope.eventId)
+        assertEquals(jwtWithSubject("staff-1"), scope.accessToken)
+        assertEquals(true, scope.isBound)
+    }
+
+    @Test
     fun `does nothing when the session scope is incomplete`() = runTest {
         val coordination = RecordingCoordination()
         val reporter = ConnectionStateReporter(

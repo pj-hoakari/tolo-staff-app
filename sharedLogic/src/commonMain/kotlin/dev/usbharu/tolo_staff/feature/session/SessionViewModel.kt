@@ -145,7 +145,6 @@ class SessionViewModel(
             failEventExchange("イベント情報を取得できませんでした")
             return
         }
-        operationsSession.updateEventAccessToken(accessToken)
         operationsSession.bind(
             tenantId = currentState.tenantId,
             eventId = event.eventId,
@@ -153,6 +152,7 @@ class SessionViewModel(
             venueName = event.venueName,
             eventStartsAtIso = event.startTimeIso,
             eventEndsAtIso = event.endTimeIso,
+            accessToken = accessToken,
         )
         updateState {
             it.copy(

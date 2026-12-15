@@ -22,27 +22,45 @@ class ConnectionStateReporter(
     private val session: OperationsSession,
     private val deliveryCoordination: DeliveryCoordinationService,
     val deviceId: String = randomUuidString(),
+    private val scopedDeliveryCoordination: ((OperationsScope) -> DeliveryCoordinationService)? = null,
 ) {
     private val logger = AppLogger.withTag("ConnectionStateReporter")
 
     suspend fun reportConnected() {
-        report(connected = true)
+        report(connected = true, scope = session.current)
     }
 
     suspend fun reportDisconnected() {
-        report(connected = false)
+        report(connected = false, scope = session.current)
     }
 
-    private suspend fun report(connected: Boolean) {
-        val scope = session.current
+    /**
+     * Reports for an explicit scope. The iOS Firestore watcher captures the
+     * event scope when it starts watching so a disconnect for an old event is
+     * not sent against a newer or cleared session scope.
+     */
+    suspend fun reportConnectedFor(scope: OperationsScope) {
+        report(connected = true, scope = scope)
+    }
+
+    suspend fun reportDisconnectedFor(scope: OperationsScope) {
+        report(connected = false, scope = scope)
+    }
+
+    private suspend fun report(connected: Boolean, scope: OperationsScope) {
         if (!scope.isBound) {
             logger.debug {
                 "Skipping connection state report because the operations scope is incomplete: connected=$connected, eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}, accessTokenBlank=${scope.accessToken.isBlank()}"
             }
             return
         }
+        val coordination = if (scope.accessToken == session.current.accessToken) {
+            deliveryCoordination
+        } else {
+            scopedDeliveryCoordination?.invoke(scope) ?: deliveryCoordination
+        }
         reportConnectionState(
-            deliveryCoordination = deliveryCoordination,
+            deliveryCoordination = coordination,
             scope = scope,
             deviceId = deviceId,
             connected = connected,

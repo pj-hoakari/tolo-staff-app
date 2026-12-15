@@ -48,6 +48,7 @@ class OperationsSession(
         venueName: String = "",
         eventStartsAtIso: String = "",
         eventEndsAtIso: String = "",
+        accessToken: String = _scope.value.accessToken,
     ) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }
@@ -59,6 +60,7 @@ class OperationsSession(
             venueName = venueName,
             eventStartsAtIso = eventStartsAtIso,
             eventEndsAtIso = eventEndsAtIso,
+            accessToken = accessToken,
         )
         logger.info {
             "Bound operations session: tenantId=$tenantId, eventId=$eventId, eventName=$eventName, venueName=$venueName, previousTenantId=${previous.tenantId}, previousEventId=${previous.eventId}"

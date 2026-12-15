@@ -110,10 +110,19 @@ fun grpcOperationsModule(
         )
     }
     single {
+        val session = get<OperationsSession>()
+        val eventClient = get<ConnectClients>().event
         ConnectionStateReporter(
-            session = get(),
-            deliveryCoordination = get<ConnectClients>().event.deliveryCoordinationService,
+            session = session,
+            deliveryCoordination = eventClient.deliveryCoordinationService,
             deviceId = get<InstallationDeviceId>().value,
+            scopedDeliveryCoordination = { scope ->
+                eventClient.withMetadataProvider(
+                    GrpcMetadataProvider {
+                        mapOf("authorization" to "Bearer ${scope.accessToken}")
+                    }
+                ).deliveryCoordinationService
+            },
         )
     }
     single<EventRepository> { SessionEventRepository(session = get()) }
