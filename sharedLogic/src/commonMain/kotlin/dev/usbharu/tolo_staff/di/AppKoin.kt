@@ -44,6 +44,8 @@ val coreModule = module {
             authRepository = get(),
             currentStaffSession = get(),
             operationsSession = get(),
+            endpointProvider = get(),
+            stackUrlResolver = get(),
         )
     }
     factory { AuthViewModel(repository = get()) }

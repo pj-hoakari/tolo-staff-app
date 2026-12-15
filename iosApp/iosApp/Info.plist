@@ -6,6 +6,14 @@
 	<true/>
 	<key>ToloEnvironmentId</key>
 	<string>$(TOLO_ENVIRONMENT_ID)</string>
+	<key>ToloStackUrl</key>
+	<string>$(TOLO_STACK_URL)</string>
+	<key>ToloStackGatewayUrl</key>
+	<string>$(TOLO_STACK_GATEWAY_URL)</string>
+	<key>ToloStackIssuerUrl</key>
+	<string>$(TOLO_STACK_ISSUER_URL)</string>
+	<key>ToloStackResourceBaseUrl</key>
+	<string>$(TOLO_STACK_RESOURCE_BASE_URL)</string>
 	<key>ToloStagingTenantUrl</key>
 	<string>$(TOLO_STAGING_TENANT_URL)</string>
 	<key>ToloStagingGatewayUrl</key>

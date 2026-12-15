@@ -7,8 +7,7 @@ import UIKit
 @MainActor
 final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContextProviding {
     private let repository: AuthRepository
-    private let issuer: URL
-    private let resourceBaseUrl: String
+    private let currentUrls: () -> DeploymentUrls?
     private let clientId = "tolo-staff-mobile"
     private let redirectUri = "dev.usbharu.tolostaff:/oauth2redirect"
     private let scopes = ["openid", "profile", "tenant.read", "events.read", "events.operate"]
@@ -16,22 +15,30 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
     private let vault = IOSKeychainAuthVault()
     private var authorizationFlow: OIDExternalUserAgentSession?
     private var discoveredConfiguration: OIDServiceConfiguration?
+    private var discoveredConfigurationIssuer: String?
+    private var authorizationIssuerUrl: String?
 
     init(
         repository: AuthRepository = KoinHelper().getAuthRepository(),
-        environment: DeploymentEnvironment = KoinHelper().getDeploymentEnvironment()
+        currentUrls: @escaping () -> DeploymentUrls? = { KoinHelper().getCurrentStackUrls() }
     ) {
         self.repository = repository
-        let urls = environment.resolveUrls()
-        self.issuer = URL(string: urls.issuerUrl)!
-        self.resourceBaseUrl = urls.resourceBaseUrl
+        self.currentUrls = currentUrls
         super.init()
     }
 
     func restore() {
         let now = Int64(Date().timeIntervalSince1970)
+        guard let urls = currentUrls() else {
+            repository.restore(restoredTokens: nil, nowEpochSeconds: now)
+            return
+        }
+        let restored = vault.load(expectedIssuerUrl: urls.issuerUrl)
+        if restored == nil {
+            vault.delete()
+        }
         repository.restore(
-            restoredTokens: vault.load(),
+            restoredTokens: restored,
             nowEpochSeconds: now
         )
     }
@@ -42,6 +49,11 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             repository.fail(failure: .configuration)
             return
         }
+        guard let urls = currentUrls(), let issuer = URL(string: urls.issuerUrl) else {
+            repository.fail(failure: .configuration)
+            return
+        }
+        authorizationIssuerUrl = urls.issuerUrl
         OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { [weak self] configuration, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -50,6 +62,7 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
                     return
                 }
                 discoveredConfiguration = configuration
+                discoveredConfigurationIssuer = urls.issuerUrl
                 let request = OIDAuthorizationRequest(
                     configuration: configuration,
                     clientId: clientId,
@@ -59,7 +72,7 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
                     responseType: OIDResponseTypeCode,
                     additionalParameters: [
                         "audience": audience,
-                        "resource": tenantResource(tenantId),
+                        "resource": tenantResource(tenantId: tenantId, resourceBaseUrl: urls.resourceBaseUrl),
                     ]
                 )
                 guard let presenter = Self.presentingViewController() else {
@@ -76,6 +89,9 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
     }
 
     func exchangeEventAccess(tenantId: String, eventId: String) async throws -> String {
+        guard let urls = currentUrls() else {
+            throw OIDCError.invalidConfiguration
+        }
         let tenantToken = try await ensureTenantToken()
         let configuration = try await discoverIfNeeded()
         let response = try await postToken(configuration.tokenEndpoint, parameters: [
@@ -84,7 +100,11 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
             "client_id": clientId,
             "audience": audience,
-            "resource": eventResource(tenantId: tenantId, eventId: eventId),
+            "resource": eventResource(
+                tenantId: tenantId,
+                eventId: eventId,
+                resourceBaseUrl: urls.resourceBaseUrl
+            ),
             "scope": "events.read events.operate",
         ])
         guard let token = response["access_token"] as? String else {
@@ -122,7 +142,11 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             subject: subject
         )
         do {
-            try vault.save(tokens)
+            guard let issuerUrl = authorizationIssuerUrl ?? currentUrls()?.issuerUrl else {
+                repository.fail(failure: .configuration)
+                return
+            }
+            try vault.save(tokens, issuerUrl: issuerUrl)
             repository.authenticate(newTokens: tokens)
         } catch {
             repository.fail(failure: .sessionExpired)
@@ -156,18 +180,28 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             idToken: response["id_token"] as? String ?? tokens.idToken,
             subject: tokens.subject
         )
-        try vault.save(refreshed)
+        guard let issuerUrl = currentUrls()?.issuerUrl else {
+            throw OIDCError.invalidConfiguration
+        }
+        try vault.save(refreshed, issuerUrl: issuerUrl)
         repository.updateTokens(newTokens: refreshed)
         return refreshed.tenantAccessToken
     }
 
     private func discoverIfNeeded() async throws -> OIDServiceConfiguration {
-        if let discoveredConfiguration {
+        guard let urls = currentUrls(), let issuer = URL(string: urls.issuerUrl) else {
+            throw OIDCError.invalidConfiguration
+        }
+        if let discoveredConfiguration, discoveredConfigurationIssuer == urls.issuerUrl {
             return discoveredConfiguration
         }
         return try await withCheckedThrowingContinuation { continuation in
-            OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { configuration, error in
+            OIDAuthorizationService.discoverConfiguration(forIssuer: issuer) { [weak self] configuration, error in
                 if let configuration {
+                    Task { @MainActor [weak self] in
+                        self?.discoveredConfiguration = configuration
+                        self?.discoveredConfigurationIssuer = urls.issuerUrl
+                    }
                     continuation.resume(returning: configuration)
                 } else {
                     continuation.resume(throwing: error ?? OIDCError.invalidConfiguration)
@@ -191,12 +225,12 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         return object
     }
 
-    private func tenantResource(_ tenantId: String) -> String {
+    private func tenantResource(tenantId: String, resourceBaseUrl: String) -> String {
         "\(resourceBaseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")))/tenants/\(tenantId)"
     }
 
-    private func eventResource(tenantId: String, eventId: String) -> String {
-        "\(tenantResource(tenantId))/events/\(eventId)"
+    private func eventResource(tenantId: String, eventId: String, resourceBaseUrl: String) -> String {
+        "\(tenantResource(tenantId: tenantId, resourceBaseUrl: resourceBaseUrl))/events/\(eventId)"
     }
 
     private static func subject(from jwt: String) -> String? {

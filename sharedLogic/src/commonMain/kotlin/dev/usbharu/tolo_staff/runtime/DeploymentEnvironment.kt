@@ -16,6 +16,7 @@ data class DeploymentEnvironment(
     val issuerUrlOverride: String? = null,
     val resourceBaseUrlOverride: String? = null,
     val isDebugOnly: Boolean = false,
+    val singleOriginStack: Boolean = false,
 ) {
     fun resolveUrls(): DeploymentUrls {
         val tenant = UrlParts.parse(tenantUrl)
@@ -157,5 +158,11 @@ internal data class UrlParts(
                 fragment = fragment,
             )
         }
+    }
+
+    fun origin(): String {
+        val hostPart = if (host.contains(':')) "[$host]" else host
+        val portPart = port?.let { ":$it" } ?: ""
+        return "$scheme://$hostPart$portPart"
     }
 }

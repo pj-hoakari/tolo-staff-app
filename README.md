@@ -18,24 +18,42 @@ This is a Kotlin Multiplatform project targeting Android, iOS.
 
 ### Environment configuration
 
-The app derives the tenant subdomain from a tenant URL and resolves the tenant ID with
-`ResolveTenantSubdomain`. Events are listed after the tenant is resolved; neither a tenant ID nor an
-event ID is configured by hand.
+Both `local` and `staging` can connect to any stack URL. The URL difference is
+only the stack layout:
+
+- `local` stacks are single-origin. The entered URL is used as the tenant URL,
+  the Service Gateway URL and the IdP issuer URL (for example a Quick Tunnel
+  URL or another HTTPS origin).
+- `staging` stacks use a tenant subdomain and derive `api.<root>` and
+  `auth.<root>` from it.
+
+The stack URL can be set at startup or entered on the connection URL screen in
+the app. The app resolves the tenant subdomain from the URL with
+`ResolveTenantSubdomain` and then lists events; neither a tenant ID nor an event
+ID is configured by hand. When a different stack URL is selected, the previous
+session is discarded.
 
 Android reads `local.properties`:
 
 ```properties
 tolo.environmentId=local
-# Required only when environmentId=staging. Do not commit the real value.
-tolo.staging.tenantUrl=
-# Optional overrides. The defaults are https://api.<root> and https://auth.<root>.
-tolo.staging.gatewayUrl=
-tolo.staging.issuerUrl=
-tolo.staging.resourceBaseUrl=
+# Optional. When blank, local uses the default local compose stack and staging
+# opens the connection URL screen.
+tolo.stack.url=
+# Optional overrides. For local, gateway and issuer default to the entered
+# origin. For staging, they default to https://api.<root> and
+# https://auth.<root>.
+tolo.stack.gatewayUrl=
+tolo.stack.issuerUrl=
+tolo.stack.resourceBaseUrl=
 ```
 
-`tolo.environmentId=local` (the default) connects to the local `tolo` compose
-stack:
+The legacy `tolo.staging.tenantUrl`, `tolo.staging.gatewayUrl`,
+`tolo.staging.issuerUrl` and `tolo.staging.resourceBaseUrl` keys are still read
+when the matching `tolo.stack.*` key is blank.
+
+`tolo.environmentId=local` (the default) with no stack URL connects to the local
+`tolo` compose stack:
 
 | | iOS simulator | Android emulator |
 | --- | --- | --- |
@@ -51,11 +69,18 @@ Android emulator does not resolve `*.localhost`, so map `auth.tolo.localhost`
 and `tolo.localhost` to `10.0.2.2` (for example in a writable-system AVD's
 hosts file) before signing in.
 
-To point at staging, set `tolo.environmentId=staging` and the `tolo.staging.*`
+A local single-origin stack (such as the HTTPS Quick Tunnel URL started by
+`task local:up` in the `tolo` repository) can be set with `tolo.stack.url` /
+`TOLO_STACK_URL` or entered at runtime on the connection URL screen. The local
+IdP expects `https://api.example.com` as the resource base unless
+`tolo.stack.resourceBaseUrl` / `TOLO_STACK_RESOURCE_BASE_URL` overrides it.
+
+To point at staging, set `tolo.environmentId=staging` and the `tolo.stack.*`
 values. iOS reads the matching `TOLO_*` values from
-`iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The
-committed `iosApp/Configuration/Config.xcconfig` contains empty staging and
-Firebase values only.
+`iosApp/Configuration/Config.local.xcconfig`, which is git-ignored. The legacy
+`TOLO_STAGING_*` values remain supported as fallbacks. The committed
+`iosApp/Configuration/Config.xcconfig` contains empty stack and Firebase values
+only.
 
 The current staging deployment at `https://test.tolo.mercuryksm.net` uses
 `https://api.tolo.mercuryksm.net` as the gateway and
@@ -65,19 +90,19 @@ host `https://api.example.com`, so set the resource override too:
 ```properties
 # Android local.properties
 tolo.environmentId=staging
-tolo.staging.tenantUrl=https\://test.tolo.mercuryksm.net
-tolo.staging.gatewayUrl=https\://api.tolo.mercuryksm.net
-tolo.staging.issuerUrl=https\://auth.tolo.mercuryksm.net
-tolo.staging.resourceBaseUrl=https\://api.example.com
+tolo.stack.url=https\://test.tolo.mercuryksm.net
+tolo.stack.gatewayUrl=https\://api.tolo.mercuryksm.net
+tolo.stack.issuerUrl=https\://auth.tolo.mercuryksm.net
+tolo.stack.resourceBaseUrl=https\://api.example.com
 ```
 
 ```properties
 # iOS Config.local.xcconfig
 TOLO_ENVIRONMENT_ID=staging
-TOLO_STAGING_TENANT_URL=https:/$()/test.tolo.mercuryksm.net
-TOLO_STAGING_GATEWAY_URL=https:/$()/api.tolo.mercuryksm.net
-TOLO_STAGING_ISSUER_URL=https:/$()/auth.tolo.mercuryksm.net
-TOLO_STAGING_RESOURCE_BASE_URL=https:/$()/api.example.com
+TOLO_STACK_URL=https:/$()/test.tolo.mercuryksm.net
+TOLO_STACK_GATEWAY_URL=https:/$()/api.tolo.mercuryksm.net
+TOLO_STACK_ISSUER_URL=https:/$()/auth.tolo.mercuryksm.net
+TOLO_STACK_RESOURCE_BASE_URL=https:/$()/api.example.com
 ```
 
 In xcconfig files `//` starts a comment, so the empty `$()` is needed to keep

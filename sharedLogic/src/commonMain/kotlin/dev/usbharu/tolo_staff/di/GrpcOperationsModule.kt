@@ -14,7 +14,8 @@ import dev.usbharu.tolo_staff.feature.tenant.GrpcTenantDirectory
 import dev.usbharu.tolo_staff.feature.tenant.MembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
-import dev.usbharu.tolo_staff.runtime.DeploymentUrls
+import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
+import dev.usbharu.tolo_staff.runtime.StackUrlResolver
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
@@ -36,14 +37,28 @@ fun grpcOperationsModule(
     changeNotifier: Scope.() -> OperationsChangeNotifier = { GrpcOperationsChangeNotifier(config = get()) },
 ): Module = module {
     single { defaultOperationsPollingConfig() }
-    single { get<DeploymentEnvironment>().resolveUrls() }
+    single { StackUrlResolver() }
+    single {
+        val environment = get<DeploymentEnvironment>()
+        val resolver = get<StackUrlResolver>()
+        StackEndpointProvider(
+            initial = if (environment.tenantUrl.isBlank()) {
+                null
+            } else {
+                runCatching { resolver.resolve(environment.tenantUrl, environment) }.getOrNull()
+            },
+        )
+    }
     single { OperationsSession(get<OperationsScope>()) }
     single {
-        val urls = get<DeploymentUrls>()
+        val endpoints = get<StackEndpointProvider>()
         val session = get<OperationsSession>()
         fun client(metadataProvider: GrpcMetadataProvider) =
             ConnectCommunicationClient(
-                gatewayUrl = urls.gatewayUrl,
+                gatewayUrlProvider = {
+                    endpoints.current?.gatewayUrl
+                        ?: error("The stack URL has not been resolved yet")
+                },
                 metadataProvider = metadataProvider,
             )
 

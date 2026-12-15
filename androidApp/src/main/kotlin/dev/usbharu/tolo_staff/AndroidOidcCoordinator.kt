@@ -7,6 +7,8 @@ import android.util.Base64
 import dev.usbharu.tolo_staff.feature.auth.AuthFailure
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthTokens
+import dev.usbharu.tolo_staff.runtime.DeploymentUrls
+import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import java.io.Closeable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import net.openid.appauth.AppAuthConfiguration
@@ -26,7 +28,7 @@ import kotlin.coroutines.resumeWithException
 
 internal class AndroidOidcCoordinator(
     context: Context,
-    issuerUrl: String,
+    private val endpointProvider: StackEndpointProvider,
     private val clientId: String = "tolo-staff-mobile",
     private val redirectUri: String = "dev.usbharu.tolostaff:/oauth2redirect",
     private val scopes: List<String> = listOf(
@@ -37,39 +39,60 @@ internal class AndroidOidcCoordinator(
         "events.operate",
     ),
     private val audience: String = "backend-api",
-    private val resourceBaseUrl: String,
     private val repository: AuthRepository,
 ) : Closeable {
-    private val issuer = Uri.parse(issuerUrl)
-    private val allowsLocalCleartext = issuer.scheme == "http"
-    private val connectionBuilder: ConnectionBuilder =
-        if (allowsLocalCleartext) LocalDevelopmentConnectionBuilder(issuer) else DefaultConnectionBuilder.INSTANCE
+    private val connectionBuilder = ConnectionBuilder { uri ->
+        val issuer = Uri.parse(currentUrls().issuerUrl)
+        if (issuer.scheme == "http") {
+            LocalDevelopmentConnectionBuilder(issuer).openConnection(uri)
+        } else {
+            DefaultConnectionBuilder.INSTANCE.openConnection(uri)
+        }
+    }
     private val appAuthConfiguration = AppAuthConfiguration.Builder()
         .setConnectionBuilder(connectionBuilder)
-        .setSkipIssuerHttpsCheck(allowsLocalCleartext)
+        .setSkipIssuerHttpsCheck(true)
         .build()
     private val service = AuthorizationService(context, appAuthConfiguration)
     private val vault = AndroidAuthVault(context)
     private var serviceConfiguration: AuthorizationServiceConfiguration? = null
+    private var serviceConfigurationIssuer: String? = null
+    private var authorizationIssuerUrl: String? = null
 
     init {
         restore()
     }
 
     fun restore() {
-        val restored = vault.load()
+        val urls = endpointProvider.current
+        if (urls == null) {
+            repository.restore(null)
+            return
+        }
+        val restored = vault.load(urls.issuerUrl)
+        if (restored == null) {
+            vault.clear()
+        }
         repository.restore(restored)
     }
 
     fun beginAuthorization(tenantId: String, launch: (Intent) -> Unit) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         repository.startAuthorization()
+        val urls = endpointProvider.current
+        if (urls == null) {
+            repository.fail(AuthFailure.CONFIGURATION)
+            return
+        }
+        val issuer = Uri.parse(urls.issuerUrl)
+        authorizationIssuerUrl = urls.issuerUrl
         AuthorizationServiceConfiguration.fetchFromIssuer(issuer, { configuration, error ->
             if (configuration == null || error != null) {
                 repository.fail(AuthFailure.CONFIGURATION)
                 return@fetchFromIssuer
             }
             serviceConfiguration = configuration
+            serviceConfigurationIssuer = urls.issuerUrl
             val request = AuthorizationRequest.Builder(
                 configuration,
                 clientId,
@@ -80,7 +103,7 @@ internal class AndroidOidcCoordinator(
                 .setAdditionalParameters(
                     mapOf(
                         "audience" to audience,
-                        "resource" to tenantResource(tenantId),
+                        "resource" to tenantResource(tenantId, urls.resourceBaseUrl),
                     )
                 )
                 .build()
@@ -116,14 +139,20 @@ internal class AndroidOidcCoordinator(
                 return@performTokenRequest
             }
             val tokens = tokenResponse.toAuthTokens(subject)
-            vault.save(tokens)
+            val issuerUrl = authorizationIssuerUrl ?: endpointProvider.current?.issuerUrl
+            if (issuerUrl == null) {
+                repository.fail(AuthFailure.CONFIGURATION)
+                return@performTokenRequest
+            }
+            vault.save(tokens, issuerUrl)
             repository.authenticate(tokens)
         }
     }
 
     suspend fun exchangeEventAccess(tenantId: String, eventId: String): String {
+        val urls = currentUrls()
         val tenantToken = ensureTenantToken()
-        val configuration = serviceConfiguration ?: discovery()
+        val configuration = configuration()
         return suspendCancellableCoroutine { continuation ->
             val request = TokenRequest.Builder(configuration, clientId)
                 .setGrantType(TOKEN_EXCHANGE_GRANT)
@@ -133,7 +162,7 @@ internal class AndroidOidcCoordinator(
                         "subject_token" to tenantToken,
                         "subject_token_type" to "urn:ietf:params:oauth:token-type:access_token",
                         "audience" to audience,
-                        "resource" to eventResource(tenantId, eventId),
+                        "resource" to eventResource(tenantId, eventId, urls.resourceBaseUrl),
                     )
                 )
                 .build()
@@ -168,12 +197,21 @@ internal class AndroidOidcCoordinator(
         service.dispose()
     }
 
+    private fun currentUrls(): DeploymentUrls =
+        endpointProvider.current ?: error("The stack URL has not been resolved yet")
+
+    private suspend fun configuration(): AuthorizationServiceConfiguration {
+        val issuer = currentUrls().issuerUrl
+        serviceConfiguration?.takeIf { serviceConfigurationIssuer == issuer }?.let { return it }
+        return discovery()
+    }
+
     private suspend fun refresh(previous: AuthTokens): String {
         val refreshToken = previous.refreshToken ?: run {
             repository.fail(AuthFailure.SESSION_EXPIRED)
             throw IllegalStateException("OIDC refresh token is missing")
         }
-        val configuration = serviceConfiguration ?: discovery()
+        val configuration = configuration()
         return suspendCancellableCoroutine { continuation ->
             val request = TokenRequest.Builder(configuration, clientId)
                 .setGrantType("refresh_token")
@@ -189,7 +227,7 @@ internal class AndroidOidcCoordinator(
                 }
                 val tokens = response.toAuthTokens(previous.subject)
                 repository.updateTokens(tokens)
-                vault.save(tokens)
+                vault.save(tokens, currentUrls().issuerUrl)
                 continuation.resume(tokens.tenantAccessToken)
             }
         }
@@ -197,13 +235,15 @@ internal class AndroidOidcCoordinator(
 
     private suspend fun discovery(): AuthorizationServiceConfiguration =
         suspendCancellableCoroutine { continuation ->
-            AuthorizationServiceConfiguration.fetchFromIssuer(issuer, { configuration, error ->
+            val issuerUrl = currentUrls().issuerUrl
+            AuthorizationServiceConfiguration.fetchFromIssuer(Uri.parse(issuerUrl), { configuration, error ->
                 if (configuration == null || error != null) {
                     continuation.resumeWithException(
                         IllegalStateException(error?.message ?: "OIDC discovery failed")
                     )
                 } else {
                     serviceConfiguration = configuration
+                    serviceConfigurationIssuer = issuerUrl
                     continuation.resume(configuration)
                 }
             }, connectionBuilder)
@@ -220,11 +260,11 @@ internal class AndroidOidcCoordinator(
         )
     }
 
-    private fun tenantResource(tenantId: String): String =
+    private fun tenantResource(tenantId: String, resourceBaseUrl: String): String =
         "${resourceBaseUrl.trimEnd('/')}/tenants/$tenantId"
 
-    private fun eventResource(tenantId: String, eventId: String): String =
-        "${tenantResource(tenantId)}/events/$eventId"
+    private fun eventResource(tenantId: String, eventId: String, resourceBaseUrl: String): String =
+        "${tenantResource(tenantId, resourceBaseUrl)}/events/$eventId"
 
     private fun subjectFromJwt(jwt: String): String? = runCatching {
         val payload = jwt.split('.')[1]

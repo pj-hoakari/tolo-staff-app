@@ -36,7 +36,8 @@ struct SessionRootView: View {
             case .error:
                 SessionErrorView(
                     state: wrapper.state,
-                    onRetry: wrapper.onRetry
+                    onRetry: wrapper.onRetry,
+                    onChangeTenant: wrapper.showTenantInput
                 )
             default:
                 EmptyView()
@@ -144,15 +145,15 @@ private struct TenantInputView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("test.tolo.localhost", text: $tenantUrl)
+                    TextField("https://example.trycloudflare.com", text: $tenantUrl)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                         .accessibilityIdentifier("tenant_input_field")
                 } header: {
-                    Text("テナントURL")
+                    Text("接続先URL")
                 } footer: {
-                    Text("接続するテナントのURLを入力してください。サブドメインからテナントを解決します。")
+                    Text("接続するスタックのURLを入力してください。local は単一オリジンのURL、staging はテナントのサブドメインを含むURLです。")
                 }
 
                 if let error = state.errorMessage, !error.isEmpty {
@@ -229,6 +230,7 @@ private struct EventSelectionView: View {
 private struct SessionErrorView: View {
     let state: SessionUiState
     let onRetry: () -> Void
+    let onChangeTenant: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
@@ -241,6 +243,10 @@ private struct SessionErrorView: View {
             }
             Button("再試行", action: onRetry)
                 .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("auth_error_retry_button")
+            Button("接続先を変更", action: onChangeTenant)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("auth_error_change_tenant_button")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()

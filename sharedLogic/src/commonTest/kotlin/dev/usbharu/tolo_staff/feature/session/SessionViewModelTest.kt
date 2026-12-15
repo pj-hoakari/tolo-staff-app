@@ -10,6 +10,8 @@ import dev.usbharu.tolo_staff.feature.tenant.TenantIdentity
 import dev.usbharu.tolo_staff.feature.tenant.TenantMembership
 import dev.usbharu.tolo_staff.feature.tenant.TenantRole
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
+import dev.usbharu.tolo_staff.runtime.EnvironmentCatalog
+import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
@@ -183,6 +185,86 @@ class SessionViewModelTest {
         assertEquals("other", tenantDirectory.lastSubdomain)
         assertEquals("https://other.example.com", viewModel.uiState.value.tenantUrlInput)
         assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `starts on the tenant input screen when no stack URL is configured`() = runTest {
+        val provider = StackEndpointProvider()
+        val viewModel = SessionViewModel(
+            environment = EnvironmentCatalog.staging(tenantUrl = ""),
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = AuthRepository().apply { restoreWithoutSession() },
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            endpointProvider = provider,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.TENANT_INPUT, viewModel.uiState.value.phase)
+        assertEquals(null, provider.current)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `resolves a local single-origin URL into the shared stack endpoints`() = runTest {
+        val provider = StackEndpointProvider()
+        val tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One")))
+        val viewModel = SessionViewModel(
+            environment = EnvironmentCatalog.local(tenantUrl = ""),
+            tenantDirectory = tenantDirectory,
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = AuthRepository().apply { restoreWithoutSession() },
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            endpointProvider = provider,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        viewModel.submitTenantUrl("https://ancient-widely-observations-worth.trycloudflare.com")
+        advanceUntilIdle()
+
+        val urls = provider.current
+        assertNotNull(urls)
+        assertEquals("ancient-widely-observations-worth", urls.tenantSubdomain)
+        assertEquals("https://ancient-widely-observations-worth.trycloudflare.com", urls.gatewayUrl)
+        assertEquals("https://ancient-widely-observations-worth.trycloudflare.com", urls.issuerUrl)
+        assertEquals("https://api.example.com", urls.resourceBaseUrl)
+        assertEquals("ancient-widely-observations-worth", tenantDirectory.lastSubdomain)
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `switching to another stack URL discards the previous session`() = runTest {
+        val provider = StackEndpointProvider()
+        val authRepository = authenticatedRepository()
+        val viewModel = SessionViewModel(
+            environment = EnvironmentCatalog.local(tenantUrl = ""),
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            endpointProvider = provider,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        viewModel.submitTenantUrl("https://first.trycloudflare.com")
+        advanceUntilIdle()
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+
+        viewModel.submitTenantUrl("https://second.trycloudflare.com")
+        advanceUntilIdle()
+
+        assertEquals("https://second.trycloudflare.com", provider.current?.gatewayUrl)
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        assertEquals(dev.usbharu.tolo_staff.feature.auth.AuthPhase.SIGNED_OUT, authRepository.state.value.phase)
         viewModel.clear()
     }
 

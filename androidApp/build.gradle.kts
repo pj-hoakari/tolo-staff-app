@@ -65,6 +65,10 @@ android {
 
         listOf(
             "TOLO_ENVIRONMENT_ID" to "tolo.environmentId",
+            "TOLO_STACK_URL" to "tolo.stack.url",
+            "TOLO_STACK_GATEWAY_URL" to "tolo.stack.gatewayUrl",
+            "TOLO_STACK_ISSUER_URL" to "tolo.stack.issuerUrl",
+            "TOLO_STACK_RESOURCE_BASE_URL" to "tolo.stack.resourceBaseUrl",
             "TOLO_STAGING_TENANT_URL" to "tolo.staging.tenantUrl",
             "TOLO_STAGING_GATEWAY_URL" to "tolo.staging.gatewayUrl",
             "TOLO_STAGING_ISSUER_URL" to "tolo.staging.issuerUrl",

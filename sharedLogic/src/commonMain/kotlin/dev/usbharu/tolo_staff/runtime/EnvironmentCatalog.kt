@@ -3,9 +3,9 @@ package dev.usbharu.tolo_staff.runtime
 object EnvironmentCatalog {
     fun local(
         tenantUrl: String = "http://test.tolo.localhost",
-        gatewayUrl: String,
-        issuerUrl: String,
-        resourceBaseUrl: String,
+        gatewayUrl: String? = null,
+        issuerUrl: String? = null,
+        resourceBaseUrl: String? = null,
     ): DeploymentEnvironment = DeploymentEnvironment(
         id = LOCAL_ID,
         displayName = "Local",
@@ -14,6 +14,7 @@ object EnvironmentCatalog {
         issuerUrlOverride = issuerUrl,
         resourceBaseUrlOverride = resourceBaseUrl,
         isDebugOnly = true,
+        singleOriginStack = true,
     )
 
     fun staging(

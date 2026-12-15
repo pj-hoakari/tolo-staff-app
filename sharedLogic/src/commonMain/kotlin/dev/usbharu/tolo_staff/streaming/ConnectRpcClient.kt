@@ -53,20 +53,19 @@ class ConnectRpcException(
  * marshallers generated for the existing service definitions.
  */
 internal class ConnectRpcClient(
-    gatewayUrl: String,
+    private val gatewayUrlProvider: () -> String,
     private val metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
     private val timeout: Duration = DEFAULT_TIMEOUT,
     private val httpClient: HttpClient = createConnectHttpClient(timeout.inWholeMilliseconds),
 ) {
-    private val logger = AppLogger.withTag("ConnectRpcClient")
-    private val baseUrl = gatewayUrl.trimEnd('/')
+    constructor(
+        gatewayUrl: String,
+        metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
+        timeout: Duration = DEFAULT_TIMEOUT,
+        httpClient: HttpClient = createConnectHttpClient(timeout.inWholeMilliseconds),
+    ) : this({ gatewayUrl }, metadataProvider, timeout, httpClient)
 
-    init {
-        require(baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
-            "gatewayUrl must be an http(s) URL: $gatewayUrl"
-        }
-        logger.info { "Configured Connect RPC client: gatewayUrl=$baseUrl, timeout=$timeout" }
-    }
+    private val logger = AppLogger.withTag("ConnectRpcClient")
 
     @OptIn(InternalRpcApi::class, ExperimentalRpcApi::class)
     suspend fun <Req : Any, Res : Any> unary(
@@ -76,6 +75,10 @@ internal class ConnectRpcClient(
         requestMarshaller: GrpcMarshaller<Req>,
         responseMarshaller: GrpcMarshaller<Res>,
     ): Res {
+        val baseUrl = gatewayUrlProvider().trimEnd('/')
+        require(baseUrl.startsWith("http://") || baseUrl.startsWith("https://")) {
+            "gatewayUrl must be an http(s) URL: $baseUrl"
+        }
         val url = "$baseUrl/$serviceFullName/$methodName"
         val requestBytes = requestMarshaller.encode(request, null).readByteArray()
         val metadata = metadataProvider.metadata()

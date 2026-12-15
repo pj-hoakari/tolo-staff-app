@@ -102,6 +102,7 @@ internal fun ToloStaffAndroidRoot(
         SessionPhase.ERROR -> SessionErrorScreen(
             state = state,
             onRetry = sessionViewModel::retry,
+            onChangeTenant = sessionViewModel::showTenantInput,
         )
     }
 }
@@ -168,12 +169,12 @@ private fun TenantInputScreen(
             ) {
                 ScreenHeader(
                     title = "接続先を選択",
-                    description = "接続するテナントのURLを入力してください。サブドメインからテナントを解決します。",
+                    description = "接続するスタックのURLを入力してください。local は単一オリジンのURL、staging はテナントのサブドメインを含むURLです。",
                 )
                 OutlinedTextField(
                     value = tenantUrl,
                     onValueChange = { tenantUrl = it },
-                    label = { Text("テナントURL") },
+                    label = { Text("接続先URL") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -304,6 +305,7 @@ private fun EventSelectionCard(
 private fun SessionErrorScreen(
     state: SessionUiState,
     onRetry: () -> Unit,
+    onChangeTenant: () -> Unit,
 ) {
     MaterialTheme {
         Box(
@@ -326,6 +328,9 @@ private fun SessionErrorScreen(
                 )
                 Button(onClick = onRetry) {
                     Text("再試行")
+                }
+                Button(onClick = onChangeTenant) {
+                    Text("接続先を変更")
                 }
             }
         }

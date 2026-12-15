@@ -15,7 +15,7 @@ import org.json.JSONObject
 internal class AndroidAuthVault(context: Context) {
     private val preferences = context.getSharedPreferences("oidc_secure_state", Context.MODE_PRIVATE)
 
-    fun save(tokens: AuthTokens) {
+    fun save(tokens: AuthTokens, issuerUrl: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val plaintext = JSONObject()
@@ -24,6 +24,7 @@ internal class AndroidAuthVault(context: Context) {
             .put("refreshToken", tokens.refreshToken)
             .put("idToken", tokens.idToken)
             .put("subject", tokens.subject)
+            .put("issuerUrl", issuerUrl.trimEnd('/'))
             .toString()
             .toByteArray()
         preferences.edit()
@@ -32,12 +33,13 @@ internal class AndroidAuthVault(context: Context) {
             .apply()
     }
 
-    fun load(): AuthTokens? = runCatching {
+    fun load(expectedIssuerUrl: String): AuthTokens? = runCatching {
         val ciphertext = preferences.getString("ciphertext", null) ?: return null
         val iv = preferences.getString("iv", null) ?: return null
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))
         val json = JSONObject(String(cipher.doFinal(Base64.decode(ciphertext, Base64.NO_WRAP))))
+        if (json.optString("issuerUrl").trimEnd('/') != expectedIssuerUrl.trimEnd('/')) return null
         AuthTokens(
             tenantAccessToken = json.getString("tenantAccessToken"),
             tenantExpiresAtEpochSeconds = json.getLong("tenantExpiresAt"),

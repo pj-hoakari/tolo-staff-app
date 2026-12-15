@@ -21,20 +21,22 @@ import tolo.tenant.v1.*
  * of a gRPC client.
  */
 class ConnectCommunicationClient(
-    gatewayUrl: String,
+    gatewayUrlProvider: () -> String,
     metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
     timeout: Duration = DEFAULT_TIMEOUT,
 ) {
+    constructor(
+        gatewayUrl: String,
+        metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
+        timeout: Duration = DEFAULT_TIMEOUT,
+    ) : this({ gatewayUrl }, metadataProvider, timeout)
+
     private val logger = AppLogger.withTag("ConnectCommunicationClient")
     private val rpc = ConnectRpcClient(
-        gatewayUrl = gatewayUrl,
+        gatewayUrlProvider = gatewayUrlProvider,
         metadataProvider = metadataProvider,
         timeout = timeout,
     )
-
-    init {
-        logger.info { "Configured Connect communication client: gatewayUrl=$gatewayUrl, timeout=$timeout" }
-    }
 
     val staffCommunicationService: StaffCommunicationService = ConnectStaffCommunicationService(rpc)
     val operationControlService: OperationControlService = ConnectOperationControlService(rpc)

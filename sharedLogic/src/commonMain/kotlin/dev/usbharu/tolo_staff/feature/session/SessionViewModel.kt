@@ -7,6 +7,8 @@ import dev.usbharu.tolo_staff.feature.tenant.TenantDirectory
 import dev.usbharu.tolo_staff.feature.tenant.TenantEvent
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
+import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
+import dev.usbharu.tolo_staff.runtime.StackUrlResolver
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,10 @@ class SessionViewModel(
     private val authRepository: AuthRepository,
     private val currentStaffSession: dev.usbharu.tolo_staff.streaming.CurrentStaffSession,
     private val operationsSession: OperationsSession,
+    private val endpointProvider: StackEndpointProvider = StackEndpointProvider(
+        runCatching { environment.resolveUrls() }.getOrNull(),
+    ),
+    private val stackUrlResolver: StackUrlResolver = StackUrlResolver(),
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : StateEffectViewModel<SessionUiState, Unit>(
     initialState = SessionUiState(
@@ -36,13 +42,18 @@ class SessionViewModel(
     private var loadJob: Job? = null
     private var tenantResolved = false
     private var loadedSubject: String? = null
+    private var stackResolved = false
 
     val tenantIdForLogin: String
         get() = currentState.tenantId
 
     init {
         observeAuthState()
-        resolveTenant()
+        if (environment.tenantUrl.isBlank()) {
+            updateState { it.copy(phase = SessionPhase.TENANT_INPUT) }
+        } else {
+            resolveTenant()
+        }
     }
 
     fun retry() {
@@ -100,7 +111,17 @@ class SessionViewModel(
         if (trimmed.contains("://")) {
             return trimmed
         }
-        val scheme = environment.tenantUrl.substringBefore("://", "http")
+        val host = trimmed.substringBefore('/').substringBefore(':')
+        val scheme = if (
+            host == "localhost" ||
+            host.endsWith(".localhost") ||
+            host.startsWith("127.") ||
+            host == "[::1]"
+        ) {
+            "http"
+        } else {
+            "https"
+        }
         return "$scheme://$trimmed"
     }
 
@@ -226,7 +247,23 @@ class SessionViewModel(
             updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
             val previousTenantId = currentState.tenantId
             try {
-                val urls = environment.copy(tenantUrl = tenantUrl).resolveUrls()
+                val urls = stackUrlResolver.resolve(tenantUrl, environment)
+                val previousUrls = endpointProvider.current
+                val stackChanged = stackResolved && previousUrls != null &&
+                    (previousUrls.gatewayUrl != urls.gatewayUrl ||
+                        previousUrls.issuerUrl != urls.issuerUrl ||
+                        previousUrls.resourceBaseUrl != urls.resourceBaseUrl)
+                endpointProvider.update(urls)
+                stackResolved = true
+                if (stackChanged) {
+                    logger.info {
+                        "Stack changed; discarding the previous session: previousIssuer=${previousUrls.issuerUrl}, issuer=${urls.issuerUrl}"
+                    }
+                    operationsSession.clearEvent()
+                    operationsSession.updateTenantAccessToken("")
+                    operationsSession.updateEventAccessToken("")
+                    authRepository.logout()
+                }
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
                 operationsSession.bindTenant(tenant.tenantId)
@@ -239,7 +276,7 @@ class SessionViewModel(
                     )
                 }
                 logger.info {
-                    "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}"
+                    "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}, gateway=${urls.gatewayUrl}, issuer=${urls.issuerUrl}"
                 }
                 if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
                     logger.info {
