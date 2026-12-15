@@ -30,4 +30,7 @@ data class SessionEventOption(
     val eventId: String,
     val name: String,
     val status: TenantEventStatus,
+    val venueName: String = "",
+    val startTimeIso: String = "",
+    val endTimeIso: String = "",
 )

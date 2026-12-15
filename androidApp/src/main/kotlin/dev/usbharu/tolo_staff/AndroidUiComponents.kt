@@ -51,6 +51,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.feature.appshell.CurrentStaffUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionSummaryUiModel
+import dev.usbharu.tolo_staff.feature.appshell.PlacementPhase
+import dev.usbharu.tolo_staff.feature.appshell.PlacementStatusUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ThreadMessageUiModel
 
 @Composable
@@ -126,7 +128,11 @@ internal fun CurrentStaffHeaderIcon(
 }
 
 @Composable
-internal fun PlacementFooter(placementName: String) {
+internal fun PlacementFooter(
+    placementStatus: PlacementStatusUiModel,
+    onPlacementChangeConfirmed: () -> Unit = {},
+    onPlacementArrivalConfirmed: () -> Unit = {},
+) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         tonalElevation = 2.dp,
@@ -134,15 +140,44 @@ internal fun PlacementFooter(placementName: String) {
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("現在の配置", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                placementName,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { contentDescription = "app_shell_placement_name" }
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    placementStatus.headline,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(
+                    placementStatus.placementName,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { contentDescription = "app_shell_placement_name" }
+                )
+            }
+            if (placementStatus.showsActionButton) {
+                placementStatus.buttonLabel?.takeIf { it.isNotBlank() }?.let { buttonLabel ->
+                    Button(
+                        onClick = {
+                            when (placementStatus.phase) {
+                                PlacementPhase.PENDING_CHANGE -> onPlacementChangeConfirmed()
+                                PlacementPhase.EN_ROUTE -> onPlacementArrivalConfirmed()
+                                PlacementPhase.ACTIVE -> Unit
+                            }
+                        },
+                        modifier = Modifier.semantics {
+                            contentDescription = "app_shell_placement_action_button"
+                        }
+                    ) {
+                        Text(buttonLabel)
+                    }
+                }
+            }
         }
     }
 }

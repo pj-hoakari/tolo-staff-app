@@ -1,0 +1,435 @@
+syntax = "proto3";
+
+package tolo.graph.v1;
+
+import "authz/v1/options.proto";
+import "tolo/kernel/v1/kernel.proto";
+
+service GraphAuthoringService {
+  rpc SaveGraph(SaveGraphRequest) returns (GraphMeta) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc MapObservationPoint(MapObservationPointRequest) returns (MapObservationPointResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc AddQrLocation(AddQrLocationRequest) returns (AddQrLocationResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc UpdateQrLocation(UpdateQrLocationRequest) returns (UpdateQrLocationResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc RemoveQrLocation(RemoveQrLocationRequest) returns (RemoveQrLocationResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc SaveGuideMapLayout(SaveGuideMapLayoutRequest) returns (GraphMeta) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc GetGraph(GetGraphRequest) returns (GetGraphResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.read"
+      token_uses: "event_access"
+    };
+  }
+  rpc PublishRevision(PublishRevisionRequest) returns (GraphMeta) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.manage"
+      token_uses: "event_access"
+    };
+  }
+  rpc GetPublishedGraph(GetPublishedGraphRequest) returns (GetPublishedGraphResponse) {
+    option (authz.v1.auth_policy) = {
+      level: AUTH_LEVEL_AUTHENTICATED
+      required_scopes: "events.read"
+      token_uses: "event_access"
+    };
+  }
+}
+
+service GraphSupplyService {
+  option (authz.v1.service_auth_policy) = { level: AUTH_LEVEL_INTERNAL };
+  rpc GetCurrentRevision(GetCurrentRevisionRequest) returns (tolo.kernel.v1.Graph);
+  rpc GetObservationPointMappings(GetMappingsRequest) returns (GetMappingsResponse);
+  rpc GetDisplayNames(GetDisplayNamesRequest) returns (GetDisplayNamesResponse);
+  rpc GetGatePoints(GetGatePointsRequest) returns (GetGatePointsResponse);
+  rpc GetQrLocations(GetQrLocationsRequest) returns (GetQrLocationsResponse);
+  rpc GetGuideMapLayout(GetGuideMapLayoutRequest) returns (GetGuideMapLayoutResponse);
+}
+
+message GraphMeta {
+  string event_id = 1;
+  string revision_id = 2;
+  string draft_revision_id = 3;
+}
+
+message GraphDocument {
+  repeated GraphNode nodes = 1;
+  repeated NodeGroup groups = 2;
+  repeated GraphEdge edges = 3;
+  repeated GateDesignation gates = 4;
+}
+
+message GateDesignation {
+  string node_id = 1;
+}
+
+message GraphNode {
+  string node_id = 1;
+  NodeType node_type = 2;
+  map<string, string> labels = 3;
+  string group_id = 4;
+  Layout layout = 5;
+}
+
+enum NodeType {
+  NODE_TYPE_UNSPECIFIED = 0;
+  NODE_TYPE_GOAL = 1;
+  NODE_TYPE_GOAL_TRANSIT_MIXED = 2;
+  NODE_TYPE_TRANSIT_ONLY = 3;
+  NODE_TYPE_EXTERNAL = 4;
+}
+
+message NodeGroup {
+  string group_id = 1;
+  map<string, string> labels = 2;
+  Layout layout = 3;
+  string parent_group_id = 4;
+  optional double min_width = 5;
+  optional double min_height = 6;
+}
+
+message Layout {
+  double x = 1;
+  double y = 2;
+  optional double width = 3;
+  optional double height = 4;
+}
+
+message GraphEdge {
+  string edge_id = 1;
+  string source_node_id = 2;
+  string target_node_id = 3;
+  EdgeDirection direction = 4;
+  optional string label = 5;
+}
+
+enum EdgeDirection {
+  EDGE_DIRECTION_UNSPECIFIED = 0;
+  EDGE_DIRECTION_ONE_WAY = 1;
+  EDGE_DIRECTION_BOTH_WAYS = 2;
+}
+
+message SaveGraphRequest {
+  string event_id = 1;
+  GraphDocument document = 2;
+}
+
+message GraphViolations {
+  repeated GraphViolation violations = 1;
+}
+
+message GraphViolation {
+  ViolationKind kind = 1;
+  ElementKind element_kind = 2;
+  string element_id = 3;
+  repeated string related_ids = 4;
+}
+
+enum ViolationKind {
+  VIOLATION_KIND_UNSPECIFIED = 0;
+  VIOLATION_KIND_EMPTY_NODE_ID = 1;
+  VIOLATION_KIND_DUPLICATE_NODE_ID = 2;
+  VIOLATION_KIND_NODE_WITHOUT_TYPE = 3;
+  VIOLATION_KIND_NON_FINITE_NODE_LAYOUT = 4;
+  VIOLATION_KIND_EMPTY_GROUP_ID = 5;
+  VIOLATION_KIND_DUPLICATE_GROUP_ID = 6;
+  VIOLATION_KIND_NON_FINITE_GROUP_LAYOUT = 7;
+  VIOLATION_KIND_EXTERNAL_NODE_IN_GROUP = 8;
+  VIOLATION_KIND_MISSING_GROUP = 9;
+  VIOLATION_KIND_MISSING_PARENT_GROUP = 10;
+  VIOLATION_KIND_GROUP_CYCLE = 11;
+  VIOLATION_KIND_EMPTY_EDGE_ID = 12;
+  VIOLATION_KIND_DUPLICATE_EDGE_ID = 13;
+  VIOLATION_KIND_EDGE_WITHOUT_DIRECTION = 14;
+  VIOLATION_KIND_MISSING_NODE = 15;
+  VIOLATION_KIND_EDGE_BETWEEN_EXTERNAL_NODES = 16;
+  VIOLATION_KIND_SELF_LOOP_EDGE = 17;
+  VIOLATION_KIND_EXTERNAL_NODE_WITHOUT_EDGE = 18;
+  VIOLATION_KIND_NODE_WITHOUT_ROUTE = 19;
+  VIOLATION_KIND_GROUP_WITHOUT_MEMBERS = 20;
+  VIOLATION_KIND_GRAPH_WITHOUT_POINT = 21;
+  VIOLATION_KIND_POINT_WITHOUT_LABEL = 22;
+  VIOLATION_KIND_TOO_MANY_POINTS = 23;
+  VIOLATION_KIND_TOO_MANY_ROUTES = 24;
+  VIOLATION_KIND_MISSING_GATE_NODE = 25;
+  VIOLATION_KIND_EXTERNAL_NODE_AS_GATE = 26;
+  VIOLATION_KIND_DUPLICATE_GATE = 27;
+}
+
+enum ElementKind {
+  ELEMENT_KIND_UNSPECIFIED = 0;
+  ELEMENT_KIND_NODE = 1;
+  ELEMENT_KIND_GROUP = 2;
+  ELEMENT_KIND_EDGE = 3;
+  ELEMENT_KIND_GATE = 4;
+}
+
+message ObservationPointMapping {
+  string observation_point_id = 1;
+  tolo.kernel.v1.GraphAnchor anchor = 2;
+}
+
+message MapObservationPointRequest {
+  string event_id = 1;
+  ObservationPointMapping mapping = 2;
+}
+
+message MapObservationPointResponse {
+  ObservationPointMapping mapping = 1;
+  GraphMeta meta = 2;
+}
+
+message QrLocation {
+  string qr_location_id = 1;
+  string name = 2;
+  string kind = 3;
+  tolo.kernel.v1.GraphAnchor anchor = 4;
+}
+
+message AddQrLocationRequest {
+  string event_id = 1;
+  QrLocation qr_location = 2;
+}
+
+message AddQrLocationResponse {
+  QrLocation qr_location = 1;
+  GraphMeta meta = 2;
+}
+
+message UpdateQrLocationRequest {
+  string event_id = 1;
+  QrLocation qr_location = 2;
+}
+
+message UpdateQrLocationResponse {
+  QrLocation qr_location = 1;
+  GraphMeta meta = 2;
+}
+
+message RemoveQrLocationRequest {
+  string event_id = 1;
+  string qr_location_id = 2;
+}
+
+message RemoveQrLocationResponse {
+  GraphMeta meta = 1;
+}
+
+message GetQrLocationsRequest {
+  string event_id = 1;
+  string revision_id = 2;
+  string tenant_id = 3;
+}
+
+message GetQrLocationsResponse {
+  repeated QrLocation qr_locations = 1;
+  string revision_id = 2;
+}
+
+message GetGraphRequest {
+  string event_id = 1;
+}
+
+message GetGraphResponse {
+  GraphMeta meta = 1;
+  GraphDocument document = 2;
+  repeated ObservationPointMapping observation_point_mappings = 3;
+  repeated QrLocation qr_locations = 4;
+  GuideMapLayout guide_map_layout = 5;
+}
+
+message GetPublishedGraphRequest {
+  string event_id = 1;
+}
+
+message GetPublishedGraphResponse {
+  string revision_id = 1;
+  GraphDocument document = 2;
+}
+
+message GuideMapLayout {
+  repeated GuideMapGroup groups = 1;
+  repeated GuideMapObject objects = 2;
+  double north = 3;
+  double scale = 4;
+  string start_object_id = 5;
+}
+
+message GuideMapGroup {
+  string group_id = 1;
+}
+
+message GuideMapObject {
+  string object_id = 1;
+  string group_id = 2;
+  LocalizedText title = 3;
+  LocalizedText description = 4;
+  string color = 5;
+  bool closed = 6;
+  string point_id = 7;
+  string route_id = 8;
+  oneof kind {
+    GuideMapPlace place = 9;
+    GuideMapLine line = 10;
+    GuideMapArea area = 11;
+    GuideMapText text = 12;
+  }
+}
+
+message GuideMapPosition {
+  double x = 1;
+  double y = 2;
+}
+
+message GuideMapPlace {
+  GuideMapPosition center = 1;
+  GuideMapPlaceShape shape = 2;
+  double width = 3;
+  double height = 4;
+  bool pin = 5;
+  GuideMapConnector connector = 6;
+  optional double mark_width = 7;
+  optional double mark_height = 8;
+}
+
+enum GuideMapPlaceShape {
+  GUIDE_MAP_PLACE_SHAPE_UNSPECIFIED = 0;
+  GUIDE_MAP_PLACE_SHAPE_PIN = 1;
+  GUIDE_MAP_PLACE_SHAPE_RECT = 2;
+  GUIDE_MAP_PLACE_SHAPE_CIRCLE = 3;
+}
+
+message GuideMapConnector {
+  GuideMapConnectorType type = 1;
+  string link = 2;
+  GuideMapConnectorDirection direction = 3;
+}
+
+enum GuideMapConnectorType {
+  GUIDE_MAP_CONNECTOR_TYPE_UNSPECIFIED = 0;
+  GUIDE_MAP_CONNECTOR_TYPE_STAIRS = 1;
+  GUIDE_MAP_CONNECTOR_TYPE_ESCALATOR = 2;
+  GUIDE_MAP_CONNECTOR_TYPE_ELEVATOR = 3;
+}
+
+enum GuideMapConnectorDirection {
+  GUIDE_MAP_CONNECTOR_DIRECTION_UNSPECIFIED = 0;
+  GUIDE_MAP_CONNECTOR_DIRECTION_BOTH = 1;
+  GUIDE_MAP_CONNECTOR_DIRECTION_UP = 2;
+  GUIDE_MAP_CONNECTOR_DIRECTION_DOWN = 3;
+}
+
+message GuideMapLine {
+  repeated GuideMapPosition points = 1;
+  double width = 2;
+  bool dash = 3;
+}
+
+message GuideMapArea {
+  repeated GuideMapPosition points = 1;
+}
+
+message GuideMapText {
+  GuideMapPosition position = 1;
+  double size = 2;
+}
+
+message SaveGuideMapLayoutRequest {
+  string event_id = 1;
+  GuideMapLayout guide_map_layout = 2;
+}
+
+message GetGuideMapLayoutRequest {
+  string event_id = 1;
+  string revision_id = 2;
+  string tenant_id = 3;
+}
+
+message GetGuideMapLayoutResponse {
+  string revision_id = 1;
+  GuideMapLayout guide_map_layout = 2;
+  map<string, LocalizedText> point_labels = 3;
+  map<string, LocalizedText> group_labels = 4;
+}
+
+message PublishRevisionRequest {
+  string event_id = 1;
+}
+
+message GetCurrentRevisionRequest {
+  string event_id = 1;
+}
+
+message GetMappingsRequest {
+  string event_id = 1;
+  string revision_id = 2;
+}
+
+message GetMappingsResponse {
+  string revision_id = 1;
+  repeated ObservationPointMapping mappings = 2;
+}
+
+message GetDisplayNamesRequest {
+  string event_id = 1;
+}
+
+message GetDisplayNamesResponse {
+  string revision_id = 1;
+  map<string, LocalizedText> display_names = 2;
+  map<string, string> route_display_names = 3;
+  map<string, RouteEndpoints> route_endpoints = 4;
+}
+
+message LocalizedText {
+  map<string, string> texts = 1;
+}
+
+message RouteEndpoints {
+  string from_point_id = 1;
+  string to_point_id = 2;
+}
+
+message GetGatePointsRequest {
+  string event_id = 1;
+}
+
+message GetGatePointsResponse {
+  string revision_id = 1;
+  repeated string gate_point_ids = 2;
+}

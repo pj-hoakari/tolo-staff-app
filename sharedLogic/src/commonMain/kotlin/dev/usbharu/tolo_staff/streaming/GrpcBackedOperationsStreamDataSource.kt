@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff.streaming
 
 import dev.usbharu.tolo_staff.logging.AppLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -10,7 +12,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
 data class OperationsPageConfig(
@@ -27,7 +34,15 @@ open class GrpcBackedOperationsStreamDataSource(
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : OperationsStreamDataSource {
     private val logger = AppLogger.withTag("GrpcBackedOperationsStreamDataSource")
-    private val scope = CoroutineScope(SupervisorJob() + coroutineContext)
+    private val workerContext: CoroutineContext = coroutineContext
+    private var scope = CoroutineScope(SupervisorJob() + coroutineContext)
+    private val refreshStateMutex = Mutex()
+    private var refreshStates = mutableMapOf<String, RefreshState>()
+
+    private class RefreshState {
+        var running: Boolean = false
+        var rerun: Boolean = false
+    }
 
     private val pointsFlow = MutableStateFlow<List<OperationPoint>>(emptyList())
     private val staffFlow = MutableStateFlow<List<OperationStaff>>(emptyList())
@@ -84,9 +99,9 @@ open class GrpcBackedOperationsStreamDataSource(
             .map { cache ->
                 val visibleThreadIds = threadsFlow.value
                     .asSequence()
-                    .filter { currentStaffId in it.members }
+                    .filter { it.isVisibleTo(currentStaffId) }
                     .map { it.threadId }
-                    .toSet()
+                    .toSet() + STAFF_CONVERSATION_THREAD_ID
                 cache
                     .filterKeys(visibleThreadIds::contains)
                     .values
@@ -108,22 +123,13 @@ open class GrpcBackedOperationsStreamDataSource(
             return
         }
         started = true
+        scope = CoroutineScope(SupervisorJob() + workerContext)
         logger.info { "Starting Connect-backed operations stream" }
         refreshGlobalData()
         globalObserverJob = scope.launch {
             changeNotifier.observeGlobal().collect { change ->
                 logger.debug { "Received global change head: $change" }
-                when (change.entityType) {
-                    OperationEntityType.POINT -> refreshPoints()
-                    OperationEntityType.STAFF -> refreshStaff()
-                    OperationEntityType.ASSIGNMENT -> refreshAssignments()
-                    OperationEntityType.UNKNOWN -> {
-                        refreshPoints()
-                        refreshStaff()
-                    }
-
-                    else -> Unit
-                }
+                handleGlobalChange(change)
             }
         }
     }
@@ -134,7 +140,59 @@ open class GrpcBackedOperationsStreamDataSource(
         globalObserverJob = null
         staffObserverJobs.values.forEach(Job::cancel)
         staffObserverJobs.clear()
+        refreshStates = mutableMapOf()
+        scope.cancel()
         started = false
+    }
+
+    override suspend fun refreshNow(currentStaffId: String) {
+        if (!started) {
+            start()
+        }
+        safeRefresh("refreshNow.staff") { refreshStaff() }
+        if (currentStaffId.isNotBlank() && currentStaffId != UNKNOWN_STAFF_ID) {
+            startStaffObserver(currentStaffId)
+            safeRefresh("refreshNow.assignments") { refreshAssignments() }
+            safeRefresh("refreshNow.instructions") { refreshRelevantInstructions(currentStaffId) }
+            safeRefresh("refreshNow.threads") { refreshThreadsForStaff(currentStaffId) }
+        }
+    }
+
+    private fun handleGlobalChange(change: OperationsChangeHead) {
+        when (change.entityType) {
+            OperationEntityType.POINT -> launchRefresh("global.points", "points") { refreshPoints() }
+            OperationEntityType.STAFF -> launchRefresh("global.staff", "staff") { refreshStaff() }
+            OperationEntityType.ASSIGNMENT -> launchRefresh("global.assignments", "assignments") { refreshAssignments() }
+            OperationEntityType.UNKNOWN -> {
+                launchRefresh("global.unknown.points", "points") { refreshPoints() }
+                launchRefresh("global.unknown.staff", "staff") { refreshStaff() }
+                launchRefresh("global.unknown.assignments", "assignments") { refreshAssignments() }
+            }
+
+            OperationEntityType.INSTRUCTION,
+            OperationEntityType.MESSAGE,
+            OperationEntityType.THREAD,
+            OperationEntityType.REPORT,
+            -> Unit
+        }
+    }
+
+    private fun handleStaffChange(staffId: String, change: OperationsChangeHead) {
+        when (change.entityType) {
+            OperationEntityType.INSTRUCTION,
+            OperationEntityType.MESSAGE,
+            OperationEntityType.THREAD,
+            OperationEntityType.REPORT,
+            OperationEntityType.UNKNOWN,
+            -> launchRefresh("staff.scoped:$staffId", "staffScoped:$staffId") {
+                refreshStaffScopedNow(staffId)
+            }
+
+            OperationEntityType.POINT,
+            OperationEntityType.STAFF,
+            OperationEntityType.ASSIGNMENT,
+            -> Unit
+        }
     }
 
     private fun ensureStaffSubscription(currentStaffId: String) {
@@ -146,42 +204,96 @@ open class GrpcBackedOperationsStreamDataSource(
         }
 
         refreshStaffScopedData(currentStaffId)
+        startStaffObserver(currentStaffId)
+    }
+
+    private fun startStaffObserver(currentStaffId: String) {
+        if (currentStaffId.isBlank() || currentStaffId == UNKNOWN_STAFF_ID) {
+            return
+        }
+        if (staffObserverJobs.containsKey(currentStaffId)) {
+            return
+        }
         staffObserverJobs[currentStaffId] = scope.launch {
             changeNotifier.observeStaff(currentStaffId).collect { change ->
                 logger.debug { "Received staff change head: staffId=$currentStaffId, change=$change" }
-                when (change.entityType) {
-                    OperationEntityType.POINT -> refreshPoints()
-                    OperationEntityType.STAFF -> refreshStaff()
-                    OperationEntityType.ASSIGNMENT -> refreshAssignments()
-                    OperationEntityType.THREAD -> refreshThreadsForStaff(currentStaffId)
-                    OperationEntityType.MESSAGE -> {
-                        change.threadId?.let(::refreshThreadMessages)
-                        refreshThreadsForStaff(currentStaffId, refreshMessages = false)
-                    }
-                    OperationEntityType.INSTRUCTION -> refreshRelevantInstructions(currentStaffId)
-                    OperationEntityType.UNKNOWN -> {
-                        refreshPoints()
-                        refreshStaff()
-                        refreshAssignments()
-                        refreshRelevantInstructions(currentStaffId)
-                        refreshThreadsForStaff(currentStaffId)
-                    }
-                    OperationEntityType.REPORT,
-                    -> Unit
-                }
+                handleStaffChange(currentStaffId, change)
             }
         }
     }
 
     private fun refreshGlobalData() {
-        scope.launch { refreshPoints() }
-        scope.launch { refreshStaff() }
+        launchRefresh("initial.points", "points") { refreshPoints() }
+        launchRefresh("initial.staff", "staff") { refreshStaff() }
     }
 
     private fun refreshStaffScopedData(currentStaffId: String) {
-        scope.launch { refreshAssignments() }
-        scope.launch { refreshRelevantInstructions(currentStaffId) }
-        scope.launch { refreshThreadsForStaff(currentStaffId) }
+        launchRefresh("initial.assignments", "assignments") { refreshAssignments() }
+        launchRefresh("initial.instructions:$currentStaffId", "instructions:$currentStaffId") {
+            refreshRelevantInstructions(currentStaffId)
+        }
+        launchRefresh("initial.threads:$currentStaffId", "threads:$currentStaffId") {
+            refreshThreadsForStaff(currentStaffId)
+        }
+    }
+
+    private suspend fun refreshStaffScopedNow(currentStaffId: String) {
+        refreshRelevantInstructions(currentStaffId)
+        refreshThreadsForStaff(currentStaffId)
+    }
+
+    private fun launchRefresh(
+        name: String,
+        key: String = name,
+        block: suspend () -> Unit,
+    ) {
+        scope.launch {
+            val state = refreshStateMutex.withLock {
+                refreshStates.getOrPut(key) { RefreshState() }
+            }
+            val shouldStart = refreshStateMutex.withLock {
+                if (state.running) {
+                    state.rerun = true
+                    false
+                } else {
+                    state.running = true
+                    true
+                }
+            }
+            if (!shouldStart) {
+                return@launch
+            }
+            try {
+                do {
+                    refreshStateMutex.withLock { state.rerun = false }
+                    safeRefresh(name, block)
+                } while (refreshStateMutex.withLock {
+                    if (state.rerun) {
+                        true
+                    } else {
+                        state.running = false
+                        false
+                    }
+                })
+            } finally {
+                withContext(NonCancellable) {
+                    refreshStateMutex.withLock {
+                        state.running = false
+                        state.rerun = false
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun safeRefresh(name: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            logger.warn(throwable) { "Failed to refresh operations data: refresh=$name" }
+        }
     }
 
     private suspend fun refreshPoints() {
@@ -212,26 +324,48 @@ open class GrpcBackedOperationsStreamDataSource(
         refreshMessages: Boolean = true,
     ) {
         val page = remoteDataSource.listThreadsPage(pageSize = pageConfig.threadPageSize)
-        threadsFlow.value = page.items
+        val threads = page.items.map { thread ->
+            if (
+                thread.threadId == STAFF_CONVERSATION_THREAD_ID &&
+                currentStaffId.isNotBlank() &&
+                currentStaffId != UNKNOWN_STAFF_ID &&
+                currentStaffId !in thread.members
+            ) {
+                thread.copy(members = thread.members + currentStaffId)
+            } else {
+                thread
+            }
+        }
+        threadsFlow.value = threads
         if (refreshMessages) {
-            page.items
-                .filter { currentStaffId in it.members }
-                .forEach { thread -> refreshThreadMessages(thread.threadId) }
+            threads
+                .filter { it.isVisibleTo(currentStaffId) }
+                .forEach { thread -> refreshThreadMessagesSuspended(thread.threadId) }
         }
     }
 
     private fun refreshThreadMessages(threadId: String) {
-        scope.launch {
-            val page = remoteDataSource.listThreadMessagesPage(
-                threadId = threadId,
-                pageSize = pageConfig.threadMessagePageSize,
-            )
-            messageCacheFlow.value = messageCacheFlow.value + (threadId to page.items)
+        launchRefresh("threadMessages:$threadId", "threadMessages:$threadId") {
+            refreshThreadMessagesSuspended(threadId)
         }
+    }
+
+    private suspend fun refreshThreadMessagesSuspended(threadId: String) {
+        val page = remoteDataSource.listThreadMessagesPage(
+            threadId = threadId,
+            pageSize = pageConfig.threadMessagePageSize,
+        )
+        messageCacheFlow.update { cache -> cache + (threadId to page.items) }
     }
 
     private fun relevantInstructionsFlow(currentStaffId: String): MutableStateFlow<List<OperationInstruction>> =
         relevantInstructionsFlows.getOrPut(currentStaffId) { MutableStateFlow(emptyList()) }
+
+    private fun subscribedStaffIds(): List<String> =
+        (relevantInstructionsFlows.keys + staffObserverJobs.keys).distinct()
+
+    private fun OperationThread.isVisibleTo(currentStaffId: String): Boolean =
+        threadId == STAFF_CONVERSATION_THREAD_ID || currentStaffId in members
 
     private companion object {
         const val UNKNOWN_STAFF_ID = "unknown"

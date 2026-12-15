@@ -94,7 +94,7 @@ class SessionViewModelTest {
     }
 
     @Test
-    fun `filters events that are not assigned to the current membership`() = runTest {
+    fun `keeps all events returned by the server even when assigned event ids are empty`() = runTest {
         val operationsSession = OperationsSession(OperationsScope())
         val viewModel = SessionViewModel(
             environment = environment,
@@ -104,7 +104,7 @@ class SessionViewModelTest {
                     event("event-2", "Unassigned"),
                 ),
             ),
-            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            membershipDirectory = FakeMembershipDirectory(emptySet()),
             authRepository = authenticatedRepository(),
             currentStaffSession = AuthenticatedCurrentStaffSession(),
             operationsSession = operationsSession,
@@ -113,11 +113,55 @@ class SessionViewModelTest {
 
         advanceUntilIdle()
 
-        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
-        assertEquals(listOf("event-1"), viewModel.uiState.value.events.map { it.eventId })
+        assertEquals(SessionPhase.EVENT_SELECTION, viewModel.uiState.value.phase)
+        assertEquals(listOf("event-1", "event-2"), viewModel.uiState.value.events.map { it.eventId })
+        viewModel.beginEventExchange("event-1")
         viewModel.completeEventExchange("event-1", "event-token")
         assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
         assertEquals("event-1", operationsSession.current.eventId)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `binds selected event venue and schedule metadata into the operations session`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(
+                events = listOf(
+                    event(
+                        id = "event-1",
+                        name = "One",
+                        venueName = "東京ビッグサイト",
+                        startTimeIso = "2026-06-19T09:00:00Z",
+                        endTimeIso = "2026-06-19T17:00:00Z",
+                    ),
+                ),
+            ),
+            membershipDirectory = FakeMembershipDirectory(emptySet()),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+
+        advanceUntilIdle()
+
+        val option = viewModel.uiState.value.events.single()
+        assertEquals("東京ビッグサイト", option.venueName)
+        assertEquals("2026-06-19T09:00:00Z", option.startTimeIso)
+        assertEquals("2026-06-19T17:00:00Z", option.endTimeIso)
+
+        viewModel.completeEventExchange("event-1", "event-token")
+
+        assertEquals("東京ビッグサイト", operationsSession.current.venueName)
+        assertEquals("2026-06-19T09:00:00Z", operationsSession.current.eventStartsAtIso)
+        assertEquals("2026-06-19T17:00:00Z", operationsSession.current.eventEndsAtIso)
+
+        operationsSession.clearEvent()
+        assertEquals("", operationsSession.current.venueName)
+        assertEquals("", operationsSession.current.eventStartsAtIso)
+        assertEquals("", operationsSession.current.eventEndsAtIso)
         viewModel.clear()
     }
 
@@ -309,6 +353,77 @@ class SessionViewModelTest {
         viewModel.clear()
     }
 
+    @Test
+    fun `logout clears the event scope and access tokens`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val authRepository = authenticatedRepository()
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        viewModel.completeEventExchange("event-1", "event-token")
+        assertEquals("event-1", operationsSession.current.eventId)
+        assertEquals("event-token", operationsSession.current.accessToken)
+        assertEquals("tenant-token", operationsSession.current.tenantAccessToken)
+
+        authRepository.logout()
+        advanceUntilIdle()
+
+        assertEquals("", operationsSession.current.eventId)
+        assertEquals("", operationsSession.current.accessToken)
+        assertEquals("", operationsSession.current.tenantAccessToken)
+        assertEquals("tenant-1", operationsSession.current.tenantId)
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `switching to another tenant clears the previous event scope and tokens`() {
+        val operationsSession = OperationsSession(OperationsScope())
+        operationsSession.bind(
+            tenantId = "tenant-old",
+            eventId = "event-old",
+            accessToken = "event-token",
+        )
+        operationsSession.updateTenantAccessToken("tenant-token")
+
+        operationsSession.bindTenant("tenant-new")
+
+        assertEquals("tenant-new", operationsSession.current.tenantId)
+        assertEquals("", operationsSession.current.eventId)
+        assertEquals("", operationsSession.current.accessToken)
+        assertEquals("", operationsSession.current.tenantAccessToken)
+        assertEquals(false, operationsSession.current.isBound)
+    }
+
+    @Test
+    fun `showing tenant input clears the previous event scope`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        viewModel.completeEventExchange("event-1", "event-token")
+        assertEquals(true, operationsSession.current.isBound)
+
+        viewModel.showTenantInput()
+
+        assertEquals(false, operationsSession.current.isBound)
+        viewModel.clear()
+    }
+
     private fun authenticatedRepository(): AuthRepository = AuthRepository().apply {
         authenticate(
             AuthTokens(
@@ -319,10 +434,19 @@ class SessionViewModelTest {
         )
     }
 
-    private fun event(id: String, name: String): TenantEvent = TenantEvent(
+    private fun event(
+        id: String,
+        name: String,
+        venueName: String = "",
+        startTimeIso: String = "",
+        endTimeIso: String = "",
+    ): TenantEvent = TenantEvent(
         eventId = id,
         name = name,
         status = TenantEventStatus.OPEN,
+        venueName = venueName,
+        startTimeIso = startTimeIso,
+        endTimeIso = endTimeIso,
     )
 
     private class FakeMembershipDirectory(

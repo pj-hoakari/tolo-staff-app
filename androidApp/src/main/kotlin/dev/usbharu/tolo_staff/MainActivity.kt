@@ -1,8 +1,12 @@
 package dev.usbharu.tolo_staff
 
+import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import dev.usbharu.tolo_staff.di.KoinHelper
@@ -14,10 +18,15 @@ import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.OperationsFirebaseBootstrap
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsStreamingConfig
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         val environment = deploymentEnvironment()
         OperationsFirebaseBootstrap().initialize(
             context = applicationContext,
@@ -28,6 +37,7 @@ class MainActivity : ComponentActivity() {
             scope = OperationsScope(),
             environment = environment,
             authRepository = authRepository,
+            deviceId = installationDeviceId(),
         )
         val oidcCoordinator = AndroidOidcCoordinator(
             context = applicationContext,
@@ -38,6 +48,30 @@ class MainActivity : ComponentActivity() {
         setContent {
             ToloStaffAndroidRoot(oidcCoordinator = oidcCoordinator)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        KoinHelper().getAppForegroundState().setActive(true)
+    }
+
+    override fun onStop() {
+        KoinHelper().getAppForegroundState().setActive(false)
+        super.onStop()
+    }
+
+    private fun installationDeviceId(): String {
+        val preferences = applicationContext.getSharedPreferences(
+            DEVICE_PREFERENCES_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val existing = preferences.getString(DEVICE_ID_KEY, null)?.trim()
+        if (!existing.isNullOrEmpty()) {
+            return existing
+        }
+        val generated = UUID.randomUUID().toString()
+        preferences.edit().putString(DEVICE_ID_KEY, generated).apply()
+        return generated
     }
 
     private fun deploymentEnvironment(): DeploymentEnvironment {
@@ -84,6 +118,11 @@ class MainActivity : ComponentActivity() {
             apiKey = BuildConfig.TOLO_FIREBASE_API_KEY.ifBlank { "fake-api-key" },
             senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID.ifBlank { "1234567890" },
         )
+    }
+
+    private companion object {
+        const val DEVICE_PREFERENCES_NAME = "tolo_staff_device"
+        const val DEVICE_ID_KEY = "device_id"
     }
 }
 

@@ -8,9 +8,19 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteString
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
@@ -25,6 +35,7 @@ import tolo.operation.v1.RecordFeedbackValuesResponse
 import tolo.operation.v1.RequestProposalDeliveryRequest
 import tolo.operation.v1.RequestProposalDeliveryResponse
 import tolo.operation.v1.StaffMessage
+import tolo.operation.v1.StaffMessageKind
 import tolo.operation.v1.UpdateConnectionStateRequest
 import tolo.operation.v1.UpdateConnectionStateResponse
 import tolo.operation.v1.invoke
@@ -36,6 +47,7 @@ import tolo.realtime.v1.IssueFirestoreTokenResponse
 import tolo.realtime.v1.RealtimeFetchService
 import tolo.realtime.v1.invoke
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RealtimeDeliveryFeedTest {
     private val scope = OperationsScope(
         eventId = "fedcba9876543210",
@@ -96,7 +108,26 @@ class RealtimeDeliveryFeedTest {
     @Test
     fun `connection staff messages and reassignments refresh lists while proposals do not`() {
         val staffMessage = RealtimeFeedEvent.Delivered(
-            RealtimeDelivery("d1", "", DeliveryPayload { kind = DeliveryPayload.Kind.StaffMessage(StaffMessage {}) })
+            RealtimeDelivery(
+                "d1",
+                "",
+                DeliveryPayload {
+                    kind = DeliveryPayload.Kind.StaffMessage(
+                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL }
+                    )
+                },
+            )
+        )
+        val reportMessage = RealtimeFeedEvent.Delivered(
+            RealtimeDelivery(
+                "d4",
+                "",
+                DeliveryPayload {
+                    kind = DeliveryPayload.Kind.StaffMessage(
+                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT }
+                    )
+                },
+            )
         )
         val reassignment = RealtimeFeedEvent.Delivered(
             RealtimeDelivery("d3", "", DeliveryPayload { kind = DeliveryPayload.Kind.Reassignment(Reassignment {}) })
@@ -107,8 +138,162 @@ class RealtimeDeliveryFeedTest {
 
         assertEquals(OperationEntityType.UNKNOWN, RealtimeFeedEvent.Connected.toChangeHead()?.entityType)
         assertEquals(OperationEntityType.INSTRUCTION, staffMessage.toChangeHead()?.entityType)
+        assertEquals(OperationEntityType.REPORT, reportMessage.toChangeHead()?.entityType)
         assertEquals(OperationEntityType.ASSIGNMENT, reassignment.toChangeHead()?.entityType)
         assertEquals(null, guidance.toChangeHead())
+    }
+
+    @Test
+    fun `foreground state toggles connection reporting while the scope stays bound`() = runTest {
+        val coordination = FakeCoordination()
+        val foreground = MutableStateFlow(true)
+        val feed = RealtimeDeliveryFeed(
+            realtime = FakeRealtime(emptyMap()),
+            deliveryCoordination = coordination,
+            scopeFlow = flowOf(scope),
+            latestDeliveryIds = { MutableStateFlow("") },
+            deviceId = "device-1",
+            foregroundFlow = foreground,
+        )
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            feed.events().collect { }
+        }
+
+        runCurrent()
+        assertEquals(listOf(true), coordination.requests.map { it.connected })
+        assertTrue(coordination.requests.all { it.deviceId == "device-1" })
+
+        foreground.value = false
+        runCurrent()
+        assertEquals(listOf(true, false), coordination.requests.map { it.connected })
+
+        foreground.value = true
+        runCurrent()
+        assertEquals(listOf(true, false, true), coordination.requests.map { it.connected })
+        job.cancel()
+    }
+
+    @Test
+    fun `delivery fetching continues when reporting connected fails`() = runTest {
+        val realtime = FakeRealtime(
+            pages = mapOf(null to page("d1", envelope("d1", "first")))
+        )
+        val coordination = FakeCoordination(failConnected = true)
+
+        val events = feed(realtime, coordination, flowOf("d1")).events().toList()
+
+        assertEquals(listOf("d1"), events.deliveries().map { it.deliveryId })
+        assertEquals(2, coordination.requests.size)
+        assertEquals(true, coordination.requests.first().connected)
+        assertEquals(false, coordination.requests.last().connected)
+    }
+
+    @Test
+    fun `cursor survives transient fetch failures and duplicate deliveries are not re-emitted`() = runTest {
+        val realtime = SequenceRealtime(
+            responses = ArrayDeque(
+                listOf(
+                    Result.success(page("d1", envelope("d1", "first"))),
+                    Result.failure(IllegalStateException("temporary")),
+                    Result.success(page("d2", envelope("d1", "first"), envelope("d2", "second"))),
+                )
+            )
+        )
+        val coordination = FakeCoordination()
+
+        val events = feed(realtime, coordination, flowOf("d1", "d2")).events().toList()
+
+        assertEquals(listOf("d1", "d2"), events.deliveries().map { it.deliveryId })
+        assertEquals(listOf(null, "d1", "d1"), realtime.cursors)
+    }
+
+    @Test
+    fun `malformed delivery is skipped while following deliveries are kept`() = runTest {
+        val malformed = Envelope {
+            deliveryId = "bad"
+            sentAt = Timestamp { seconds = 1_750_324_800L }
+            payload = kotlinx.io.bytestring.ByteString(byteArrayOf(0x7f.toByte(), 0x7f.toByte(), 0x7f.toByte()))
+        }
+        val realtime = FakeRealtime(
+            pages = mapOf(null to page("d2", malformed, envelope("d2", "good")))
+        )
+
+        val events = feed(realtime, FakeCoordination(), flowOf("d2")).events().toList()
+
+        assertEquals(listOf("d2"), events.deliveries().map { it.deliveryId })
+    }
+
+    @Test
+    fun `falls back to long polling when Firestore notifications fail`() = runTest {
+        val realtime = SequenceRealtime(
+            responses = ArrayDeque(
+                listOf(
+                    Result.success(page("")),
+                    Result.success(page("d1", envelope("d1", "fallback"))),
+                )
+            )
+        )
+        val coordination = FakeCoordination()
+        val feed = RealtimeDeliveryFeed(
+            realtime = realtime,
+            deliveryCoordination = coordination,
+            scopeFlow = flowOf(scope),
+            latestDeliveryIds = { flow { error("firestore unavailable") } },
+            retryDelay = 1.seconds,
+            longPollTimeout = 3u,
+            fallbackPollInterval = 10.milliseconds,
+        )
+
+        val events = feed.events().take(2).toList()
+
+        assertEquals(listOf("d1"), events.deliveries().map { it.deliveryId })
+        assertEquals(listOf(null, 3u), realtime.longPollTimeouts)
+        assertEquals(listOf(true, false), coordination.requests.map { it.connected })
+    }
+
+    @Test
+    fun `feed follows the live scope and reports connection state on scope changes`() = runTest {
+        val coordination = FakeCoordination()
+        val realtime = FakeRealtime(emptyMap())
+        val scopes = MutableStateFlow(OperationsScope())
+        val latestFlows = mutableMapOf<String, MutableStateFlow<String>>()
+        val feed = RealtimeDeliveryFeed(
+            realtime = realtime,
+            deliveryCoordination = coordination,
+            scopeFlow = scopes,
+            latestDeliveryIds = { eventId ->
+                latestFlows.getOrPut(eventId) { MutableStateFlow("") }
+            },
+            retryDelay = Duration.ZERO,
+        )
+        val events = mutableListOf<RealtimeFeedEvent>()
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            feed.events().collect { events += it }
+        }
+
+        assertEquals(emptyList(), coordination.requests)
+        assertEquals(emptyList(), events)
+
+        scopes.value = scope.copy(eventId = "event-a")
+        runCurrent()
+
+        assertEquals(listOf<RealtimeFeedEvent>(RealtimeFeedEvent.Connected), events)
+        assertEquals(listOf(true), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a"), coordination.requests.map { it.eventId })
+
+        scopes.value = scope.copy(eventId = "event-b")
+        runCurrent()
+
+        assertEquals(listOf(true, false, true), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a", "event-a", "event-b"), coordination.requests.map { it.eventId })
+        assertEquals(2, events.count { it == RealtimeFeedEvent.Connected })
+
+        scopes.value = OperationsScope()
+        runCurrent()
+
+        assertEquals(listOf(true, false, true, false), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a", "event-a", "event-b", "event-b"), coordination.requests.map { it.eventId })
+        job.cancel()
     }
 
     private fun List<RealtimeFeedEvent>.deliveries() =
@@ -133,9 +318,11 @@ class RealtimeDeliveryFeedTest {
         private val pages: Map<String?, FetchDeliveriesResponse>,
     ) : RealtimeFetchService {
         val cursors = mutableListOf<String?>()
+        val longPollTimeouts = mutableListOf<UInt?>()
 
         override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
             cursors += message.resumeAfterDeliveryId
+            longPollTimeouts += message.longPollTimeoutSeconds
             return pages[message.resumeAfterDeliveryId] ?: page(message.resumeAfterDeliveryId.orEmpty())
         }
 
@@ -143,11 +330,34 @@ class RealtimeDeliveryFeedTest {
             error("not used")
     }
 
-    private class FakeCoordination : DeliveryCoordinationService {
+    private class SequenceRealtime(
+        private val responses: ArrayDeque<Result<FetchDeliveriesResponse>>,
+    ) : RealtimeFetchService {
+        val cursors = mutableListOf<String?>()
+        val longPollTimeouts = mutableListOf<UInt?>()
+
+        override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
+            cursors += message.resumeAfterDeliveryId
+            longPollTimeouts += message.longPollTimeoutSeconds
+            val result = responses.removeFirstOrNull()
+                ?: return page(message.resumeAfterDeliveryId.orEmpty())
+            return result.getOrThrow()
+        }
+
+        override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+            error("not used")
+    }
+
+    private class FakeCoordination(
+        private val failConnected: Boolean = false,
+    ) : DeliveryCoordinationService {
         val requests = mutableListOf<UpdateConnectionStateRequest>()
 
         override suspend fun UpdateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
             requests += message
+            if (failConnected && message.connected) {
+                error("connection state unavailable")
+            }
             return UpdateConnectionStateResponse {}
         }
 

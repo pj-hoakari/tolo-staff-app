@@ -18,6 +18,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -67,7 +68,12 @@ class AppShellViewModelTest {
         assertEquals(null, viewModel.uiState.value.instructionsTab.selectedInstruction)
         assertEquals("instruction-gate-a", viewModel.uiState.value.instructionsTab.featuredInstruction?.id)
         assertEquals(emptyList(), viewModel.uiState.value.instructionsTab.otherInstructions.map { it.id })
-        assertEquals(0, viewModel.uiState.value.reportsTab.reportTypes.size)
+        assertEquals(
+            listOf("混雑報告", "安全報告", "設備報告", "その他"),
+            viewModel.uiState.value.reportsTab.reportTypes.map { it.title },
+        )
+        assertTrue(viewModel.uiState.value.reportsTab.reportTypes.all { it.detailText.isNotBlank() })
+        assertEquals("通常", viewModel.uiState.value.reportsTab.draft.urgencyLabel)
         assertEquals(0, viewModel.uiState.value.contactsTab.threads.size)
         assertEquals(AppTab.HOME, viewModel.uiState.value.selectedTab)
         assertEquals(false, viewModel.uiState.value.isLoading)
@@ -152,6 +158,33 @@ class AppShellViewModelTest {
         assertEquals("到着", viewModel.uiState.value.homeOverview.placementStatus.buttonLabel)
         assertTrue(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
 
+        viewModel.clear()
+    }
+
+    @Test
+    fun `active assignment maps to active placement status`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repository = FakeOperationsOverviewRepository(
+            projections = mapOf(
+                "tanaka" to AppShellOperationsProjection(
+                    homeOverview = AppShellHomeOverview(
+                        placementName = "Gate A",
+                    ),
+                    currentPlacementName = "Gate A",
+                    currentAssignmentId = "assign-active",
+                    currentAssignmentStatus = dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus.ACTIVE,
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        assertEquals(PlacementPhase.ACTIVE, viewModel.uiState.value.homeOverview.placementStatus.phase)
+        assertEquals("現在の配置", viewModel.uiState.value.homeOverview.placementStatus.headline)
+        assertFalse(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
         viewModel.clear()
     }
 
@@ -499,6 +532,7 @@ class AppShellViewModelTest {
         assertEquals(AppTab.REPORTS, viewModel.uiState.value.selectedTab)
         assertEquals("導線報告", viewModel.uiState.value.reportsTab.selectedReport?.title)
         assertEquals("南口の入場列は安定しています", viewModel.uiState.value.reportsTab.selectedReport?.summary)
+        assertEquals("", viewModel.uiState.value.reportsTab.selectedReport?.detailPlaceholderMessage)
 
         viewModel.onReportThreadOpened()
 
@@ -638,6 +672,22 @@ class AppShellViewModelTest {
     }
 
     @Test
+    fun `clearing the view model stops the shared stream data source`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource()
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher,
+        )
+
+        viewModel.clear()
+
+        assertEquals(1, dataSource.stopCalls)
+    }
+
+    @Test
     fun `related report loading failure updates error state`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val viewModel = AppShellViewModel(
@@ -648,12 +698,12 @@ class AppShellViewModelTest {
         )
 
         assertEquals("load failed", viewModel.uiState.value.reportsTab.reportsErrorMessage)
-        assertFalse(viewModel.uiState.value.reportsTab.isLoadingReports)
+        assertFalse(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
         viewModel.clear()
     }
 
     @Test
-    fun `contact flow does not create local draft thread without backend support`() = runTest {
+    fun `new contact thread opens the event-wide staff conversation`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val viewModel = AppShellViewModel(
             overviewRepository = FakeOperationsOverviewRepository(),
@@ -664,11 +714,11 @@ class AppShellViewModelTest {
         viewModel.onContactNewThreadStarted()
         viewModel.onContactTargetTypeSelected(ContactTargetType.USER)
         viewModel.onContactTargetSelected("user-sato")
-        viewModel.onContactDraftChanged("今どこにいますか")
-        viewModel.onContactSendClicked()
 
         assertEquals(false, viewModel.uiState.value.contactsTab.isChoosingTargetType)
-        assertEquals(null, viewModel.uiState.value.contactsTab.selectedThread?.title)
+        assertEquals("staff", viewModel.uiState.value.contactsTab.selectedThread?.id)
+        assertEquals("スタッフ連絡", viewModel.uiState.value.contactsTab.selectedThread?.title)
+        assertEquals("全スタッフ", viewModel.uiState.value.contactsTab.selectedThread?.target?.displayName)
         assertEquals(0, viewModel.uiState.value.contactsTab.threads.size)
         assertEquals(null, viewModel.uiState.value.contactsTab.selectedThread?.messages?.lastOrNull()?.body)
         viewModel.clear()
@@ -1076,6 +1126,287 @@ class AppShellViewModelTest {
         viewModel.clear()
     }
 
+    @Test
+    fun `report submission works without selecting a place and opens the staff thread`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reportRepository = FakeReportRepository(
+            submittedReport = SubmittedReport(
+                reportId = "report-created-1",
+                threadId = "staff",
+                createdAtLabel = "2026-06-22T00:00:00Z",
+            )
+        )
+        val dataSource = FakeOperationsStreamDataSource(
+            threads = listOf(
+                OperationThread(
+                    reason = "test",
+                    entityId = "staff",
+                    threadId = "staff",
+                    members = emptyList(),
+                    displayTitle = "スタッフ連絡",
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onReportTypeSelected("crowding")
+        viewModel.onReportCommentChanged("南口が混雑しています")
+        viewModel.onReportUrgencySelected("高")
+        viewModel.onReportSubmitted()
+
+        val request = reportRepository.submittedRequests.single()
+        assertEquals("tanaka", request.currentStaffId)
+        assertEquals("混雑報告", request.title)
+        assertTrue(request.summary.contains("南口が混雑しています"))
+        assertTrue(request.summary.contains("[高]"))
+        assertFalse(request.summary.contains("混雑報告"))
+        assertEquals("高", request.priorityLabel)
+
+        val state = viewModel.uiState.value
+        assertEquals(AppTab.CONTACTS, state.selectedTab)
+        assertEquals(false, state.reportsTab.isLoadingRelatedReports)
+        assertEquals(null, state.reportsTab.reportsErrorMessage)
+        assertEquals(ReportFlowStep.TYPE_SELECTION, state.reportsTab.step)
+        assertEquals("通常", state.reportsTab.draft.urgencyLabel)
+        val report = state.reportsTab.relatedReports.single()
+        assertEquals("report-created-1", report.reportId)
+        assertEquals("staff", report.threadId)
+        assertEquals("混雑報告", report.title)
+        assertEquals("全スタッフ", report.targetLabel)
+        assertEquals("田中", report.authorName)
+
+        val thread = state.contactsTab.selectedThread
+        assertEquals("staff", thread?.id)
+        assertEquals("スタッフ連絡", thread?.title)
+        assertEquals("全スタッフ", thread?.target?.displayName)
+        val submittedMessage = thread?.messages?.single()
+        assertEquals("report-created-1", submittedMessage?.reportId)
+        assertEquals("混雑報告", submittedMessage?.reportTitle)
+        assertTrue(submittedMessage?.body?.contains("南口が混雑しています") == true)
+        assertEquals(listOf("staff"), state.contactsTab.threads.map { it.id })
+        assertEquals("スタッフ連絡", state.contactsTab.threads.single().title)
+        assertEquals(1, dataSource.refreshCalls)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `report submission is not blocked while related reports are loading`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reportRepository = FakeReportRepository(observeDelayMillis = 10_000)
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        assertTrue(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
+        assertFalse(viewModel.uiState.value.reportsTab.isSubmittingReport)
+
+        viewModel.onReportTypeSelected("crowding")
+        viewModel.onReportCommentChanged("南口が混雑しています")
+        viewModel.onReportSubmitted()
+
+        assertEquals(1, reportRepository.submittedRequests.size)
+        assertFalse(viewModel.uiState.value.reportsTab.isSubmittingReport)
+        assertTrue(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `report submission failure surfaces reports error message`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            reportRepository = FakeReportRepository(submitErrorMessage = "submit failed"),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onReportTypeSelected("safety")
+        viewModel.onReportCommentChanged("危険箇所があります")
+        viewModel.onReportSubmitted()
+
+        val state = viewModel.uiState.value
+        assertEquals(false, state.reportsTab.isLoadingRelatedReports)
+        assertEquals("submit failed", state.reportsTab.reportSubmitErrorMessage)
+        assertEquals(null, state.reportsTab.reportsErrorMessage)
+        assertEquals(ReportFlowStep.DRAFT_INPUT, state.reportsTab.step)
+        assertEquals("safety", state.reportsTab.draft.selectedTypeId)
+        assertEquals(AppTab.HOME, state.selectedTab)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `instruction sender name is shown as target and opens the staff thread`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource(
+            instructions = listOf(
+                OperationInstruction(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "instruction-1",
+                    instructionId = "instruction-1",
+                    threadId = "staff",
+                    title = "列整理を開始",
+                    description = "Aゲート前に誘導してください",
+                    staffIds = listOf("tanaka"),
+                    status = dev.usbharu.tolo_staff.streaming.OperationInstructionStatus.ACTIVE,
+                    senderId = "hq",
+                    senderName = "本部",
+                )
+            ),
+            threads = listOf(
+                OperationThread(
+                    reason = "grpc.listStaffMessages",
+                    entityId = "staff",
+                    threadId = "staff",
+                    members = emptyList(),
+                    displayTitle = "スタッフ連絡",
+                )
+            ),
+            messages = listOf(
+                OperationMessage(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "instruction-1",
+                    messageId = "instruction-1",
+                    threadId = "staff",
+                    staffId = "hq",
+                    messageType = OperationMessageType.SIMPLE,
+                    text = "列整理を開始\nAゲート前に誘導してください",
+                    senderName = "本部",
+                )
+            ),
+        )
+        val repository = FakeOperationsOverviewRepository(
+            projections = mapOf(
+                "tanaka" to AppShellOperationsProjection(
+                    homeOverview = AppShellHomeOverview(
+                        currentInstruction = "列整理を開始: Aゲート前に誘導してください",
+                        currentInstructionId = "instruction-1",
+                    ),
+                    currentPlacementName = "Aゲート",
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            dataSource = dataSource,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        val summary = viewModel.uiState.value.instructionsTab.instructions.single()
+        assertEquals("instruction-1", summary.id)
+        assertEquals("本部", summary.targetName)
+        assertEquals("instruction-1", viewModel.uiState.value.homeOverview.currentInstructionId)
+
+        viewModel.onInstructionSelected("instruction-1")
+        val detail = viewModel.uiState.value.instructionsTab.selectedInstruction
+        assertEquals("本部", detail?.target?.displayName)
+        assertEquals("全スタッフ", detail?.target?.subtitle)
+        assertEquals("staff", detail?.threadId)
+
+        viewModel.onInstructionThreadOpened()
+
+        assertEquals(AppTab.CONTACTS, viewModel.uiState.value.selectedTab)
+        assertEquals("staff", viewModel.uiState.value.contactsTab.selectedThread?.id)
+        assertEquals("スタッフ連絡", viewModel.uiState.value.contactsTab.selectedThread?.title)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `contacts show the event-wide staff thread and resolve report cards with author names`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource(
+            staff = listOf(
+                OperationStaff(staffId = "tanaka", name = "田中"),
+                OperationStaff(staffId = "sato", name = "佐藤"),
+            ),
+            threads = listOf(
+                OperationThread(
+                    reason = "grpc.listStaffMessages",
+                    entityId = "staff",
+                    threadId = "staff",
+                    members = emptyList(),
+                    displayTitle = "スタッフ連絡",
+                )
+            ),
+            messages = listOf(
+                OperationMessage(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "report-1",
+                    messageId = "report-1",
+                    threadId = "staff",
+                    staffId = "sato",
+                    messageType = OperationMessageType.REPORT,
+                    reportId = "report-1",
+                    text = "安全報告\n足元注意",
+                    senderName = "佐藤",
+                ),
+                OperationMessage(
+                    updatedAt = "2026-06-19T09:05:00Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "message-1",
+                    messageId = "message-1",
+                    threadId = "staff",
+                    staffId = "tanaka",
+                    messageType = OperationMessageType.SIMPLE,
+                    text = "確認しました",
+                    senderName = "田中",
+                ),
+            ),
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            reportRepository = FakeReportRepository(
+                reports = listOf(
+                    RelevantReport(
+                        reportId = "report-1",
+                        threadId = "staff",
+                        authorStaffId = "sato",
+                        title = "安全報告",
+                        summary = "足元注意",
+                        priorityLabel = "高",
+                        createdAtLabel = "2026-06-19T09:00:00Z",
+                    )
+                )
+            ),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        val threadSummary = viewModel.uiState.value.contactsTab.threads.single()
+        assertEquals("staff", threadSummary.id)
+        assertEquals("スタッフ連絡", threadSummary.title)
+        assertEquals("確認しました", threadSummary.lastMessagePreview)
+
+        viewModel.onContactThreadSelected("staff")
+
+        assertEquals("staff", viewModel.uiState.value.contactsTab.selectedThread?.id)
+        assertEquals(listOf("佐藤", "田中"), viewModel.uiState.value.contactsTab.selectedThread?.messages?.map { it.senderName })
+        val reportMessage = viewModel.uiState.value.contactsTab.selectedThread?.messages?.first()
+        assertEquals("report-1", reportMessage?.reportId)
+        assertEquals("佐藤", reportMessage?.reportAuthorName)
+        assertEquals("安全報告", reportMessage?.reportTitle)
+        assertEquals("高", reportMessage?.reportPriorityLabel)
+
+        viewModel.onContactReportMessageSelected("report-1")
+        assertEquals("安全報告", viewModel.uiState.value.reportsTab.selectedReport?.title)
+        assertEquals("佐藤", viewModel.uiState.value.reportsTab.selectedReport?.authorName)
+        assertEquals("スタッフ連絡", viewModel.uiState.value.reportsTab.selectedReport?.targetLabel)
+        viewModel.clear()
+    }
+
     private fun createSession(dispatcher: CoroutineContext): CurrentStaffSession = MockCurrentStaffSession(
         initialStaff = listOf(
             CurrentStaffMember("tanaka", "田中", "Aゲート担当"),
@@ -1122,6 +1453,13 @@ private class FakeContactChatService : ContactChatService {
     }
 }
 
+private data class SubmittedReportRequest(
+    val currentStaffId: String,
+    val title: String,
+    val summary: String,
+    val priorityLabel: String,
+)
+
 private class FakeReportRepository(
     private val reports: List<RelevantReport> = emptyList(),
     private val errorMessage: String? = null,
@@ -1130,8 +1468,14 @@ private class FakeReportRepository(
         threadId = "thread-1",
     ),
     private val submitErrorMessage: String? = null,
+    private val observeDelayMillis: Long = 0,
 ) : ReportRepository {
+    val submittedRequests = mutableListOf<SubmittedReportRequest>()
+
     override fun observeRelevantReports(currentStaffId: String): Flow<List<RelevantReport>> = flow {
+        if (observeDelayMillis > 0) {
+            delay(observeDelayMillis)
+        }
         errorMessage?.let { error(it) }
         emit(reports)
     }
@@ -1147,6 +1491,7 @@ private class FakeReportRepository(
         summary: String,
         priorityLabel: String,
     ): SubmittedReport {
+        submittedRequests += SubmittedReportRequest(currentStaffId, title, summary, priorityLabel)
         submitErrorMessage?.let { error(it) }
         return submittedReport
     }
@@ -1177,6 +1522,10 @@ private class FakeOperationsStreamDataSource(
     private val instructionsFlow = MutableStateFlow(instructions)
     val threadsFlow = MutableStateFlow(threads)
     val messagesFlow = MutableStateFlow(messages)
+    var stopCalls: Int = 0
+        private set
+    var refreshCalls: Int = 0
+        private set
 
     override fun observePoints(): Flow<List<OperationPoint>> = pointsFlow
 
@@ -1192,5 +1541,11 @@ private class FakeOperationsStreamDataSource(
 
     override fun start() = Unit
 
-    override fun stop() = Unit
+    override fun stop() {
+        stopCalls += 1
+    }
+
+    override suspend fun refreshNow(currentStaffId: String) {
+        refreshCalls += 1
+    }
 }

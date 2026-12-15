@@ -38,8 +38,6 @@ struct AppShellScreen: View {
             onReportUrgencySelected: wrapper.onReportUrgencySelected,
             onReportImageToggleChanged: wrapper.onReportImageToggleChanged,
             onReportLocationToggleChanged: wrapper.onReportLocationToggleChanged,
-            onReportContinueToPlaceSelection: wrapper.onReportContinueToPlaceSelection,
-            onReportPlaceSelected: wrapper.onReportPlaceSelected,
             onReportSubmitted: wrapper.onReportSubmitted,
             onReportBack: wrapper.onReportBack,
             onContactThreadSelected: wrapper.onContactThreadSelected,
@@ -75,8 +73,6 @@ struct AppShellContentView: View {
     var onReportUrgencySelected: (String) -> Void = { _ in }
     var onReportImageToggleChanged: (Bool) -> Void = { _ in }
     var onReportLocationToggleChanged: (Bool) -> Void = { _ in }
-    var onReportContinueToPlaceSelection: () -> Void = {}
-    var onReportPlaceSelected: (String) -> Void = { _ in }
     var onReportSubmitted: () -> Void = {}
     var onReportBack: () -> Void = {}
     var onContactThreadSelected: (String) -> Void = { _ in }
@@ -90,6 +86,20 @@ struct AppShellContentView: View {
 
     var body: some View {
         tabContainer
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage = state.errorMessage?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !errorMessage.isEmpty {
+                    Text(errorMessage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Color.red.opacity(0.9))
+                        .accessibilityIdentifier("app_shell_error_banner")
+                }
+            }
     }
 
     private var displayedSelectedTab: AppTab { state.displayedSelectedTab }
@@ -132,7 +142,7 @@ struct AppShellContentView: View {
                 NavigationStack {
                     HomeTabContentView(
                         overview: state.homeOverview,
-                        errorMessage: state.errorMessage,
+                        errorMessage: nil,
                         onOpenInstruction: onHomeInstructionSelected,
                         onOpenReport: onOpenReportFromHome,
                         onOpenContacts: onOpenContactsFromHome
@@ -181,8 +191,6 @@ struct AppShellContentView: View {
                     onUrgencySelected: onReportUrgencySelected,
                     onImageToggleChanged: onReportImageToggleChanged,
                     onLocationToggleChanged: onReportLocationToggleChanged,
-                    onContinueToPlaceSelection: onReportContinueToPlaceSelection,
-                    onPlaceSelected: onReportPlaceSelected,
                     onSubmitted: onReportSubmitted,
                     onBack: onReportBack
                 )

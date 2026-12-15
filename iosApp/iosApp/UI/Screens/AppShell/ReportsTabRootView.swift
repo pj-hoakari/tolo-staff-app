@@ -4,7 +4,6 @@ import SharedLogic
 struct ReportsTabRootView: View {
     private enum ReportRoute: Hashable {
         case draft
-        case placeSelection
         case detail
     }
 
@@ -18,8 +17,6 @@ struct ReportsTabRootView: View {
     var onUrgencySelected: (String) -> Void = { _ in }
     var onImageToggleChanged: (Bool) -> Void = { _ in }
     var onLocationToggleChanged: (Bool) -> Void = { _ in }
-    var onContinueToPlaceSelection: () -> Void = {}
-    var onPlaceSelected: (String) -> Void = { _ in }
     var onSubmitted: () -> Void = {}
     var onBack: () -> Void = {}
 
@@ -38,10 +35,6 @@ struct ReportsTabRootView: View {
                     case .draft:
                         reportDraftInput
                             .navigationTitle("報告内容入力")
-                            .navigationBarTitleDisplayMode(.inline)
-                    case .placeSelection:
-                        reportPlaceSelection
-                            .navigationTitle("対象場所")
                             .navigationBarTitleDisplayMode(.inline)
                     case .detail:
                         if let selectedReport = state.selectedReport {
@@ -65,7 +58,7 @@ struct ReportsTabRootView: View {
                 let removedRoutes = navigationRoutes.dropFirst(newValue.count).reversed()
                 for route in removedRoutes {
                     switch route {
-                    case .draft, .placeSelection:
+                    case .draft:
                         onBack()
                     case .detail:
                         onReportDetailClosed()
@@ -83,9 +76,6 @@ struct ReportsTabRootView: View {
             break
         case .draftInput:
             routes.append(.draft)
-        case .placeSelection:
-            routes.append(.draft)
-            routes.append(.placeSelection)
         }
 
         if state.selectedReport != nil {
@@ -126,7 +116,7 @@ struct ReportsTabRootView: View {
             }
 
             Section("関連報告一覧") {
-                if state.isLoadingReports {
+                if state.isLoadingRelatedReports {
                     ProgressView("関連報告を読み込んでいます")
                 } else if let reportsErrorMessage = state.reportsErrorMessage {
                     Text(reportsErrorMessage)
@@ -210,6 +200,7 @@ struct ReportsTabRootView: View {
                         set: onUrgencySelected
                     )
                 ) {
+                    Text("低").tag("低")
                     Text("通常").tag("通常")
                     Text("高").tag("高")
                     Text("緊急").tag("緊急")
@@ -225,46 +216,42 @@ struct ReportsTabRootView: View {
                     set: onLocationToggleChanged
                 ))
 
-                Button("対象場所を選ぶ", action: onContinueToPlaceSelection)
+                if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("report_error_message")
+                }
+
+                if state.isSubmittingReport {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("報告を送信しています")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier("report_submitting_indicator")
+                }
+
+                Button("本部へ送信", action: onSubmitted)
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .disabled(state.isSubmittingReport)
+                    .accessibilityIdentifier("report_draft_submit_button")
             }
             .padding(16)
         }
         .accessibilityIdentifier("report_draft_input")
     }
 
-    private var reportPlaceSelection: some View {
-        List(state.availablePlaces, id: \.id) { place in
-            Button {
-                onPlaceSelected(place.id)
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(place.displayName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    if let subtitle = place.subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 44, alignment: .center)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button("本部へ送信", action: onSubmitted)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(state.draft.selectedPlaceId == nil)
-            }
-            .padding()
-            .background(.thinMaterial)
-        }
-        .accessibilityIdentifier("report_place_selection")
-    }
+}
+
+private func trimmedText(_ text: String?) -> String? {
+    guard let text else { return nil }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
 }
 
 struct ReportDetailView: View {
@@ -300,10 +287,12 @@ struct ReportDetailView: View {
                 .padding(.vertical, 6)
             }
 
-            Section("補足") {
-                Text(report.detailPlaceholderMessage)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("report_detail_placeholder")
+            if let placeholder = trimmedText(report.detailPlaceholderMessage) {
+                Section("補足") {
+                    Text(placeholder)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("report_detail_placeholder")
+                }
             }
 
             Section {

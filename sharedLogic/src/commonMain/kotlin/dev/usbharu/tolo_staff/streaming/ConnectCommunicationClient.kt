@@ -7,6 +7,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import kotlinx.rpc.internal.utils.InternalRpcApi
+import tolo.graph.v1.*
 import tolo.operation.v1.*
 import tolo.realtime.v1.*
 import tolo.relation.v1.*
@@ -20,11 +21,21 @@ import tolo.tenant.v1.*
  * typed methods, while the transport underneath is [ConnectRpcClient] instead
  * of a gRPC client.
  */
-class ConnectCommunicationClient(
-    gatewayUrlProvider: () -> String,
-    metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
-    timeout: Duration = DEFAULT_TIMEOUT,
+open class ConnectCommunicationClient private constructor(
+    private val rpc: ConnectRpcClient,
 ) {
+    constructor(
+        gatewayUrlProvider: () -> String,
+        metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
+        timeout: Duration = DEFAULT_TIMEOUT,
+    ) : this(
+        ConnectRpcClient(
+            gatewayUrlProvider = gatewayUrlProvider,
+            metadataProvider = metadataProvider,
+            timeout = timeout,
+        )
+    )
+
     constructor(
         gatewayUrl: String,
         metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
@@ -32,19 +43,18 @@ class ConnectCommunicationClient(
     ) : this({ gatewayUrl }, metadataProvider, timeout)
 
     private val logger = AppLogger.withTag("ConnectCommunicationClient")
-    private val rpc = ConnectRpcClient(
-        gatewayUrlProvider = gatewayUrlProvider,
-        metadataProvider = metadataProvider,
-        timeout = timeout,
-    )
 
-    val staffCommunicationService: StaffCommunicationService = ConnectStaffCommunicationService(rpc)
-    val operationControlService: OperationControlService = ConnectOperationControlService(rpc)
-    val deliveryCoordinationService: DeliveryCoordinationService = ConnectDeliveryCoordinationService(rpc)
-    val digestService: DigestService = ConnectDigestService(rpc)
-    val realtimeFetchService: RealtimeFetchService = ConnectRealtimeFetchService(rpc)
-    val tenantService: TenantService = ConnectTenantService(rpc)
-    val relationAdminService: RelationAdminService = ConnectRelationAdminService(rpc)
+    fun withMetadataProvider(metadataProvider: GrpcMetadataProvider): ConnectCommunicationClient =
+        ConnectCommunicationClient(rpc.withMetadataProvider(metadataProvider))
+
+    open val staffCommunicationService: StaffCommunicationService = ConnectStaffCommunicationService(rpc)
+    open val operationControlService: OperationControlService = ConnectOperationControlService(rpc)
+    open val deliveryCoordinationService: DeliveryCoordinationService = ConnectDeliveryCoordinationService(rpc)
+    open val digestService: DigestService = ConnectDigestService(rpc)
+    open val realtimeFetchService: RealtimeFetchService = ConnectRealtimeFetchService(rpc)
+    open val tenantService: TenantService = ConnectTenantService(rpc)
+    open val relationAdminService: RelationAdminService = ConnectRelationAdminService(rpc)
+    open val graphAuthoringService: GraphAuthoringService = ConnectGraphAuthoringService(rpc)
 
     private companion object {
         val DEFAULT_TIMEOUT = 30.seconds
@@ -300,6 +310,15 @@ private class ConnectTenantService(
         TransitionEventStatusResponseInternal.MARSHALLER,
     )
 
+    override suspend fun UpdateEvent(message: UpdateEventRequest): UpdateEventResponse =
+        rpc.unary(
+            SERVICE,
+            "UpdateEvent",
+            message,
+            UpdateEventRequestInternal.MARSHALLER,
+            UpdateEventResponseInternal.MARSHALLER,
+        )
+
     override suspend fun GetEvent(message: GetEventRequest): GetEventResponse =
         rpc.unary(
             SERVICE,
@@ -425,5 +444,94 @@ private class ConnectRelationAdminService(
 
     private companion object {
         const val SERVICE = "tolo.relation.v1.RelationAdminService"
+    }
+}
+
+private class ConnectGraphAuthoringService(
+    private val rpc: ConnectRpcClient,
+) : GraphAuthoringService {
+    override suspend fun SaveGraph(message: SaveGraphRequest): GraphMeta =
+        rpc.unary(
+            SERVICE,
+            "SaveGraph",
+            message,
+            SaveGraphRequestInternal.MARSHALLER,
+            GraphMetaInternal.MARSHALLER,
+        )
+
+    override suspend fun MapObservationPoint(message: MapObservationPointRequest): MapObservationPointResponse =
+        rpc.unary(
+            SERVICE,
+            "MapObservationPoint",
+            message,
+            MapObservationPointRequestInternal.MARSHALLER,
+            MapObservationPointResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun AddQrLocation(message: AddQrLocationRequest): AddQrLocationResponse =
+        rpc.unary(
+            SERVICE,
+            "AddQrLocation",
+            message,
+            AddQrLocationRequestInternal.MARSHALLER,
+            AddQrLocationResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun UpdateQrLocation(message: UpdateQrLocationRequest): UpdateQrLocationResponse =
+        rpc.unary(
+            SERVICE,
+            "UpdateQrLocation",
+            message,
+            UpdateQrLocationRequestInternal.MARSHALLER,
+            UpdateQrLocationResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun RemoveQrLocation(message: RemoveQrLocationRequest): RemoveQrLocationResponse =
+        rpc.unary(
+            SERVICE,
+            "RemoveQrLocation",
+            message,
+            RemoveQrLocationRequestInternal.MARSHALLER,
+            RemoveQrLocationResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun SaveGuideMapLayout(message: SaveGuideMapLayoutRequest): GraphMeta =
+        rpc.unary(
+            SERVICE,
+            "SaveGuideMapLayout",
+            message,
+            SaveGuideMapLayoutRequestInternal.MARSHALLER,
+            GraphMetaInternal.MARSHALLER,
+        )
+
+    override suspend fun GetGraph(message: GetGraphRequest): GetGraphResponse =
+        rpc.unary(
+            SERVICE,
+            "GetGraph",
+            message,
+            GetGraphRequestInternal.MARSHALLER,
+            GetGraphResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun PublishRevision(message: PublishRevisionRequest): GraphMeta =
+        rpc.unary(
+            SERVICE,
+            "PublishRevision",
+            message,
+            PublishRevisionRequestInternal.MARSHALLER,
+            GraphMetaInternal.MARSHALLER,
+        )
+
+    override suspend fun GetPublishedGraph(message: GetPublishedGraphRequest): GetPublishedGraphResponse =
+        rpc.unary(
+            SERVICE,
+            "GetPublishedGraph",
+            message,
+            GetPublishedGraphRequestInternal.MARSHALLER,
+            GetPublishedGraphResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.graph.v1.GraphAuthoringService"
     }
 }

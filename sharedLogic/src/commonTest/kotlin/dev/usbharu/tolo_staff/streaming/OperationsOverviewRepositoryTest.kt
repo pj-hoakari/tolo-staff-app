@@ -61,6 +61,51 @@ class OperationsOverviewRepositoryTest {
     }
 
     @Test
+    fun `overview selects the active instruction by parsed timestamp`() = runTest {
+        val dataSource = FakeOperationsStreamDataSource(
+            assignments = listOf(
+                OperationAssignment(
+                    updatedAt = "",
+                    reason = "test",
+                    entityId = "assign-1",
+                    assignId = "assign-1",
+                    pointId = "gate-a",
+                    staffId = "tanaka",
+                    status = OperationAssignmentStatus.ACTIVE,
+                )
+            ),
+            instructions = listOf(
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56Z",
+                    reason = "test",
+                    entityId = "whole",
+                    instructionId = "whole",
+                    pointIds = listOf("gate-a"),
+                    title = "Whole",
+                    description = "",
+                    status = OperationInstructionStatus.ACTIVE,
+                ),
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56.5Z",
+                    reason = "test",
+                    entityId = "half",
+                    instructionId = "half",
+                    pointIds = listOf("gate-a"),
+                    title = "Half",
+                    description = "",
+                    status = OperationInstructionStatus.ACTIVE,
+                ),
+            )
+        )
+        val repository = OperationsOverviewRepositoryImpl(dataSource)
+
+        val projection = repository.observeOverview("tanaka").first()
+
+        assertEquals("half", projection.homeOverview.currentInstructionId)
+        assertEquals("Half", projection.homeOverview.currentInstructionTitle)
+    }
+
+    @Test
     fun `overview falls back to the assignment point id when points are unavailable`() = runTest {
         val dataSource = FakeOperationsStreamDataSource(
             points = emptyList(),
@@ -138,6 +183,36 @@ class OperationsOverviewRepositoryTest {
             .map { it.instructionId }
 
         assertEquals(listOf("inst-area", "inst-direct"), relevantIds)
+    }
+
+    @Test
+    fun `overview uses instruction sender name when there is no target point`() = runTest {
+        val dataSource = FakeOperationsStreamDataSource(
+            instructions = listOf(
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56.789Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "inst-1",
+                    instructionId = "inst-1",
+                    pointIds = emptyList(),
+                    staffIds = listOf("tanaka"),
+                    title = "列整理を開始",
+                    description = "Aゲート前に誘導してください",
+                    status = OperationInstructionStatus.ACTIVE,
+                    threadId = "staff",
+                    senderId = "hq",
+                    senderName = "本部",
+                )
+            )
+        )
+        val repository = OperationsOverviewRepositoryImpl(dataSource)
+
+        val projection = repository.observeOverview("tanaka").first()
+
+        assertEquals("列整理を開始: Aゲート前に誘導してください", projection.homeOverview.currentInstruction)
+        assertEquals("本部", projection.homeOverview.currentInstructionTargetName)
+        assertEquals("inst-1", projection.homeOverview.currentInstructionId)
+        assertEquals("列整理を開始", projection.homeOverview.currentInstructionTitle)
     }
 
     @Test

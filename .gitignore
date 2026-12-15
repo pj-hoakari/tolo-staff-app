@@ -22,3 +22,4 @@ node_modules/
 /.derivedData/
 iosApp/.derivedData
 .xcode-packages/
+.proto-pull-tmp/

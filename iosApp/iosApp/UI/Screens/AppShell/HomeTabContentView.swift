@@ -21,7 +21,8 @@ struct HomeTabContentView: View {
 
                 HomeEventCard(
                     eventName: overview.eventName,
-                    eventTime: overview.eventTime
+                    eventTime: overview.eventTime,
+                    venueName: overview.mapState.venueName
                 )
                 .accessibilityIdentifier("app_shell_home_event_card")
 
@@ -131,6 +132,7 @@ private struct HomeQuickActionsCard: View {
 private struct HomeEventCard: View {
     let eventName: String
     let eventTime: String?
+    var venueName: String = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -142,6 +144,13 @@ private struct HomeEventCard: View {
                 .font(.title3)
                 .bold()
                 .foregroundStyle(.primary)
+
+            if let venueName = optionalText(venueName) {
+                Label(venueName, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("app_shell_home_venue_name")
+            }
 
             if let eventTime, !eventTime.isEmpty {
                 EventTimeChip(text: eventTime)

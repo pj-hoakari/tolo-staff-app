@@ -70,6 +70,7 @@ class SessionViewModel(
         loadJob?.cancel()
         tenantResolved = false
         loadedSubject = null
+        operationsSession.clear()
         updateState {
             it.copy(
                 phase = SessionPhase.TENANT_INPUT,
@@ -145,11 +146,14 @@ class SessionViewModel(
             failEventExchange("イベント情報を取得できませんでした")
             return
         }
-        operationsSession.updateEventAccessToken(accessToken)
         operationsSession.bind(
             tenantId = currentState.tenantId,
             eventId = event.eventId,
             eventName = event.name,
+            venueName = event.venueName,
+            eventStartsAtIso = event.startTimeIso,
+            eventEndsAtIso = event.endTimeIso,
+            accessToken = accessToken,
         )
         updateState {
             it.copy(
@@ -193,6 +197,7 @@ class SessionViewModel(
                     AuthPhase.ERROR,
                     -> {
                         loadedSubject = null
+                        operationsSession.clearAuth()
                         if (currentState.phase != SessionPhase.TENANT_INPUT) {
                             updateState {
                                 it.copy(
@@ -259,13 +264,18 @@ class SessionViewModel(
                     logger.info {
                         "Stack changed; discarding the previous session: previousIssuer=${previousUrls.issuerUrl}, issuer=${urls.issuerUrl}"
                     }
-                    operationsSession.clearEvent()
-                    operationsSession.updateTenantAccessToken("")
-                    operationsSession.updateEventAccessToken("")
+                    operationsSession.clear()
                     authRepository.logout()
                 }
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
+                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
+                    logger.info {
+                        "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
+                    }
+                    operationsSession.clear()
+                    authRepository.logout()
+                }
                 operationsSession.bindTenant(tenant.tenantId)
                 updateState {
                     it.copy(
@@ -277,12 +287,6 @@ class SessionViewModel(
                 }
                 logger.info {
                     "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}, gateway=${urls.gatewayUrl}, issuer=${urls.issuerUrl}"
-                }
-                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
-                    logger.info {
-                        "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
-                    }
-                    authRepository.logout()
                 }
                 onTenantResolved()
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
@@ -323,11 +327,12 @@ class SessionViewModel(
                         dev.usbharu.tolo_staff.feature.tenant.TenantRole.UNKNOWN -> null
                     },
                 )
+                // The tenant API already filters events by the caller's roles
+                // (owners see every event even when they hold no event role).
                 val events = tenantDirectory.listEvents(tenantId)
-                    .filter { it.eventId in membership.assignedEventIds }
                 val options = events.map(TenantEvent::toOption)
                 logger.info {
-                    "Loaded events: tenantId=$tenantId, assignedEvents=${options.size}"
+                    "Loaded events: tenantId=$tenantId, count=${options.size}, assignedEvents=${membership.assignedEventIds.size}"
                 }
                 when {
                     options.isEmpty() -> updateState {
@@ -378,4 +383,7 @@ private fun TenantEvent.toOption(): SessionEventOption = SessionEventOption(
     eventId = eventId,
     name = name,
     status = status,
+    venueName = venueName,
+    startTimeIso = startTimeIso,
+    endTimeIso = endTimeIso,
 )

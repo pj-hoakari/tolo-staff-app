@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -53,10 +57,10 @@ fun ToloStaffAndroidContent(
     onReportUrgencySelected: (String) -> Unit = {},
     onReportImageToggleChanged: (Boolean) -> Unit = {},
     onReportLocationToggleChanged: (Boolean) -> Unit = {},
-    onReportContinueToPlaceSelection: () -> Unit = {},
-    onReportPlaceSelected: (String) -> Unit = {},
     onReportSubmitted: () -> Unit = {},
     onReportBack: () -> Unit = {},
+    onPlacementChangeConfirmed: () -> Unit = {},
+    onPlacementArrivalConfirmed: () -> Unit = {},
     onContactThreadSelected: (String) -> Unit = {},
     onContactReportMessageSelected: (String) -> Unit = {},
     onContactBackToList: () -> Unit = {},
@@ -75,6 +79,13 @@ fun ToloStaffAndroidContent(
         val currentTab = routeToTab(currentRoute)
         val displayedSelectedTab = state.displayedSelectedTab
         val targetRoute = state.navigationRoute()
+        val placementStatus = state.homeOverview.placementStatus.let { status ->
+            if (status.placementName.isBlank() && state.currentPlacementName.isNotBlank()) {
+                status.copy(placementName = state.currentPlacementName)
+            } else {
+                status
+            }
+        }
         var previousRoute by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(targetRoute, currentRoute) {
@@ -111,9 +122,6 @@ fun ToloStaffAndroidContent(
                         onInstructionDetailClosed()
                     }
                     lastRoute == AppShellRoutes.REPORTS_DRAFT && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
-                        onReportBack()
-                    }
-                    lastRoute == AppShellRoutes.REPORTS_PLACE && currentRoute == AppShellRoutes.REPORTS_DRAFT -> {
                         onReportBack()
                     }
                     lastRoute == AppShellRoutes.REPORTS_DETAIL && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
@@ -187,7 +195,11 @@ fun ToloStaffAndroidContent(
             bottomBar = {
                 Column {
                     if (displayedSelectedTab != AppTab.CONTACTS) {
-                        PlacementFooter(placementName = state.currentPlacementName)
+                        PlacementFooter(
+                            placementStatus = placementStatus,
+                            onPlacementChangeConfirmed = onPlacementChangeConfirmed,
+                            onPlacementArrivalConfirmed = onPlacementArrivalConfirmed,
+                        )
                     }
                     NavigationBar {
                         appShellTabs().forEach { item ->
@@ -202,26 +214,42 @@ fun ToloStaffAndroidContent(
                 }
             }
         ) { padding ->
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                color = MaterialTheme.colorScheme.background
+                    .padding(padding)
             ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = AppShellRoutes.HOME,
+                state.errorMessage?.takeIf { it.isNotBlank() }?.let { errorMessage ->
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .semantics { contentDescription = "app_shell_error_banner" }
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    color = MaterialTheme.colorScheme.background
                 ) {
-                    composable(AppShellRoutes.HOME) {
-                        HomeOverviewContent(
-                            overview = state.homeOverview,
-                            errorMessage = state.errorMessage,
-                            isLoading = state.isLoading,
-                            onOpenInstruction = onHomeInstructionSelected,
-                            onOpenReport = { onTabSelected(AppTab.REPORTS) },
-                            onOpenContacts = { onTabSelected(AppTab.CONTACTS) },
-                        )
-                    }
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppShellRoutes.HOME,
+                    ) {
+                        composable(AppShellRoutes.HOME) {
+                            HomeOverviewContent(
+                                overview = state.homeOverview,
+                                errorMessage = null,
+                                isLoading = state.isLoading,
+                                onOpenInstruction = onHomeInstructionSelected,
+                                onOpenReport = { onTabSelected(AppTab.REPORTS) },
+                                onOpenContacts = { onTabSelected(AppTab.CONTACTS) },
+                            )
+                        }
                     composable(AppShellRoutes.INSTRUCTIONS_LIST) {
                         InstructionsListScreen(
                             state = state.instructionsTab,
@@ -258,14 +286,7 @@ fun ToloStaffAndroidContent(
                             onUrgencySelected = onReportUrgencySelected,
                             onImageToggleChanged = onReportImageToggleChanged,
                             onLocationToggleChanged = onReportLocationToggleChanged,
-                            onContinueToPlaceSelection = onReportContinueToPlaceSelection,
-                        )
-                    }
-                    composable(AppShellRoutes.REPORTS_PLACE) {
-                        ReportPlaceSelectionScreen(
-                            state = state.reportsTab,
-                            onPlaceSelected = onReportPlaceSelected,
-                            onSubmitted = onReportSubmitted,
+                            onReportSubmitted = onReportSubmitted,
                         )
                     }
                     composable(AppShellRoutes.CONTACTS_LIST) {
@@ -296,6 +317,7 @@ fun ToloStaffAndroidContent(
         }
     }
 }
+}
 
 private fun isRootRoute(route: String?): Boolean =
         route == AppShellRoutes.HOME ||
@@ -314,7 +336,6 @@ private fun appBarTitle(
         AppShellRoutes.REPORTS_TYPE -> "報告"
         AppShellRoutes.REPORTS_DETAIL -> "報告詳細"
         AppShellRoutes.REPORTS_DRAFT -> reportTitleForStep(state.reportsTab.step)
-        AppShellRoutes.REPORTS_PLACE -> "対象場所"
         AppShellRoutes.CONTACTS_LIST -> "連絡"
         AppShellRoutes.CONTACTS_TARGET -> "宛先を選択"
         AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title ?: "連絡"

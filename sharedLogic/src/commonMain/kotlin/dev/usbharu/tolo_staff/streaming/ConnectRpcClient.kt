@@ -67,6 +67,9 @@ internal class ConnectRpcClient(
 
     private val logger = AppLogger.withTag("ConnectRpcClient")
 
+    internal fun withMetadataProvider(metadataProvider: GrpcMetadataProvider): ConnectRpcClient =
+        ConnectRpcClient(gatewayUrlProvider, metadataProvider, timeout, httpClient)
+
     @OptIn(InternalRpcApi::class, ExperimentalRpcApi::class)
     suspend fun <Req : Any, Res : Any> unary(
         serviceFullName: String,

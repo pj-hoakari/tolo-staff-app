@@ -27,7 +27,11 @@ class OperationsSession(
     fun bindTenant(tenantId: String) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         val previous = _scope.value
-        _scope.value = previous.copy(tenantId = tenantId)
+        _scope.value = if (previous.tenantId != tenantId) {
+            OperationsScope(tenantId = tenantId)
+        } else {
+            previous.copy(tenantId = tenantId)
+        }
         logger.info { "Bound tenant session: tenantId=$tenantId, previousTenantId=${previous.tenantId}" }
     }
 
@@ -41,7 +45,15 @@ class OperationsSession(
         logger.debug { "Updated event access token: tokenBlank=${token.isBlank()}" }
     }
 
-    fun bind(tenantId: String, eventId: String, eventName: String = "") {
+    fun bind(
+        tenantId: String,
+        eventId: String,
+        eventName: String = "",
+        venueName: String = "",
+        eventStartsAtIso: String = "",
+        eventEndsAtIso: String = "",
+        accessToken: String = _scope.value.accessToken,
+    ) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }
         val previous = _scope.value
@@ -49,15 +61,45 @@ class OperationsSession(
             tenantId = tenantId,
             eventId = eventId,
             eventName = eventName,
+            venueName = venueName,
+            eventStartsAtIso = eventStartsAtIso,
+            eventEndsAtIso = eventEndsAtIso,
+            accessToken = accessToken,
         )
         logger.info {
-            "Bound operations session: tenantId=$tenantId, eventId=$eventId, eventName=$eventName, previousTenantId=${previous.tenantId}, previousEventId=${previous.eventId}"
+            "Bound operations session: tenantId=$tenantId, eventId=$eventId, eventName=$eventName, venueName=$venueName, previousTenantId=${previous.tenantId}, previousEventId=${previous.eventId}"
         }
     }
 
     fun clearEvent() {
         val previous = _scope.value
-        _scope.value = previous.copy(eventId = "", eventName = "")
+        _scope.value = previous.copy(
+            eventId = "",
+            eventName = "",
+            venueName = "",
+            eventStartsAtIso = "",
+            eventEndsAtIso = "",
+            accessToken = "",
+        )
         logger.info { "Cleared operations event: tenantId=${previous.tenantId}" }
+    }
+
+    fun clearAuth() {
+        val previous = _scope.value
+        _scope.value = previous.copy(
+            eventId = "",
+            eventName = "",
+            venueName = "",
+            eventStartsAtIso = "",
+            eventEndsAtIso = "",
+            accessToken = "",
+            tenantAccessToken = "",
+        )
+        logger.info { "Cleared operations auth scope: tenantId=${previous.tenantId}, eventId=${previous.eventId}" }
+    }
+
+    fun clear() {
+        _scope.value = OperationsScope()
+        logger.info { "Cleared operations session scope" }
     }
 }

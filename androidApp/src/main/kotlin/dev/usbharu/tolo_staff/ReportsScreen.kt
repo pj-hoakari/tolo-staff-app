@@ -1,19 +1,23 @@
 package dev.usbharu.tolo_staff
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +66,7 @@ internal fun ReportTypeSelectionScreen(
             ScreenHeader("関連報告一覧", "自分が作成した報告と担当に関連する報告を表示します。")
         }
         when {
-            state.isLoadingReports -> item {
+            state.isLoadingRelatedReports -> item {
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator()
@@ -121,7 +125,7 @@ internal fun ReportDraftInputScreen(
     onUrgencySelected: (String) -> Unit,
     onImageToggleChanged: (Boolean) -> Unit,
     onLocationToggleChanged: (Boolean) -> Unit,
-    onContinueToPlaceSelection: () -> Unit,
+    onReportSubmitted: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -142,8 +146,11 @@ internal fun ReportDraftInputScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("緊急度", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("通常", "高", "緊急").forEach { label ->
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("低", "通常", "高", "緊急").forEach { label ->
                         FilterChip(
                             selected = state.draft.urgencyLabel == label,
                             onClick = { onUrgencySelected(label) },
@@ -159,47 +166,39 @@ internal fun ReportDraftInputScreen(
                 ToggleRow("位置情報を添付", state.draft.includesLocation, onLocationToggleChanged)
             }
         }
-        item {
-            Button(onClick = onContinueToPlaceSelection) {
-                Text("対象場所を選ぶ")
+        if (state.isSubmittingReport) {
+            item {
+                Row(
+                    modifier = Modifier.semantics { contentDescription = "report_draft_submitting" },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Text("報告を送信しています", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
-    }
-}
-
-@Composable
-internal fun ReportPlaceSelectionScreen(
-    state: ReportsTabUiState,
-    onPlaceSelected: (String) -> Unit,
-    onSubmitted: () -> Unit,
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            ScreenHeader("対象場所", "報告対象となる配置場所を選択します。")
-        }
-        items(state.availablePlaces, key = { it.id }) { place ->
-            SectionCard(
-                onClick = { onPlaceSelected(place.id) }
-            ) {
-                Text(place.displayName, fontWeight = FontWeight.SemiBold)
-                place.subtitle?.let {
-                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (state.draft.selectedPlaceId == place.id) {
-                    Text("選択中", color = MaterialTheme.colorScheme.primary)
-                }
+        state.reportSubmitErrorMessage?.takeIf { it.isNotBlank() }?.let { errorMessage ->
+            item {
+                Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { contentDescription = "report_draft_error" }
+                )
             }
         }
         item {
             Button(
-                onClick = onSubmitted,
-                enabled = state.draft.selectedPlaceId != null,
+                onClick = onReportSubmitted,
+                enabled = !state.isSubmittingReport,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "report_draft_submit_button" }
             ) {
-                Text("本部へ送信")
+                Text("報告を送信")
             }
         }
     }
@@ -246,13 +245,15 @@ internal fun ReportDetailScreen(
                 }
             }
         }
-        item {
-            SectionCard {
-                Text(
-                    report.detailPlaceholderMessage,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.semantics { contentDescription = "report_detail_placeholder" }
-                )
+        if (report.detailPlaceholderMessage.isNotBlank()) {
+            item {
+                SectionCard {
+                    Text(
+                        report.detailPlaceholderMessage,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.semantics { contentDescription = "report_detail_placeholder" }
+                    )
+                }
             }
         }
         item {
@@ -270,5 +271,4 @@ internal fun reportTitleForStep(step: ReportFlowStep): String =
     when (step) {
         ReportFlowStep.TYPE_SELECTION -> "報告"
         ReportFlowStep.DRAFT_INPUT -> "報告内容入力"
-        ReportFlowStep.PLACE_SELECTION -> "対象場所"
     }

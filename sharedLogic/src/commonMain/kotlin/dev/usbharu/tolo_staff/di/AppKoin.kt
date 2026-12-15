@@ -10,18 +10,22 @@ import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
+import dev.usbharu.tolo_staff.streaming.AppForegroundState
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
+import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.grpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
+import dev.usbharu.tolo_staff.streaming.randomUuidString
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
 val coreModule = module {
     single<GrpcMetadataProvider> { get<OperationsScope>().grpcMetadataProvider() }
+    single { AppForegroundState() }
     single<CurrentStaffSession> { AuthenticatedCurrentStaffSession() }
     single<OperationsOverviewRepository> { OperationsOverviewRepositoryImpl(dataSource = get(), eventRepository = get()) }
     factory {
@@ -74,6 +78,7 @@ object KoinInitializer {
         scope: OperationsScope,
         environment: DeploymentEnvironment,
         authRepository: AuthRepository,
+        deviceId: String = randomUuidString(),
     ) {
         if (started) {
             logger.debug { "start skipped because Koin is already initialized" }
@@ -81,7 +86,7 @@ object KoinInitializer {
         }
 
         logger.info {
-            "Starting Koin modules for shared logic: environment=${environment.id}, eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}, tenantTokenBlank=${scope.tenantAccessToken.isBlank()}, eventTokenBlank=${scope.accessToken.isBlank()}"
+            "Starting Koin modules for shared logic: environment=${environment.id}, eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}, tenantTokenBlank=${scope.tenantAccessToken.isBlank()}, eventTokenBlank=${scope.accessToken.isBlank()}, deviceId=$deviceId"
         }
         startKoin {
             modules(
@@ -89,6 +94,7 @@ object KoinInitializer {
                     single { scope }
                     single { environment }
                     single { authRepository }
+                    single { InstallationDeviceId(deviceId) }
                 },
                 coreModule,
                 platformModule(),

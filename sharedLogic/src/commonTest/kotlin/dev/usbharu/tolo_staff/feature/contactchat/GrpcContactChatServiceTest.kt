@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import tolo.operation.v1.StaffMessage
+import tolo.operation.v1.invoke
 
 class GrpcContactChatServiceTest {
     @Test
@@ -79,6 +81,54 @@ class GrpcContactChatServiceTest {
         assertEquals(listOf("Aゲート連絡", "佐藤", "佐藤"), rooms.map { it.title })
         assertEquals(listOf("new", "old", ""), rooms.map { it.lastMessage.orEmpty() })
     }
+
+    @Test
+    fun `staff conversation thread is visible even without members`() = runTest {
+        val service = GrpcContactChatService(
+            dataSource = FakeOperationsStreamDataSource(
+                threads = listOf(
+                    OperationThread(
+                        reason = "test",
+                        entityId = "staff",
+                        threadId = "staff",
+                        members = emptyList(),
+                        displayTitle = "スタッフ連絡",
+                    )
+                ),
+            ),
+        )
+
+        val rooms = service.observeRooms(currentStaffId = "tanaka").first()
+
+        assertEquals(listOf("staff"), rooms.map { it.id })
+        assertEquals(listOf("スタッフ連絡"), rooms.map { it.title })
+    }
+
+    @Test
+    fun `send sends the event-wide message and triggers an immediate refresh`() = runTest {
+        val dataSource = FakeOperationsStreamDataSource(threads = emptyList())
+        val sent = mutableListOf<Triple<String, String, String>>()
+        val service = GrpcContactChatService(
+            dataSource = dataSource,
+            writer = GrpcContactChatWriter(
+                scopeProvider = {
+                    dev.usbharu.tolo_staff.streaming.OperationsScope(
+                        eventId = "event-1",
+                        tenantId = "tenant-1",
+                    )
+                },
+                sendMessage = { request ->
+                    sent += Triple("staff", request.tenantId, request.body)
+                    StaffMessage {}
+                },
+            ),
+        )
+
+        service.sendSimpleMessage(roomId = "staff", currentStaffId = "tanaka", text = "到着しました")
+
+        assertEquals(listOf(Triple("staff", "tenant-1", "到着しました")), sent)
+        assertEquals(listOf("tanaka"), dataSource.refreshedStaffIds)
+    }
 }
 
 private class FakeOperationsStreamDataSource(
@@ -89,6 +139,8 @@ private class FakeOperationsStreamDataSource(
     private val threads: List<OperationThread> = emptyList(),
     private val messages: List<OperationMessage> = emptyList(),
 ) : OperationsStreamDataSource {
+    val refreshedStaffIds = mutableListOf<String>()
+
     override fun observePoints(): Flow<List<OperationPoint>> = flowOf(points)
 
     override fun observeStaff(): Flow<List<OperationStaff>> = flowOf(staff)
@@ -104,4 +156,8 @@ private class FakeOperationsStreamDataSource(
     override fun start() = Unit
 
     override fun stop() = Unit
+
+    override suspend fun refreshNow(currentStaffId: String) {
+        refreshedStaffIds += currentStaffId
+    }
 }

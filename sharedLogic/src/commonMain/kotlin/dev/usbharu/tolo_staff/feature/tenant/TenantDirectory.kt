@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff.feature.tenant
 
+import com.google.protobuf.kotlin.Timestamp
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
+import kotlin.time.Instant
 import tolo.tenant.v1.Event
 import tolo.tenant.v1.EventStatus
 import tolo.tenant.v1.ListEventsRequest
@@ -17,6 +19,9 @@ data class TenantEvent(
     val eventId: String,
     val name: String,
     val status: TenantEventStatus,
+    val venueName: String = "",
+    val startTimeIso: String = "",
+    val endTimeIso: String = "",
 )
 
 enum class TenantEventStatus {
@@ -80,4 +85,14 @@ internal fun Event.toTenantEvent(): TenantEvent =
             EventStatus.EVENT_STATUS_ARCHIVED -> TenantEventStatus.ARCHIVED
             else -> TenantEventStatus.UNKNOWN
         },
+        venueName = venueName,
+        startTimeIso = startsAt.toIsoStringOrEmpty(),
+        endTimeIso = endsAt.toIsoStringOrEmpty(),
     )
+
+private fun Timestamp.toIsoStringOrEmpty(): String {
+    if (seconds == 0L && nanos == 0) {
+        return ""
+    }
+    return Instant.fromEpochSeconds(seconds, nanos).toString()
+}

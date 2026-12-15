@@ -125,6 +125,23 @@ private fun HeroShiftCard(overview: AppShellHomeOverview) {
                 text = overview.eventTime,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            overview.mapState.venueName.takeIf { it.isNotBlank() }?.let { venueName ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = venueName,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

@@ -9,8 +9,7 @@ enum class ContactTargetType {
 
 enum class ReportFlowStep {
     TYPE_SELECTION,
-    DRAFT_INPUT,
-    PLACE_SELECTION
+    DRAFT_INPUT
 }
 
 data class ContactTargetUiModel(
@@ -87,9 +86,7 @@ data class ReportDraftUiModel(
     val selectedTypeId: String? = null,
     val templateText: String = "",
     val comment: String = "",
-    val selectedPlaceId: String? = null,
-    val selectedPlaceName: String? = null,
-    val urgencyLabel: String = "",
+    val urgencyLabel: String = "通常",
     val includesImage: Boolean = false,
     val includesLocation: Boolean = false,
 )
@@ -122,13 +119,14 @@ data class ReportDetailUiModel(
 
 data class ReportsTabUiState(
     val reportTypes: List<ReportTypeUiModel> = emptyList(),
-    val availablePlaces: List<ContactTargetUiModel> = emptyList(),
     val draft: ReportDraftUiModel = ReportDraftUiModel(),
     val step: ReportFlowStep = ReportFlowStep.TYPE_SELECTION,
     val relatedReports: List<RelatedReportUiModel> = emptyList(),
     val selectedReport: ReportDetailUiModel? = null,
-    val isLoadingReports: Boolean = false,
+    val isLoadingRelatedReports: Boolean = false,
     val reportsErrorMessage: String? = null,
+    val isSubmittingReport: Boolean = false,
+    val reportSubmitErrorMessage: String? = null,
 )
 
 data class ContactThreadSummaryUiModel(

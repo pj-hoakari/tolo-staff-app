@@ -266,13 +266,10 @@ final class SampleViewTests: XCTestCase {
             ),
             reportsTab: ReportsTabUiState(
                 reportTypes: [],
-                availablePlaces: [],
                 draft: ReportDraftUiModel(
                     selectedTypeId: nil,
                     templateText: "",
                     comment: "",
-                    selectedPlaceId: nil,
-                    selectedPlaceName: nil,
                     urgencyLabel: "",
                     includesImage: false,
                     includesLocation: false
@@ -280,8 +277,10 @@ final class SampleViewTests: XCTestCase {
                 step: .typeSelection,
                 relatedReports: [],
                 selectedReport: selectedReport,
-                isLoadingReports: false,
-                reportsErrorMessage: nil
+                isLoadingRelatedReports: false,
+                reportsErrorMessage: nil,
+                isSubmittingReport: false,
+                reportSubmitErrorMessage: nil
             ),
             contactsTab: contactsTab ?? ContactsTabUiState(
                 threads: [],

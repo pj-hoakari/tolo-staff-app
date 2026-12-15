@@ -8,6 +8,8 @@ import dev.usbharu.tolo_staff.feature.sample.SampleViewModel
 import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
+import dev.usbharu.tolo_staff.streaming.AppForegroundState
+import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 
@@ -27,4 +29,8 @@ class KoinHelper : KoinComponent {
     fun getStackEndpointProvider(): StackEndpointProvider = get()
 
     fun getCurrentStackUrls(): DeploymentUrls? = get<StackEndpointProvider>().current
+
+    fun getConnectionStateReporter(): ConnectionStateReporter = get()
+
+    fun getAppForegroundState(): AppForegroundState = get()
 }

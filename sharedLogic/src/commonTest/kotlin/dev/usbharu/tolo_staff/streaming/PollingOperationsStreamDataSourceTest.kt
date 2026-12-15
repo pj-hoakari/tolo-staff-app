@@ -30,6 +30,29 @@ class PollingOperationsStreamDataSourceTest {
     }
 
     @Test
+    fun `message polling orders variable-precision timestamps chronologically`() = runTest {
+        val dataSource = PollingOperationsStreamDataSource(
+            remoteDataSource = FakeOperationsPollingRemoteDataSource(
+                messages = listOf(
+                    operationMessage(messageId = "m-half", updatedAt = "2026-06-17T10:00:00.5Z"),
+                    operationMessage(messageId = "m-whole", updatedAt = "2026-06-17T10:00:00Z"),
+                    operationMessage(messageId = "m-short", updatedAt = "2026-06-17T10:00:00.123Z"),
+                    operationMessage(messageId = "m-long", updatedAt = "2026-06-17T10:00:00.123456Z"),
+                )
+            ),
+            config = OperationsPollingConfig(
+                host = "localhost",
+                port = 8080,
+                intervalMillis = 60_000,
+            )
+        )
+
+        val messages = dataSource.observeMessages().first()
+
+        assertEquals(listOf("m-whole", "m-short", "m-long", "m-half"), messages.map { it.messageId })
+    }
+
+    @Test
     fun `message polling preserves backend order when timestamps are unavailable`() = runTest {
         val dataSource = PollingOperationsStreamDataSource(
             remoteDataSource = FakeOperationsPollingRemoteDataSource(

@@ -16,9 +16,9 @@ import kotlinx.coroutines.withContext
 class PollingContactChatService(
     private val remoteDataSource: OperationsPollingRemoteDataSource,
     private val config: OperationsPollingConfig = defaultOperationsPollingConfig(),
+    private val writer: GrpcContactChatWriter? = null,
 ) : ContactChatService {
     private val logger = AppLogger.withTag("PollingContactChatService")
-    private val writer = GrpcContactChatWriter()
     private val pollingFactory = SharedPollingFlowFactory(config.intervalMillis)
     private val staffFlow by lazy { pollingFactory.create { remoteDataSource.listStaff() } }
     private val threadsFlow by lazy { pollingFactory.create { remoteDataSource.listThreads() } }
@@ -67,8 +67,9 @@ class PollingContactChatService(
         logger.info {
             "Sending chat message from polling service: roomId=$roomId, currentStaffId=$currentStaffId, textLength=${text.length}"
         }
+        val activeWriter = writer ?: error("Contact chat writer is not configured")
         withContext(Dispatchers.Default) {
-            writer.sendSimpleMessage(roomId, currentStaffId, text)
+            activeWriter.sendSimpleMessage(roomId, currentStaffId, text)
         }
         logger.info { "Sent chat message from polling service: roomId=$roomId, currentStaffId=$currentStaffId" }
     }

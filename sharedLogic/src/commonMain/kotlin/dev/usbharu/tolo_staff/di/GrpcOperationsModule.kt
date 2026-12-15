@@ -3,11 +3,12 @@ package dev.usbharu.tolo_staff.di
 import dev.usbharu.tolo_staff.feature.appshell.AssignmentStatusService
 import dev.usbharu.tolo_staff.feature.appshell.EventRepository
 import dev.usbharu.tolo_staff.feature.appshell.GrpcAssignmentStatusService
-import dev.usbharu.tolo_staff.feature.appshell.NoOpReportRepository
 import dev.usbharu.tolo_staff.feature.appshell.ReportRepository
+import dev.usbharu.tolo_staff.feature.appshell.createGrpcReportRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.GrpcContactChatService
+import dev.usbharu.tolo_staff.feature.contactchat.GrpcContactChatWriter
 import dev.usbharu.tolo_staff.feature.session.SessionEventRepository
 import dev.usbharu.tolo_staff.feature.tenant.GrpcMembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.GrpcTenantDirectory
@@ -17,11 +18,13 @@ import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.runtime.StackUrlResolver
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
+import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
 import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsPollingRemoteDataSource
+import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.NoOpGrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationsPollingConfig
@@ -99,7 +102,29 @@ fun grpcOperationsModule(
         )
     }
     single<OperationsChangeNotifier> { changeNotifier() }
-    single<ReportRepository> { NoOpReportRepository() }
+    single<ReportRepository> {
+        createGrpcReportRepository(
+            eventClient = get<ConnectClients>().event,
+            session = get(),
+            changeNotifier = get(),
+        )
+    }
+    single {
+        val session = get<OperationsSession>()
+        val eventClient = get<ConnectClients>().event
+        ConnectionStateReporter(
+            session = session,
+            deliveryCoordination = eventClient.deliveryCoordinationService,
+            deviceId = get<InstallationDeviceId>().value,
+            scopedDeliveryCoordination = { scope ->
+                eventClient.withMetadataProvider(
+                    GrpcMetadataProvider {
+                        mapOf("authorization" to "Bearer ${scope.accessToken}")
+                    }
+                ).deliveryCoordinationService
+            },
+        )
+    }
     single<EventRepository> { SessionEventRepository(session = get()) }
     single<AssignmentStatusService> {
         GrpcAssignmentStatusService(
@@ -108,13 +133,26 @@ fun grpcOperationsModule(
         )
     }
     single<OperationsStreamDataSource> {
+        val clients = get<ConnectClients>()
+        val session = get<OperationsSession>()
         GrpcBackedOperationsStreamDataSource(
             remoteDataSource = GrpcOperationsPollingRemoteDataSource(
-                grpcClient = get(),
-                session = get(),
+                grpcClient = clients.event,
+                session = session,
+                tenantClient = clients.tenant,
             ),
             changeNotifier = get(),
         )
     }
-    single<ContactChatService> { GrpcContactChatService(dataSource = get()) }
+    single<ContactChatService> {
+        val clients = get<ConnectClients>()
+        val session = get<OperationsSession>()
+        GrpcContactChatService(
+            dataSource = get(),
+            writer = GrpcContactChatWriter(
+                grpcClient = clients.event,
+                session = session,
+            ),
+        )
+    }
 }
