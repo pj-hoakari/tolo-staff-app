@@ -96,6 +96,7 @@ final class FirestoreDeliveryWatcher {
             eventEndsAtIso: currentScope.eventEndsAtIso
         )
         activeEventId = eventId
+        updateReportedConnectionState()
         runTask = Task { [weak self] in
             guard let self else { return }
             await self.runLoop(
@@ -303,7 +304,10 @@ final class FirestoreDeliveryWatcher {
 
     private func updateReportedConnectionState() {
         guard let scope = watchedScope, scope.isBound else { return }
-        let desired = isAppActive && isListenerConnected
+        // Android reports connected while the app is in the foreground with a
+        // bound event scope; fallback refreshes keep updates flowing when the
+        // Firestore listener itself is unavailable.
+        let desired = isAppActive && activeEventId != nil
         enqueueConnectionReport(connected: desired, scope: scope)
     }
 
