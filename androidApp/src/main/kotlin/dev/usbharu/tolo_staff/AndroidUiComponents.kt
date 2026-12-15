@@ -60,6 +60,7 @@ internal fun CurrentStaffHeaderIcon(
     currentStaff: CurrentStaffUiModel,
     availableStaff: List<CurrentStaffUiModel>,
     onCurrentStaffSelected: (String) -> Unit,
+    onChangeTenant: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -68,7 +69,7 @@ internal fun CurrentStaffHeaderIcon(
         Row(
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .clickable(enabled = availableStaff.isNotEmpty()) { expanded = true }
+                .clickable { expanded = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
                 .semantics { contentDescription = "current_staff_${currentStaff.staffId}" },
             verticalAlignment = Alignment.CenterVertically,
@@ -123,6 +124,14 @@ internal fun CurrentStaffHeaderIcon(
                     }
                 )
             }
+            DropdownMenuItem(
+                text = { Text("接続先を変更") },
+                onClick = {
+                    expanded = false
+                    onChangeTenant()
+                },
+                modifier = Modifier.semantics { contentDescription = "app_shell_change_tenant" },
+            )
         }
     }
 }

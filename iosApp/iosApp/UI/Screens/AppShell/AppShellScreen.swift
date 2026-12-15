@@ -184,7 +184,8 @@ struct AppShellContentView: View {
                     currentStaff: state.currentStaff,
                     onInstructionSelected: onInstructionSelected,
                     onThreadOpened: onInstructionThreadOpened,
-                    onDetailClosed: onInstructionDetailClosed
+                    onDetailClosed: onInstructionDetailClosed,
+                    onLogout: onLogout
                 )
             }
 
@@ -201,7 +202,8 @@ struct AppShellContentView: View {
                     onImageToggleChanged: onReportImageToggleChanged,
                     onLocationToggleChanged: onReportLocationToggleChanged,
                     onSubmitted: onReportSubmitted,
-                    onBack: onReportBack
+                    onBack: onReportBack,
+                    onLogout: onLogout
                 )
             }
 
@@ -216,7 +218,8 @@ struct AppShellContentView: View {
                     onTargetTypeSelected: onContactTargetTypeSelected,
                     onTargetSelected: onContactTargetSelected,
                     onDraftChanged: onContactDraftChanged,
-                    onSendClicked: onContactSendClicked
+                    onSendClicked: onContactSendClicked,
+                    onLogout: onLogout
                 )
             }
         }

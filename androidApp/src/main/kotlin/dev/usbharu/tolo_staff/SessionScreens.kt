@@ -112,7 +112,10 @@ internal fun ToloStaffAndroidRoot(
             onRetry = sessionViewModel::retry,
         )
 
-        SessionPhase.READY -> ToloStaffAndroidApp(onLogout = oidcCoordinator::logout)
+        SessionPhase.READY -> ToloStaffAndroidApp(
+            onLogout = oidcCoordinator::logout,
+            onChangeTenant = sessionViewModel::showTenantInput,
+        )
         SessionPhase.ERROR -> SessionErrorScreen(
             state = state,
             onRetry = sessionViewModel::retry,

@@ -12,6 +12,7 @@ struct ContactsTabRootView: View {
     var onTargetSelected: (String) -> Void = { _ in }
     var onDraftChanged: (String) -> Void = { _ in }
     var onSendClicked: () -> Void = {}
+    var onLogout: () -> Void = {}
 
     var body: some View {
         NavigationStack {
@@ -28,6 +29,10 @@ struct ContactsTabRootView: View {
                 ToolbarItem(id: "contact-new-thread", placement: .topBarTrailing) {
                     Button("新しい連絡", systemImage: "square.and.pencil", action: onNewThreadStarted)
                         .accessibilityIdentifier("contact_new_thread_button")
+                }
+                ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
+                    Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
+                        .accessibilityIdentifier("auth_logout_button")
                 }
             }
             .navigationDestination(
