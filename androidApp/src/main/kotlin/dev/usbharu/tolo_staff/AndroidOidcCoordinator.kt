@@ -225,7 +225,7 @@ internal class AndroidOidcCoordinator(
                     )
                     return@performTokenRequest
                 }
-                val tokens = response.toAuthTokens(previous.subject)
+                val tokens = response.toAuthTokens(previous.subject, previous)
                 repository.updateTokens(tokens)
                 vault.save(tokens, currentUrls().issuerUrl)
                 continuation.resume(tokens.tenantAccessToken)
@@ -249,13 +249,16 @@ internal class AndroidOidcCoordinator(
             }, connectionBuilder)
         }
 
-    private fun TokenResponse.toAuthTokens(subject: String): AuthTokens {
+    private fun TokenResponse.toAuthTokens(
+        subject: String,
+        previous: AuthTokens? = null,
+    ): AuthTokens {
         val now = System.currentTimeMillis() / 1000
         return AuthTokens(
             tenantAccessToken = accessToken.orEmpty(),
             tenantExpiresAtEpochSeconds = accessTokenExpirationTime?.div(1000) ?: now + 900,
-            refreshToken = refreshToken,
-            idToken = idToken,
+            refreshToken = refreshToken?.takeIf { it.isNotBlank() } ?: previous?.refreshToken,
+            idToken = idToken?.takeIf { it.isNotBlank() } ?: previous?.idToken,
             subject = subject,
         )
     }
