@@ -53,5 +53,8 @@ fun List<OperationMessage>.sortedOperationMessages(): List<OperationMessage> {
         return toList()
     }
 
-    return sortedWith(compareBy<OperationMessage> { it.updatedAt }.thenBy { it.messageId })
+    return sortedWith { a, b ->
+        val timestampOrder = compareIsoTimestamps(a.updatedAt, b.updatedAt)
+        if (timestampOrder != 0) timestampOrder else a.messageId.compareTo(b.messageId)
+    }
 }

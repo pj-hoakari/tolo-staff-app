@@ -61,6 +61,51 @@ class OperationsOverviewRepositoryTest {
     }
 
     @Test
+    fun `overview selects the active instruction by parsed timestamp`() = runTest {
+        val dataSource = FakeOperationsStreamDataSource(
+            assignments = listOf(
+                OperationAssignment(
+                    updatedAt = "",
+                    reason = "test",
+                    entityId = "assign-1",
+                    assignId = "assign-1",
+                    pointId = "gate-a",
+                    staffId = "tanaka",
+                    status = OperationAssignmentStatus.ACTIVE,
+                )
+            ),
+            instructions = listOf(
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56Z",
+                    reason = "test",
+                    entityId = "whole",
+                    instructionId = "whole",
+                    pointIds = listOf("gate-a"),
+                    title = "Whole",
+                    description = "",
+                    status = OperationInstructionStatus.ACTIVE,
+                ),
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56.5Z",
+                    reason = "test",
+                    entityId = "half",
+                    instructionId = "half",
+                    pointIds = listOf("gate-a"),
+                    title = "Half",
+                    description = "",
+                    status = OperationInstructionStatus.ACTIVE,
+                ),
+            )
+        )
+        val repository = OperationsOverviewRepositoryImpl(dataSource)
+
+        val projection = repository.observeOverview("tanaka").first()
+
+        assertEquals("half", projection.homeOverview.currentInstructionId)
+        assertEquals("Half", projection.homeOverview.currentInstructionTitle)
+    }
+
+    @Test
     fun `overview falls back to the assignment point id when points are unavailable`() = runTest {
         val dataSource = FakeOperationsStreamDataSource(
             points = emptyList(),

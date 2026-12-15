@@ -49,6 +49,48 @@ class ReportRepositoryTest {
     }
 
     @Test
+    fun `grpc report repository orders variable-precision timestamps chronologically`() = runTest {
+        val repository = GrpcReportRepository(
+            { currentStaffId ->
+                listOf(
+                    RelevantReport(
+                        reportId = "whole",
+                        threadId = "staff",
+                        authorStaffId = currentStaffId,
+                        title = "whole",
+                        summary = "",
+                        priorityLabel = "通常",
+                        createdAtLabel = "2026-06-19T09:00:00Z",
+                    ),
+                    RelevantReport(
+                        reportId = "half",
+                        threadId = "staff",
+                        authorStaffId = currentStaffId,
+                        title = "half",
+                        summary = "",
+                        priorityLabel = "通常",
+                        createdAtLabel = "2026-06-19T09:00:00.500Z",
+                    ),
+                    RelevantReport(
+                        reportId = "short",
+                        threadId = "staff",
+                        authorStaffId = currentStaffId,
+                        title = "short",
+                        summary = "",
+                        priorityLabel = "通常",
+                        createdAtLabel = "2026-06-19T09:00:00.123Z",
+                    ),
+                )
+            },
+            { _, _, _, _ -> SubmittedReport(reportId = "report-1", threadId = "staff") }
+        )
+
+        val reports = repository.listRelevantReports("tanaka")
+
+        assertEquals(listOf("half", "short", "whole"), reports.map { it.reportId })
+    }
+
+    @Test
     fun `grpc report repository surfaces fetch failures`() = runTest {
         val repository = GrpcReportRepository(
             { _ ->

@@ -8,6 +8,7 @@ import dev.usbharu.tolo_staff.streaming.OperationEntityType
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
+import dev.usbharu.tolo_staff.streaming.compareIsoTimestamps
 import dev.usbharu.tolo_staff.streaming.toIsoString
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -92,10 +93,10 @@ class GrpcReportRepository(
     override suspend fun listRelevantReports(currentStaffId: String): List<RelevantReport> =
         fetchRelevantReports(currentStaffId)
             .distinctBy { it.reportId }
-            .sortedWith(
-                compareByDescending<RelevantReport> { it.createdAtLabel.orEmpty() }
-                    .thenByDescending { it.reportId }
-            )
+            .sortedWith { a, b ->
+                val timestampOrder = compareIsoTimestamps(b.createdAtLabel, a.createdAtLabel)
+                if (timestampOrder != 0) timestampOrder else b.reportId.compareTo(a.reportId)
+            }
             .also {
                 logger.debug {
                     "Fetched relevant reports via gRPC: currentStaffId=$currentStaffId, count=${it.size}"

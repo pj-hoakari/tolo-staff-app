@@ -7,6 +7,7 @@ import dev.usbharu.tolo_staff.streaming.OperationStaff
 import dev.usbharu.tolo_staff.streaming.OperationThread
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_TITLE
+import dev.usbharu.tolo_staff.streaming.compareIsoTimestamps
 import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
 
 private val logger = AppLogger.withTag("ContactChatMappings")
@@ -39,13 +40,13 @@ internal fun List<OperationMessage>.toRoomPreviewByThread(): Map<String, String>
 
 internal fun List<OperationThread>.sortedByLatestMessage(messages: List<OperationMessage>): List<OperationThread> {
     val latestMessagesByThread = messages.latestMessageByThread()
-    return sortedWith(
-        compareByDescending<OperationThread> { thread ->
-            latestMessagesByThread[thread.threadId]?.updatedAt?.takeUnless {
-                it.equals("null", ignoreCase = true) || it.isBlank()
-            }
-        }.thenBy { it.threadId }
-    )
+    return sortedWith { a, b ->
+        val timestampOrder = compareIsoTimestamps(
+            latestMessagesByThread[b.threadId]?.updatedAt,
+            latestMessagesByThread[a.threadId]?.updatedAt,
+        )
+        if (timestampOrder != 0) timestampOrder else a.threadId.compareTo(b.threadId)
+    }
 }
 
 internal fun OperationMessage.toUiMessage(

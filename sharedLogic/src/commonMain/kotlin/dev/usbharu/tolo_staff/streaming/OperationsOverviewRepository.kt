@@ -68,10 +68,10 @@ class OperationsOverviewRepositoryImpl(
         }
         val activeInstruction = relevantInstructions
             .filter { it.status == OperationInstructionStatus.ACTIVE }
-            .maxWithOrNull(
-                compareBy<OperationInstruction> { it.updatedAt }
-                    .thenBy { it.instructionId }
-            )
+            .maxWithOrNull { a, b ->
+                val timestampOrder = compareIsoTimestamps(a.updatedAt, b.updatedAt)
+                if (timestampOrder != 0) timestampOrder else a.instructionId.compareTo(b.instructionId)
+            }
 
         val placementName = currentPoint?.name?.takeIf { it.isNotBlank() }
             ?: currentAssignment?.pointId.orEmpty()

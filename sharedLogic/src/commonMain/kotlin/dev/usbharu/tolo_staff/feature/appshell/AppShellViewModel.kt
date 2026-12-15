@@ -24,6 +24,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_TITLE
+import dev.usbharu.tolo_staff.streaming.compareIsoTimestamps
 import dev.usbharu.tolo_staff.streaming.isUnknown
 import dev.usbharu.tolo_staff.streaming.relevantTo
 import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
@@ -636,7 +637,10 @@ class AppShellViewModel(
             .onEach { reports ->
                     updateState { state ->
                         val remoteReports = reports
-                            .sortedByDescending { it.createdAtLabel.orEmpty() }
+                            .sortedWith { a, b ->
+                                val timestampOrder = compareIsoTimestamps(b.createdAtLabel, a.createdAtLabel)
+                                if (timestampOrder != 0) timestampOrder else b.reportId.compareTo(a.reportId)
+                            }
                             .map { report ->
                                 report.toUiModel(
                                     currentStaffId = currentStaffId,
@@ -1052,7 +1056,8 @@ class AppShellViewModel(
                 OperationThread(
                     updatedAt = messages
                         .filter { it.threadId == STAFF_CONVERSATION_THREAD_ID }
-                        .maxOfOrNull { it.updatedAt }
+                        .maxWithOrNull { a, b -> compareIsoTimestamps(a.updatedAt, b.updatedAt) }
+                        ?.updatedAt
                         .orEmpty(),
                     reason = "operations.stream",
                     entityId = STAFF_CONVERSATION_THREAD_ID,
