@@ -5,12 +5,11 @@ import com.google.protobuf.kotlin.invoke
 import dev.usbharu.tolo_staff.logging.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlin.time.Instant
-import tolo.graph.v1.GetGraphRequest
-import tolo.graph.v1.GetGraphResponse
+import tolo.graph.v1.GetPublishedGraphRequest
+import tolo.graph.v1.GetPublishedGraphResponse
+import tolo.graph.v1.GraphDocument
 import tolo.graph.v1.GraphEdge
 import tolo.graph.v1.GraphNode
-import tolo.graph.v1.ObservationPointMapping
-import tolo.graph.v1.QrLocation
 import tolo.graph.v1.invoke
 import tolo.kernel.v1.GraphAnchor
 import tolo.operation.v1.Audience
@@ -41,16 +40,16 @@ open class GrpcOperationsPollingRemoteDataSource(
     override suspend fun listPoints(): List<OperationPoint> {
         val scope = session.current
         if (scope.eventId.isBlank()) {
-            logger.warn { "Skipping GetGraph because the operations session has no event bound" }
+            logger.warn { "Skipping GetPublishedGraph because the operations session has no event bound" }
             return emptyList()
         }
-        val response = safeCall("GetGraph") {
-            grpcClient.graphAuthoringService.GetGraph(
-                GetGraphRequest { eventId = scope.eventId }
+        val response = safeCall("GetPublishedGraph") {
+            grpcClient.graphAuthoringService.GetPublishedGraph(
+                GetPublishedGraphRequest { eventId = scope.eventId }
             )
         } ?: return emptyList()
         return response.toOperationPoints()
-            .also { logger.debug { "Mapped graph points: eventId=${scope.eventId}, count=${it.size}" } }
+            .also { logger.debug { "Mapped published graph points: eventId=${scope.eventId}, count=${it.size}" } }
     }
 
     override suspend fun listStaff(): List<OperationStaff> {
@@ -285,25 +284,17 @@ private fun Membership.roleLabelOrNull(): String? = when (tenantRole) {
     -> null
 }
 
-internal fun GetGraphResponse.toOperationPoints(): List<OperationPoint> {
-    val nodes = document.nodes
-    val edges = document.edges
+internal fun GetPublishedGraphResponse.toOperationPoints(): List<OperationPoint> =
+    document.toOperationPoints()
+
+internal fun GraphDocument.toOperationPoints(): List<OperationPoint> {
     val nodeNames = nodes.associate { it.nodeId to it.displayName() }
-    val edgeNames = edges.associate { edge -> edge.edgeId to edge.displayName(nodeNames) }
-    val displayNames = nodeNames + edgeNames
-
-    fun anchorLabel(anchor: GraphAnchor?): String? = when (val target = anchor?.target) {
-        is GraphAnchor.Target.PointId -> displayNames[target.value] ?: target.value
-        is GraphAnchor.Target.RouteId -> displayNames[target.value] ?: target.value
-        null -> null
-    }
-
-    val points = buildList {
+    return buildList {
         nodes.forEach { node ->
             add(
                 OperationPoint(
                     updatedAt = "",
-                    reason = REASON_GET_GRAPH,
+                    reason = REASON_GET_PUBLISHED_GRAPH,
                     entityId = node.nodeId,
                     pointId = node.nodeId,
                     name = node.displayName(),
@@ -315,7 +306,7 @@ internal fun GetGraphResponse.toOperationPoints(): List<OperationPoint> {
             add(
                 OperationPoint(
                     updatedAt = "",
-                    reason = REASON_GET_GRAPH,
+                    reason = REASON_GET_PUBLISHED_GRAPH,
                     entityId = edge.edgeId,
                     pointId = edge.edgeId,
                     name = edge.displayName(nodeNames),
@@ -323,14 +314,7 @@ internal fun GetGraphResponse.toOperationPoints(): List<OperationPoint> {
                 )
             )
         }
-        observationPointMappings.forEach { mapping ->
-            add(mapping.toOperationPoint(anchorLabel(mapping.anchor)))
-        }
-        qrLocations.forEach { qrLocation ->
-            add(qrLocation.toOperationPoint(anchorLabel(qrLocation.anchor)))
-        }
-    }
-    return points.filter { it.pointId.isNotBlank() }
+    }.filter { it.pointId.isNotBlank() }
 }
 
 private fun GraphNode.displayName(): String =
@@ -342,28 +326,6 @@ private fun GraphEdge.displayName(nodeNames: Map<String, String>): String {
     val target = nodeNames[targetNodeId]?.takeIf { it.isNotBlank() } ?: targetNodeId
     return "$source → $target"
 }
-
-private fun ObservationPointMapping.toOperationPoint(anchorLabel: String?): OperationPoint =
-    OperationPoint(
-        updatedAt = "",
-        reason = REASON_GET_GRAPH,
-        entityId = observationPointId,
-        pointId = observationPointId,
-        name = anchorLabel?.trim()?.takeIf { it.isNotEmpty() } ?: observationPointId,
-        description = "観測点",
-    )
-
-private fun QrLocation.toOperationPoint(anchorLabel: String?): OperationPoint =
-    OperationPoint(
-        updatedAt = "",
-        reason = REASON_GET_GRAPH,
-        entityId = qrLocationId,
-        pointId = qrLocationId,
-        name = name.trim().takeIf { it.isNotEmpty() }
-            ?: anchorLabel?.trim()?.takeIf { it.isNotEmpty() }
-            ?: qrLocationId,
-        description = "QR設置箇所",
-    )
 
 internal fun Map<String, String>.preferredDisplayLabel(): String {
     PREFERRED_LABEL_KEYS.forEach { key ->
@@ -481,7 +443,7 @@ internal fun Timestamp?.toIsoString(): String = this
     ?.let { Instant.fromEpochSeconds(it.seconds, it.nanos).toString() }
     .orEmpty()
 
-private const val REASON_GET_GRAPH = "graph.getGraph"
+private const val REASON_GET_PUBLISHED_GRAPH = "graph.getPublishedGraph"
 private const val DEFAULT_INSTRUCTION_TITLE = "本部からの連絡"
 internal const val STAFF_CONVERSATION_TITLE = "スタッフ連絡"
 private val PREFERRED_LABEL_KEYS = listOf("ja", "ja-JP", "ja_JP", "en", "en-US")

@@ -7,12 +7,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
-import tolo.graph.v1.GetGraphResponse
+import tolo.graph.v1.GetPublishedGraphResponse
 import tolo.graph.v1.GraphDocument
 import tolo.graph.v1.GraphEdge
 import tolo.graph.v1.GraphNode
-import tolo.graph.v1.ObservationPointMapping
-import tolo.graph.v1.QrLocation
 import tolo.graph.v1.invoke
 import tolo.kernel.v1.GraphAnchor
 import tolo.kernel.v1.invoke
@@ -294,8 +292,9 @@ class GrpcOperationsPollingRemoteDataSourceTest {
     }
 
     @Test
-    fun `graph response maps nodes edges observation points and qr locations to points`() {
-        val response = GetGraphResponse {
+    fun `published graph response maps nodes and edges to points`() {
+        val response = GetPublishedGraphResponse {
+            revisionId = "rev-1"
             document = GraphDocument {
                 nodes = listOf(
                     GraphNode {
@@ -324,36 +323,6 @@ class GrpcOperationsPollingRemoteDataSourceTest {
                     },
                 )
             }
-            observationPointMappings = listOf(
-                ObservationPointMapping {
-                    observationPointId = "obs-route"
-                    anchor = GraphAnchor {
-                        target = GraphAnchor.Target.RouteId("edge-1")
-                    }
-                },
-                ObservationPointMapping {
-                    observationPointId = "obs-point"
-                    anchor = GraphAnchor {
-                        target = GraphAnchor.Target.PointId("node-a")
-                    }
-                },
-            )
-            qrLocations = listOf(
-                QrLocation {
-                    qrLocationId = "qr-1"
-                    name = "QR A"
-                    anchor = GraphAnchor {
-                        target = GraphAnchor.Target.PointId("node-a")
-                    }
-                },
-                QrLocation {
-                    qrLocationId = "qr-2"
-                    name = ""
-                    anchor = GraphAnchor {
-                        target = GraphAnchor.Target.RouteId("edge-2")
-                    }
-                },
-            )
         }
 
         val points = response.toOperationPoints().associateBy { it.pointId }
@@ -365,12 +334,6 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         assertEquals("Aゲート → Gate B", points["edge-1"]?.name)
         assertEquals("通路", points["edge-1"]?.description)
         assertEquals("連絡通路", points["edge-2"]?.name)
-        assertEquals("Aゲート → Gate B", points["obs-route"]?.name)
-        assertEquals("観測点", points["obs-route"]?.description)
-        assertEquals("Aゲート", points["obs-point"]?.name)
-        assertEquals("QR設置箇所", points["qr-1"]?.description)
-        assertEquals("QR A", points["qr-1"]?.name)
-        assertEquals("連絡通路", points["qr-2"]?.name)
-        assertTrue(points.values.any { it.pointId == "edge-1" && it.name == "Aゲート → Gate B" })
+        assertEquals("graph.getPublishedGraph", points["node-a"]?.reason)
     }
 }
