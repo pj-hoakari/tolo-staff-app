@@ -278,7 +278,9 @@ final class SampleViewTests: XCTestCase {
                 relatedReports: [],
                 selectedReport: selectedReport,
                 isLoadingRelatedReports: false,
-                reportsErrorMessage: nil
+                reportsErrorMessage: nil,
+                isSubmittingReport: false,
+                reportSubmitErrorMessage: nil
             ),
             contactsTab: contactsTab ?? ContactsTabUiState(
                 threads: [],
