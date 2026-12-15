@@ -19,6 +19,7 @@ import tolo.operation.v1.DeliveryCoordinationService
 import tolo.operation.v1.DeliveryPayload
 import tolo.operation.v1.DeliveryPayloadInternal
 import tolo.operation.v1.LineGuidance
+import tolo.operation.v1.Reassignment
 import tolo.operation.v1.RecordFeedbackValuesRequest
 import tolo.operation.v1.RecordFeedbackValuesResponse
 import tolo.operation.v1.RequestProposalDeliveryRequest
@@ -93,9 +94,12 @@ class RealtimeDeliveryFeedTest {
     }
 
     @Test
-    fun `connection and staff messages refresh lists while proposals do not`() {
+    fun `connection staff messages and reassignments refresh lists while proposals do not`() {
         val staffMessage = RealtimeFeedEvent.Delivered(
             RealtimeDelivery("d1", "", DeliveryPayload { kind = DeliveryPayload.Kind.StaffMessage(StaffMessage {}) })
+        )
+        val reassignment = RealtimeFeedEvent.Delivered(
+            RealtimeDelivery("d3", "", DeliveryPayload { kind = DeliveryPayload.Kind.Reassignment(Reassignment {}) })
         )
         val guidance = RealtimeFeedEvent.Delivered(
             RealtimeDelivery("d2", "", DeliveryPayload { kind = DeliveryPayload.Kind.LineGuidance(LineGuidance {}) })
@@ -103,6 +107,7 @@ class RealtimeDeliveryFeedTest {
 
         assertEquals(OperationEntityType.UNKNOWN, RealtimeFeedEvent.Connected.toChangeHead()?.entityType)
         assertEquals(OperationEntityType.INSTRUCTION, staffMessage.toChangeHead()?.entityType)
+        assertEquals(OperationEntityType.ASSIGNMENT, reassignment.toChangeHead()?.entityType)
         assertEquals(null, guidance.toChangeHead())
     }
 

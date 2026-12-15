@@ -21,8 +21,13 @@ internal fun RealtimeFeedEvent.toChangeHead(): OperationsChangeHead? = when (thi
             reason = "realtime.delivery",
         )
 
+        is DeliveryPayload.Kind.Reassignment -> OperationsChangeHead(
+            entityType = OperationEntityType.ASSIGNMENT,
+            entityId = delivery.deliveryId,
+            reason = "realtime.delivery",
+        )
+
         is DeliveryPayload.Kind.FlowProposals,
-        is DeliveryPayload.Kind.Reassignment,
         is DeliveryPayload.Kind.LineGuidance,
         null,
         -> null
