@@ -8,11 +8,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -220,6 +224,34 @@ class RealtimeDeliveryFeedTest {
     }
 
     @Test
+    fun `falls back to long polling when Firestore notifications fail`() = runTest {
+        val realtime = SequenceRealtime(
+            responses = ArrayDeque(
+                listOf(
+                    Result.success(page("")),
+                    Result.success(page("d1", envelope("d1", "fallback"))),
+                )
+            )
+        )
+        val coordination = FakeCoordination()
+        val feed = RealtimeDeliveryFeed(
+            realtime = realtime,
+            deliveryCoordination = coordination,
+            scopeFlow = flowOf(scope),
+            latestDeliveryIds = { flow { error("firestore unavailable") } },
+            retryDelay = 1.seconds,
+            longPollTimeout = 3u,
+            fallbackPollInterval = 10.milliseconds,
+        )
+
+        val events = feed.events().take(2).toList()
+
+        assertEquals(listOf("d1"), events.deliveries().map { it.deliveryId })
+        assertEquals(listOf(null, 3u), realtime.longPollTimeouts)
+        assertEquals(listOf(true, false), coordination.requests.map { it.connected })
+    }
+
+    @Test
     fun `feed follows the live scope and reports connection state on scope changes`() = runTest {
         val coordination = FakeCoordination()
         val realtime = FakeRealtime(emptyMap())
@@ -286,9 +318,11 @@ class RealtimeDeliveryFeedTest {
         private val pages: Map<String?, FetchDeliveriesResponse>,
     ) : RealtimeFetchService {
         val cursors = mutableListOf<String?>()
+        val longPollTimeouts = mutableListOf<UInt?>()
 
         override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
             cursors += message.resumeAfterDeliveryId
+            longPollTimeouts += message.longPollTimeoutSeconds
             return pages[message.resumeAfterDeliveryId] ?: page(message.resumeAfterDeliveryId.orEmpty())
         }
 
@@ -300,9 +334,11 @@ class RealtimeDeliveryFeedTest {
         private val responses: ArrayDeque<Result<FetchDeliveriesResponse>>,
     ) : RealtimeFetchService {
         val cursors = mutableListOf<String?>()
+        val longPollTimeouts = mutableListOf<UInt?>()
 
         override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
             cursors += message.resumeAfterDeliveryId
+            longPollTimeouts += message.longPollTimeoutSeconds
             val result = responses.removeFirstOrNull()
                 ?: return page(message.resumeAfterDeliveryId.orEmpty())
             return result.getOrThrow()

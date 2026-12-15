@@ -17,8 +17,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
@@ -67,6 +69,8 @@ class RealtimeDeliveryFeed constructor(
     private val retryDelay: kotlin.time.Duration = 5.seconds,
     private val foregroundFlow: Flow<Boolean> = flowOf(true),
     private val scopedDeliveryCoordination: ((OperationsScope) -> DeliveryCoordinationService)? = null,
+    private val longPollTimeout: UInt = DEFAULT_LONG_POLL_TIMEOUT_SECONDS,
+    private val fallbackPollInterval: kotlin.time.Duration = DEFAULT_FALLBACK_POLL_INTERVAL,
 ) {
     constructor(
         realtime: RealtimeFetchService,
@@ -130,6 +134,45 @@ class RealtimeDeliveryFeed constructor(
             }
         }
 
+    private sealed interface DeliveryFetchTrigger {
+        data object Initial : DeliveryFetchTrigger
+        data class Notification(val latestDeliveryId: String) : DeliveryFetchTrigger
+        data object Fallback : DeliveryFetchTrigger
+    }
+
+    private fun deliveryTriggers(scope: OperationsScope): Flow<DeliveryFetchTrigger> = channelFlow {
+        send(DeliveryFetchTrigger.Initial)
+        val fallbackJob = launch {
+            while (isActive) {
+                delay(fallbackPollInterval)
+                send(DeliveryFetchTrigger.Fallback)
+            }
+        }
+        suspend fun collectNotifications(): Boolean = try {
+            latestDeliveryIds(scope.eventId)
+                .filter { it.isNotBlank() }
+                .distinctUntilChanged()
+                .collect { latest ->
+                    send(DeliveryFetchTrigger.Notification(latest))
+                }
+            true
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            logger.warn(throwable) {
+                "Firestore delivery notifications unavailable; using long-poll fallback: eventId=${scope.eventId}"
+            }
+            false
+        }
+
+        var completed = collectNotifications()
+        while (!completed && isActive) {
+            delay(retryDelay)
+            completed = collectNotifications()
+        }
+        fallbackJob.cancelAndJoin()
+    }
+
     private fun boundEvents(scope: OperationsScope): Flow<RealtimeFeedEvent> = channelFlow {
         val connectionCoordination = scopedDeliveryCoordination?.invoke(scope) ?: deliveryCoordination
         var reportedState: Boolean? = null
@@ -137,6 +180,7 @@ class RealtimeDeliveryFeed constructor(
             if (reportedState == foreground) {
                 return
             }
+            reportedState = foreground
             try {
                 reportConnectionState(
                     deliveryCoordination = connectionCoordination,
@@ -144,7 +188,6 @@ class RealtimeDeliveryFeed constructor(
                     deviceId = deviceId,
                     connected = foreground,
                 )
-                reportedState = foreground
                 logger.info {
                     "Reported connection state: connected=$foreground, deviceId=$deviceId, eventId=${scope.eventId}"
                 }
@@ -156,56 +199,65 @@ class RealtimeDeliveryFeed constructor(
                 }
             }
         }
-        var reportingJob: Job? = null
+
         var cursor: String? = null
         val seenDeliveryIds = LinkedHashSet<String>()
-        try {
-            reportForegroundState(foregroundFlow.first())
-            reportingJob = launch {
-                foregroundFlow.distinctUntilChanged().collect { foreground ->
-                    reportForegroundState(foreground)
+        suspend fun emitEnvelopes(envelopes: List<Envelope>) {
+            envelopes.forEach { envelope ->
+                if (!seenDeliveryIds.add(envelope.deliveryId)) {
+                    logger.debug { "Skipping already handled delivery: deliveryId=${envelope.deliveryId}" }
+                    return@forEach
                 }
+                while (seenDeliveryIds.size > MAX_SEEN_DELIVERY_IDS) {
+                    val oldest = seenDeliveryIds.firstOrNull() ?: break
+                    seenDeliveryIds.remove(oldest)
+                }
+                val delivery = try {
+                    envelope.toRealtimeDelivery()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
+                    logger.warn(throwable) {
+                        "Skipping malformed realtime delivery: deliveryId=${envelope.deliveryId}"
+                    }
+                    return@forEach
+                }
+                send(RealtimeFeedEvent.Delivered(delivery))
             }
-            send(RealtimeFeedEvent.Connected)
-            while (isActive) {
-                try {
-                    latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
-                        while (cursor != latest) {
-                            val response = realtime.FetchDeliveries(
-                                FetchDeliveriesRequest {
-                                    eventId = scope.eventId
-                                    resumeAfterDeliveryId = cursor
-                                }
-                            )
-                            response.envelopes.forEach { envelope ->
-                                if (!seenDeliveryIds.add(envelope.deliveryId)) {
-                                    logger.debug {
-                                        "Skipping already handled delivery: deliveryId=${envelope.deliveryId}"
-                                    }
-                                    return@forEach
-                                }
-                                while (seenDeliveryIds.size > MAX_SEEN_DELIVERY_IDS) {
-                                    val oldest = seenDeliveryIds.firstOrNull() ?: break
-                                    seenDeliveryIds.remove(oldest)
-                                }
-                                val delivery = try {
-                                    envelope.toRealtimeDelivery()
-                                } catch (cancellation: CancellationException) {
-                                    throw cancellation
-                                } catch (throwable: Throwable) {
-                                    logger.warn(throwable) {
-                                        "Skipping malformed realtime delivery: deliveryId=${envelope.deliveryId}"
-                                    }
-                                    return@forEach
-                                }
-                                send(RealtimeFeedEvent.Delivered(delivery))
-                            }
-                            val next = response.latestDeliveryId
-                            if (next.isBlank() || next == cursor) break
-                            cursor = next
+        }
+
+        suspend fun drainDeliveries(trigger: DeliveryFetchTrigger) {
+            val targetLatest = (trigger as? DeliveryFetchTrigger.Notification)?.latestDeliveryId
+            if (targetLatest != null && cursor == targetLatest) {
+                return
+            }
+            var longPoll = trigger is DeliveryFetchTrigger.Fallback
+            while (targetLatest == null || cursor != targetLatest) {
+                val response = realtime.FetchDeliveries(
+                    FetchDeliveriesRequest {
+                        eventId = scope.eventId
+                        resumeAfterDeliveryId = cursor
+                        if (longPoll && longPollTimeout > 0u) {
+                            longPollTimeoutSeconds = longPollTimeout
                         }
                     }
+                )
+                emitEnvelopes(response.envelopes)
+                val next = response.latestDeliveryId
+                if (next.isBlank() || next == cursor) break
+                cursor = next
+                longPoll = false
+                if (targetLatest == null && response.envelopes.size < MAX_FETCH_PAGE_SIZE) {
                     break
+                }
+            }
+        }
+
+        suspend fun drainDeliveriesWithRetry(trigger: DeliveryFetchTrigger) {
+            while (isActive) {
+                try {
+                    drainDeliveries(trigger)
+                    return
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (throwable: Throwable) {
@@ -215,10 +267,24 @@ class RealtimeDeliveryFeed constructor(
                         }
                         cursor = null
                     } else {
-                        logger.warn(throwable) { "Realtime delivery feed failed; retrying in ${retryDelay}" }
+                        logger.warn(throwable) { "Realtime delivery feed failed; retrying in $retryDelay" }
                     }
                     delay(retryDelay)
                 }
+            }
+        }
+
+        var reportingJob: Job? = null
+        try {
+            reportForegroundState(foregroundFlow.first())
+            reportingJob = launch {
+                foregroundFlow.distinctUntilChanged().collect { foreground ->
+                    reportForegroundState(foreground)
+                }
+            }
+            send(RealtimeFeedEvent.Connected)
+            deliveryTriggers(scope).collectLatest { trigger ->
+                drainDeliveriesWithRetry(trigger)
             }
         } finally {
             withContext(NonCancellable) {
@@ -240,6 +306,9 @@ class RealtimeDeliveryFeed constructor(
 
     private companion object {
         const val MAX_SEEN_DELIVERY_IDS = 500
+        const val MAX_FETCH_PAGE_SIZE = 100
+        const val DEFAULT_LONG_POLL_TIMEOUT_SECONDS = 20u
+        val DEFAULT_FALLBACK_POLL_INTERVAL = 25.seconds
     }
 }
 
