@@ -163,6 +163,23 @@ class ReportRepositoryTest {
     }
 
     @Test
+    fun `rejects report bodies longer than 2000 code points`() = runTest {
+        var called = false
+        val repository = GrpcReportRepository(
+            { emptyList() },
+            { _, _, _, _ ->
+                called = true
+                SubmittedReport(reportId = "report-1", threadId = "staff")
+            }
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            repository.submitReport("tanaka", "報告", "😀".repeat(2000), "通常")
+        }
+        assertEquals(false, called)
+    }
+
+    @Test
     fun `maps report staff messages newest first and ignores normal messages`() {
         val older = StaffMessage {
             messageId = "report-1"

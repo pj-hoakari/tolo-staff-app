@@ -1,6 +1,7 @@
 package dev.usbharu.tolo_staff.feature.contactchat
 
 import dev.usbharu.tolo_staff.streaming.OperationsScope
+import dev.usbharu.tolo_staff.streaming.unicodeCodePointCount
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -81,6 +82,26 @@ class GrpcContactChatWriterTest {
             )
         }
         assertEquals(false, called)
+    }
+
+    @Test
+    fun `counts emoji as one code point at the 2000 character boundary`() = runTest {
+        val requests = mutableListOf<SendStaffMessageRequest>()
+        val writer = GrpcContactChatWriter(
+            scopeProvider = { scope },
+            sendMessage = { request ->
+                requests += request
+                StaffMessage { messageId = "message-1" }
+            },
+        )
+
+        writer.sendSimpleMessage(
+            roomId = "staff",
+            currentStaffId = "tanaka",
+            text = "😀".repeat(2000),
+        )
+
+        assertEquals(2000, requests.single().body.unicodeCodePointCount())
     }
 
     @Test

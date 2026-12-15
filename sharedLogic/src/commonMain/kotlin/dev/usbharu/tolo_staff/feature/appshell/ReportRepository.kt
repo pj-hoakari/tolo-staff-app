@@ -3,6 +3,7 @@ package dev.usbharu.tolo_staff.feature.appshell
 import com.google.protobuf.kotlin.invoke
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
+import dev.usbharu.tolo_staff.streaming.MAX_STAFF_MESSAGE_CODE_POINTS
 import dev.usbharu.tolo_staff.streaming.NoOpOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationEntityType
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
@@ -10,6 +11,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
 import dev.usbharu.tolo_staff.streaming.compareIsoTimestamps
 import dev.usbharu.tolo_staff.streaming.toIsoString
+import dev.usbharu.tolo_staff.streaming.unicodeCodePointCount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -109,8 +111,14 @@ class GrpcReportRepository(
         summary: String,
         priorityLabel: String,
     ): SubmittedReport {
-        require(title.trim().isNotEmpty()) { "報告のタイトルを入力してください" }
-        return submitReportRequest(currentStaffId, title, summary, priorityLabel)
+        val normalizedTitle = title.trim()
+        require(normalizedTitle.isNotEmpty()) { "報告のタイトルを入力してください" }
+        val normalizedSummary = summary.trim()
+        val body = buildReportBody(normalizedTitle, normalizedSummary)
+        require(body.unicodeCodePointCount() <= MAX_STAFF_MESSAGE_CODE_POINTS) {
+            "報告は${MAX_STAFF_MESSAGE_CODE_POINTS}文字以内で入力してください"
+        }
+        return submitReportRequest(currentStaffId, normalizedTitle, normalizedSummary, priorityLabel)
             .also {
                 logger.debug {
                     "Submitted report via gRPC: currentStaffId=$currentStaffId, reportId=${it.reportId}, threadId=${it.threadId}"
