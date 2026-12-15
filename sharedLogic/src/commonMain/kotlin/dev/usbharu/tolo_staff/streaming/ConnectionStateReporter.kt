@@ -77,10 +77,14 @@ internal suspend fun reportConnectionState(
     deviceId: String,
     connected: Boolean,
 ) {
+    val userId = subjectOf(scope.accessToken)
+    require(userId.isNotBlank()) {
+        "Cannot report connection state because the event access token has no subject"
+    }
     val now = Clock.System.now()
     deliveryCoordination.UpdateConnectionState(
         UpdateConnectionStateRequest {
-            userId = subjectOf(scope.accessToken)
+            this.userId = userId
             this.deviceId = deviceId
             this.connected = connected
             at = Timestamp {

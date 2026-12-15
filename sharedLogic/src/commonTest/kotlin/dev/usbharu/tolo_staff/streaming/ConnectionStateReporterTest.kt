@@ -94,6 +94,30 @@ class ConnectionStateReporterTest {
     }
 
     @Test
+    fun `rejects a token without a subject before sending connection state`() = runTest {
+        val session = OperationsSession(
+            OperationsScope(
+                eventId = "event-1",
+                tenantId = "tenant-1",
+                accessToken = jwtWithSubject(""),
+            )
+        )
+        val coordination = RecordingCoordination()
+        val reporter = ConnectionStateReporter(
+            session = session,
+            deliveryCoordination = coordination,
+            deviceId = "device-1",
+        )
+
+        val error = kotlin.test.assertFailsWith<IllegalArgumentException> {
+            reporter.reportConnected()
+        }
+
+        kotlin.test.assertTrue(error.message.orEmpty().contains("no subject"))
+        assertEquals(emptyList(), coordination.requests)
+    }
+
+    @Test
     fun `does nothing when the session scope is incomplete`() = runTest {
         val coordination = RecordingCoordination()
         val reporter = ConnectionStateReporter(
