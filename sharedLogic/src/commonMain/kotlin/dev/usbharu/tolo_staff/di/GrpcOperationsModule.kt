@@ -24,6 +24,7 @@ import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsPollingRemoteDataSource
+import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.NoOpGrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationsPollingConfig
@@ -108,7 +109,13 @@ fun grpcOperationsModule(
             changeNotifier = get(),
         )
     }
-    single { ConnectionStateReporter(session = get(), deliveryCoordination = get<ConnectClients>().event.deliveryCoordinationService) }
+    single {
+        ConnectionStateReporter(
+            session = get(),
+            deliveryCoordination = get<ConnectClients>().event.deliveryCoordinationService,
+            deviceId = get<InstallationDeviceId>().value,
+        )
+    }
     single<EventRepository> { SessionEventRepository(session = get()) }
     single<AssignmentStatusService> {
         GrpcAssignmentStatusService(

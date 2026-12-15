@@ -6,23 +6,27 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
@@ -60,6 +64,7 @@ class RealtimeDeliveryFeed constructor(
     private val latestDeliveryIds: (eventId: String) -> Flow<String>,
     private val deviceId: String = Uuid.random().toString(),
     private val retryDelay: kotlin.time.Duration = 5.seconds,
+    private val foregroundFlow: Flow<Boolean> = flowOf(true),
 ) {
     constructor(
         realtime: RealtimeFetchService,
@@ -127,17 +132,40 @@ class RealtimeDeliveryFeed constructor(
             }
         }
 
-    private fun boundEvents(scope: OperationsScope): Flow<RealtimeFeedEvent> = flow {
-        var cursor: String? = null
-        reportConnectionState(
-            deliveryCoordination = deliveryCoordination,
-            scope = scope,
-            deviceId = deviceId,
-            connected = true,
-        )
-        logger.info { "Reported connection state: connected=true, deviceId=$deviceId, eventId=${scope.eventId}" }
-        emit(RealtimeFeedEvent.Connected)
+    private fun boundEvents(scope: OperationsScope): Flow<RealtimeFeedEvent> = channelFlow {
+        var reportedState: Boolean? = null
+        suspend fun reportForegroundState(foreground: Boolean) {
+            if (reportedState == foreground) {
+                return
+            }
+            try {
+                reportConnectionState(
+                    deliveryCoordination = deliveryCoordination,
+                    scope = scope,
+                    deviceId = deviceId,
+                    connected = foreground,
+                )
+                reportedState = foreground
+                logger.info {
+                    "Reported connection state: connected=$foreground, deviceId=$deviceId, eventId=${scope.eventId}"
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) {
+                    "Failed to report connection state: connected=$foreground, deviceId=$deviceId, eventId=${scope.eventId}"
+                }
+            }
+        }
+        reportForegroundState(foregroundFlow.first())
+        val reportingJob = launch {
+            foregroundFlow.distinctUntilChanged().collect { foreground ->
+                reportForegroundState(foreground)
+            }
+        }
         try {
+            send(RealtimeFeedEvent.Connected)
+            var cursor: String? = null
             latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
                 while (cursor != latest) {
                     val response = realtime.FetchDeliveries(
@@ -146,7 +174,7 @@ class RealtimeDeliveryFeed constructor(
                             resumeAfterDeliveryId = cursor
                         }
                     )
-                    response.envelopes.forEach { emit(RealtimeFeedEvent.Delivered(it.toRealtimeDelivery())) }
+                    response.envelopes.forEach { send(RealtimeFeedEvent.Delivered(it.toRealtimeDelivery())) }
                     val next = response.latestDeliveryId
                     if (next.isBlank() || next == cursor) break
                     cursor = next
@@ -154,6 +182,7 @@ class RealtimeDeliveryFeed constructor(
             }
         } finally {
             withContext(NonCancellable) {
+                reportingJob.cancelAndJoin()
                 runCatching {
                     reportConnectionState(
                         deliveryCoordination = deliveryCoordination,

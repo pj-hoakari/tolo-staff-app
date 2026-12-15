@@ -19,7 +19,8 @@ struct iOSApp: App {
                 eventEndsAtIso: ""
             ),
             environment: Self.deploymentEnvironment,
-            authRepository: authRepository
+            authRepository: authRepository,
+            deviceId: Self.installationDeviceId
         )
     }
 
@@ -27,6 +28,17 @@ struct iOSApp: App {
         WindowGroup {
             ContentView()
         }
+    }
+
+    private static var installationDeviceId: String {
+        let key = "tolo.staff.deviceId"
+        let defaults = UserDefaults.standard
+        if let existing = defaults.string(forKey: key), !existing.isEmpty {
+            return existing
+        }
+        let generated = UUID().uuidString.lowercased()
+        defaults.set(generated, forKey: key)
+        return generated
     }
 
     private static var deploymentEnvironment: DeploymentEnvironment {

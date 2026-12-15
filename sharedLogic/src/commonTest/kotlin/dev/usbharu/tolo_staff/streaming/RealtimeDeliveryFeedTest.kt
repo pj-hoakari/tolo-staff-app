@@ -140,6 +140,36 @@ class RealtimeDeliveryFeedTest {
     }
 
     @Test
+    fun `foreground state toggles connection reporting while the scope stays bound`() = runTest {
+        val coordination = FakeCoordination()
+        val foreground = MutableStateFlow(true)
+        val feed = RealtimeDeliveryFeed(
+            realtime = FakeRealtime(emptyMap()),
+            deliveryCoordination = coordination,
+            scopeFlow = flowOf(scope),
+            latestDeliveryIds = { MutableStateFlow("") },
+            deviceId = "device-1",
+            foregroundFlow = foreground,
+        )
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            feed.events().collect { }
+        }
+
+        runCurrent()
+        assertEquals(listOf(true), coordination.requests.map { it.connected })
+        assertTrue(coordination.requests.all { it.deviceId == "device-1" })
+
+        foreground.value = false
+        runCurrent()
+        assertEquals(listOf(true, false), coordination.requests.map { it.connected })
+
+        foreground.value = true
+        runCurrent()
+        assertEquals(listOf(true, false, true), coordination.requests.map { it.connected })
+        job.cancel()
+    }
+
+    @Test
     fun `feed follows the live scope and reports connection state on scope changes`() = runTest {
         val coordination = FakeCoordination()
         val realtime = FakeRealtime(emptyMap())

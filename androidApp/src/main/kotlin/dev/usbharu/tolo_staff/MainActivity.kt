@@ -1,5 +1,6 @@
 package dev.usbharu.tolo_staff
 
+import android.content.Context
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -17,15 +18,9 @@ import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.OperationsFirebaseBootstrap
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsStreamingConfig
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    private val connectionStateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -42,6 +37,7 @@ class MainActivity : ComponentActivity() {
             scope = OperationsScope(),
             environment = environment,
             authRepository = authRepository,
+            deviceId = installationDeviceId(),
         )
         val oidcCoordinator = AndroidOidcCoordinator(
             context = applicationContext,
@@ -56,30 +52,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        reportConnectionState(connected = true)
+        KoinHelper().getAppForegroundState().setActive(true)
     }
 
     override fun onStop() {
-        reportConnectionState(connected = false)
+        KoinHelper().getAppForegroundState().setActive(false)
         super.onStop()
     }
 
-    override fun onDestroy() {
-        connectionStateScope.cancel()
-        super.onDestroy()
-    }
-
-    private fun reportConnectionState(connected: Boolean) {
-        connectionStateScope.launch {
-            runCatching {
-                val reporter = KoinHelper().getConnectionStateReporter()
-                if (connected) {
-                    reporter.reportConnected()
-                } else {
-                    reporter.reportDisconnected()
-                }
-            }
+    private fun installationDeviceId(): String {
+        val preferences = applicationContext.getSharedPreferences(
+            DEVICE_PREFERENCES_NAME,
+            Context.MODE_PRIVATE,
+        )
+        val existing = preferences.getString(DEVICE_ID_KEY, null)?.trim()
+        if (!existing.isNullOrEmpty()) {
+            return existing
         }
+        val generated = UUID.randomUUID().toString()
+        preferences.edit().putString(DEVICE_ID_KEY, generated).apply()
+        return generated
     }
 
     private fun deploymentEnvironment(): DeploymentEnvironment {
@@ -126,6 +118,11 @@ class MainActivity : ComponentActivity() {
             apiKey = BuildConfig.TOLO_FIREBASE_API_KEY.ifBlank { "fake-api-key" },
             senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID.ifBlank { "1234567890" },
         )
+    }
+
+    private companion object {
+        const val DEVICE_PREFERENCES_NAME = "tolo_staff_device"
+        const val DEVICE_ID_KEY = "device_id"
     }
 }
 

@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.streaming.AppForegroundState
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.FirestoreLatestDeliveryIds
+import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryFeed
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryRepository
@@ -26,6 +28,8 @@ actual fun platformModule(): Module = module {
             deliveryCoordination = client.deliveryCoordinationService,
             scopeFlow = get<OperationsSession>().scope,
             latestDeliveryIds = FirestoreLatestDeliveryIds(client.realtimeFetchService)::observe,
+            deviceId = get<InstallationDeviceId>().value,
+            foregroundFlow = get<AppForegroundState>().isActive,
         ).events().shareIn(get(), SharingStarted.Eagerly)
     }
     single { RealtimeDeliveryRepository(events = get<SharedFlow<RealtimeFeedEvent>>(), scope = get()) }

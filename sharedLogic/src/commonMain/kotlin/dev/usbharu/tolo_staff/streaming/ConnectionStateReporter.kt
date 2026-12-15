@@ -21,7 +21,7 @@ import tolo.operation.v1.invoke
 class ConnectionStateReporter(
     private val session: OperationsSession,
     private val deliveryCoordination: DeliveryCoordinationService,
-    private val deviceId: String = randomUuidString(),
+    val deviceId: String = randomUuidString(),
 ) {
     private val logger = AppLogger.withTag("ConnectionStateReporter")
 
