@@ -178,7 +178,7 @@ internal fun StaffMessage.toRelevantReport(): RelevantReport? {
     val summary = if (lines.size > 1) {
         lines.drop(1).joinToString("\n").trim()
     } else {
-        content
+        ""
     }
     return RelevantReport(
         reportId = messageId,

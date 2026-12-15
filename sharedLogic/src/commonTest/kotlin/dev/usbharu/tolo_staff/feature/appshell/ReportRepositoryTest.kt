@@ -199,6 +199,7 @@ class ReportRepositoryTest {
         assertEquals("高", mappedOlder.priorityLabel)
         assertEquals("1970-01-01T00:16:40Z", mappedOlder.createdAtLabel)
         assertEquals("設備報告", reports[0].title)
+        assertEquals("", reports[0].summary)
         assertEquals("緊急", reports[0].priorityLabel)
     }
 
