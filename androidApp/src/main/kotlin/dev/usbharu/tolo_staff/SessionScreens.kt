@@ -38,6 +38,7 @@ import dev.usbharu.tolo_staff.feature.session.SessionPhase
 import dev.usbharu.tolo_staff.feature.session.SessionUiState
 import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.feature.tenant.TenantEventStatus
+import dev.usbharu.tolo_staff.streaming.EventAccessTokenRefresher
 
 @Composable
 internal fun ToloStaffAndroidRoot(
@@ -69,6 +70,15 @@ internal fun ToloStaffAndroidRoot(
                 throwable.message ?: "イベントの認可に失敗しました"
             )
         }
+    }
+
+    LaunchedEffect(oidcCoordinator) {
+        EventAccessTokenRefresher(
+            session = KoinHelper().getOperationsSession(),
+            refreshAccessToken = { tenantId, eventId ->
+                oidcCoordinator.exchangeEventAccess(tenantId, eventId)
+            },
+        ).run()
     }
 
     when (state.phase) {
