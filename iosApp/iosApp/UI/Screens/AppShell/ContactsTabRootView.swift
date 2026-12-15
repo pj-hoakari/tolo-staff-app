@@ -251,6 +251,7 @@ struct ContactThreadDetailView: View {
                     RoundedRectangle(cornerRadius: 18)
                         .strokeBorder(.quaternary, lineWidth: 1)
                 )
+                .disabled(!thread.canReply)
                 .accessibilityIdentifier("contact_chat_message_input")
 
                 Button("Send", systemImage: "paperplane.fill", action: onSendClicked)
