@@ -152,6 +152,40 @@ class GrpcBackedOperationsStreamDataSourceTest {
     }
 
     @Test
+    fun `transient refresh failure preserves previously loaded data`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource(
+            points = listOf(
+                OperationPoint(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "test",
+                    entityId = "gate-a",
+                    pointId = "gate-a",
+                    name = "Aゲート",
+                    description = "地点",
+                )
+            )
+        )
+        val notifier = FakeChangeNotifier()
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = notifier,
+            coroutineContext = dispatcher,
+        )
+
+        dataSource.observePoints()
+        advanceUntilIdle()
+        assertEquals(listOf("Aゲート"), dataSource.observePoints().first().map { it.name })
+
+        remote.failPoints = true
+        notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.POINT))
+        advanceUntilIdle()
+
+        assertEquals(listOf("Aゲート"), dataSource.observePoints().first().map { it.name })
+        dataSource.stop()
+    }
+
+    @Test
     fun `refreshNow loads staff scoped data for the current staff`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val remote = FakeRemoteDataSource()
@@ -198,6 +232,7 @@ private class FakeChangeNotifier : OperationsChangeNotifier {
 
 private class FakeRemoteDataSource(
     private val pointsDelayMillis: Long = 0,
+    private val points: List<OperationPoint> = emptyList(),
 ) : GrpcOperationsPollingRemoteDataSource(
     grpcClient = ConnectCommunicationClient("http://localhost"),
     session = OperationsSession(OperationsScope()),
@@ -206,6 +241,7 @@ private class FakeRemoteDataSource(
     private var activePoints = 0
     var maxConcurrentPoints = 0
         private set
+    var failPoints: Boolean = false
     var staffCalls = 0
     var assignmentsCalls = 0
     var instructionsCalls = 0
@@ -231,7 +267,10 @@ private class FakeRemoteDataSource(
             if (pointsDelayMillis > 0) {
                 delay(pointsDelayMillis)
             }
-            return emptyList()
+            if (failPoints) {
+                error("points unavailable")
+            }
+            return points
         } finally {
             activePoints -= 1
         }

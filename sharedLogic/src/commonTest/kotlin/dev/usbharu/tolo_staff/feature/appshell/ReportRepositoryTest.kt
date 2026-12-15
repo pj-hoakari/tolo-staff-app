@@ -220,6 +220,48 @@ class ReportRepositoryTest {
         assertEquals(3, fetchCount)
         job.cancel()
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `observe relevant reports keeps collecting after a refresh failure`() = runTest {
+        var fetchCount = 0
+        val notifier = FakeChangeNotifier()
+        val repository = GrpcReportRepository(
+            fetchRelevantReports = { currentStaffId ->
+                fetchCount += 1
+                if (fetchCount == 2) {
+                    error("temporary failure")
+                }
+                listOf(
+                    RelevantReport(
+                        reportId = "report-$fetchCount",
+                        threadId = "staff",
+                        authorStaffId = currentStaffId,
+                        title = "報告",
+                        summary = "summary",
+                        priorityLabel = "通常",
+                    )
+                )
+            },
+            submitReportRequest = { _, _, _, _ -> SubmittedReport("report-1", "staff") },
+            changeNotifier = notifier,
+        )
+        val emissions = mutableListOf<List<RelevantReport>>()
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeRelevantReports("tanaka").collect { emissions += it }
+        }
+        runCurrent()
+        assertEquals(listOf("report-1"), emissions.single().map { it.reportId })
+
+        notifier.changes.emit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
+        runCurrent()
+        notifier.changes.emit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
+        runCurrent()
+
+        assertEquals(listOf("report-1", "report-3"), emissions.map { it.single().reportId })
+        assertEquals(3, fetchCount)
+        job.cancel()
+    }
 }
 
 private class FakeChangeNotifier : OperationsChangeNotifier {

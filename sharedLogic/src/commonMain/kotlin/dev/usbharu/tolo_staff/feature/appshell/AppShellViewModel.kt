@@ -30,10 +30,12 @@ import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
 import dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
@@ -675,19 +677,34 @@ class AppShellViewModel(
                         )
                     }
                 }
-            .catch { throwable ->
-                    logger.warn(throwable) {
-                        "Failed to load related reports: currentStaffId=$currentStaffId"
-                    }
-                    updateState { state ->
-                        state.copy(
-                            reportsTab = state.reportsTab.copy(
-                                isLoadingReports = false,
-                                reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
-                            )
-                        )
-                    }
+            .retryWhen { throwable, _ ->
+                logger.warn(throwable) {
+                    "Failed to load related reports; retrying: currentStaffId=$currentStaffId"
                 }
+                updateState { state ->
+                    state.copy(
+                        reportsTab = state.reportsTab.copy(
+                            isLoadingReports = false,
+                            reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
+                        )
+                    )
+                }
+                delay(REPORT_RELOAD_RETRY_DELAY_MILLIS)
+                true
+            }
+            .catch { throwable ->
+                logger.warn(throwable) {
+                    "Stopped loading related reports: currentStaffId=$currentStaffId"
+                }
+                updateState { state ->
+                    state.copy(
+                        reportsTab = state.reportsTab.copy(
+                            isLoadingReports = false,
+                            reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
+                        )
+                    )
+                }
+            }
             .launchIn(viewModelScope)
     }
 
@@ -1226,6 +1243,8 @@ private fun mergeResolvedContactDetails(
     putAll(localDetails)
     putAll(remoteDetails)
 }
+
+private const val REPORT_RELOAD_RETRY_DELAY_MILLIS = 5_000L
 
 private fun buildRelatedReportContactThread(report: RelatedReportUiModel): ContactThreadDetailUiModel {
     val target = ContactTargetUiModel(

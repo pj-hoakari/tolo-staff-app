@@ -9,6 +9,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
 import dev.usbharu.tolo_staff.streaming.toIsoString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import tolo.operation.v1.Audience
@@ -75,7 +76,15 @@ class GrpcReportRepository(
                 change.entityType == OperationEntityType.REPORT ||
                 change.entityType == OperationEntityType.UNKNOWN
             ) {
-                emit(listRelevantReports(currentStaffId))
+                try {
+                    emit(listRelevantReports(currentStaffId))
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
+                    logger.warn(throwable) {
+                        "Failed to refresh relevant reports; keeping previous data: currentStaffId=$currentStaffId"
+                    }
+                }
             }
         }
     }

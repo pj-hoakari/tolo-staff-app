@@ -43,11 +43,11 @@ open class GrpcOperationsPollingRemoteDataSource(
             logger.warn { "Skipping GetPublishedGraph because the operations session has no event bound" }
             return emptyList()
         }
-        val response = safeCall("GetPublishedGraph") {
+        val response = rpcCall("GetPublishedGraph") {
             grpcClient.graphAuthoringService.GetPublishedGraph(
                 GetPublishedGraphRequest { eventId = scope.eventId }
             )
-        } ?: return emptyList()
+        }
         return response.toOperationPoints()
             .also { logger.debug { "Mapped published graph points: eventId=${scope.eventId}, count=${it.size}" } }
     }
@@ -58,13 +58,13 @@ open class GrpcOperationsPollingRemoteDataSource(
             logger.warn { "Skipping ListMemberships because the operations session has no tenant bound" }
             emptyList()
         } else {
-            safeCall("ListMemberships") {
+            rpcCall("ListMemberships") {
                 tenantClient.relationAdminService.ListMemberships(
                     ListMembershipsRequest {
                         filter = ListMembershipsRequest.Filter.TenantId(scope.tenantId)
                     }
                 ).memberships
-            }.orEmpty()
+            }
         }
         val assignments = listAssignmentsPage().items
         return mergeOperationStaff(memberships, assignments)
@@ -131,14 +131,14 @@ open class GrpcOperationsPollingRemoteDataSource(
             }
             return PagedResult(items = emptyList())
         }
-        val reassignments = safeCall("ListReassignments") {
+        val reassignments = rpcCall("ListReassignments") {
             grpcClient.operationControlService.ListReassignments(
                 ListReassignmentsRequest {
                     this.eventId = scope.eventId
                     this.tenantId = scope.tenantId
                 }
             ).reassignments
-        }.orEmpty()
+        }
         return PagedResult(items = reassignments.map { it.toOperationAssignment() })
     }
 
@@ -176,7 +176,7 @@ open class GrpcOperationsPollingRemoteDataSource(
         }
         return listOf(Audience.AUDIENCE_STAFF, Audience.AUDIENCE_BOTH)
             .flatMap { audience ->
-                safeCall("ListStaffMessages[$audience]") {
+                rpcCall("ListStaffMessages[$audience]") {
                     grpcClient.staffCommunicationService.ListStaffMessages(
                         ListStaffMessagesRequest {
                             this.eventId = scope.eventId
@@ -184,21 +184,21 @@ open class GrpcOperationsPollingRemoteDataSource(
                             this.audience = audience
                         }
                     ).messages
-                }.orEmpty()
+                }
             }
             .oldestStaffMessagesFirst()
     }
 
-    private suspend fun <T> safeCall(
+    private suspend fun <T> rpcCall(
         operation: String,
         block: suspend () -> T,
-    ): T? = try {
+    ): T = try {
         block()
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (throwable: Throwable) {
         logger.warn(throwable) { "Connect RPC call failed: operation=$operation" }
-        null
+        throw throwable
     }
 
     private companion object {
