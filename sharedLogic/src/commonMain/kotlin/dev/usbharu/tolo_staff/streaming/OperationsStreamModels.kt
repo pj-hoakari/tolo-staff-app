@@ -63,6 +63,8 @@ data class OperationInstruction(
     val description: String,
     val status: OperationInstructionStatus,
     val threadId: String? = null,
+    val senderId: String = "",
+    val senderName: String = "",
 ) : OperationsStreamEntity
 
 @Serializable
@@ -86,6 +88,8 @@ enum class OperationMessageType {
 
     companion object
 }
+
+const val STAFF_CONVERSATION_THREAD_ID = "staff"
 
 @Serializable
 data class OperationMessage(

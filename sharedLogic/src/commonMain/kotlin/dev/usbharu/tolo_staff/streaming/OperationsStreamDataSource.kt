@@ -28,4 +28,6 @@ interface OperationsStreamDataSource {
     fun start()
 
     fun stop()
+
+    suspend fun refreshNow(currentStaffId: String = "") = Unit
 }

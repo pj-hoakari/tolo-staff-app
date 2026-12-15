@@ -9,8 +9,6 @@ import kotlinx.coroutines.flow.map
 
 /**
  * Exposes the selected event from the session to the app shell.
- *
- * The venue and map fields stay empty until an API that returns them is wired.
  */
 class SessionEventRepository(
     private val session: OperationsSession,
@@ -21,6 +19,9 @@ class SessionEventRepository(
                 OperationEvent(
                     eventId = scope.eventId,
                     name = scope.eventName,
+                    venueName = scope.venueName,
+                    startTimeIso = scope.eventStartsAtIso.takeIf { it.isNotBlank() },
+                    endTimeIso = scope.eventEndsAtIso.takeIf { it.isNotBlank() },
                 )
             }
             .distinctUntilChanged()

@@ -1,9 +1,25 @@
 package dev.usbharu.tolo_staff.feature.appshell
 
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.invoke
+import dev.usbharu.tolo_staff.streaming.OperationEntityType
+import dev.usbharu.tolo_staff.streaming.OperationsChangeHead
+import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import tolo.operation.v1.ReportPriority
+import tolo.operation.v1.StaffMessage
+import tolo.operation.v1.StaffMessageKind
+import tolo.operation.v1.invoke
 
 class ReportRepositoryTest {
     @Test
@@ -86,4 +102,130 @@ class ReportRepositoryTest {
 
         assertEquals("submit failed", error.message)
     }
+
+    @Test
+    fun `rejects blank report titles`() = runTest {
+        var called = false
+        val repository = GrpcReportRepository(
+            { emptyList() },
+            { _, _, _, _ ->
+                called = true
+                SubmittedReport(reportId = "report-1", threadId = "staff")
+            }
+        )
+
+        assertFailsWith<IllegalArgumentException> {
+            repository.submitReport("tanaka", "   ", "summary", "通常")
+        }
+        assertEquals(false, called)
+    }
+
+    @Test
+    fun `maps report staff messages newest first and ignores normal messages`() {
+        val older = StaffMessage {
+            messageId = "report-1"
+            senderUserId = "tanaka"
+            body = "混雑報告\n南口が混雑しています"
+            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
+            priority = ReportPriority.REPORT_PRIORITY_HIGH
+            sentAt = Timestamp { seconds = 1_000L }
+        }
+        val newer = StaffMessage {
+            messageId = "report-2"
+            senderUserId = "sato"
+            body = "設備報告"
+            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
+            priority = ReportPriority.REPORT_PRIORITY_CRITICAL
+            sentAt = Timestamp { seconds = 2_000L }
+        }
+        val normal = StaffMessage {
+            messageId = "message-1"
+            senderUserId = "tanaka"
+            body = "通常会話"
+            kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL
+            sentAt = Timestamp { seconds = 3_000L }
+        }
+
+        val reports = listOf(older, newer, older, normal).toRelevantReportsNewestFirst()
+
+        assertEquals(listOf("report-2", "report-1"), reports.map { it.reportId })
+        val mappedOlder = reports[1]
+        assertEquals("staff", mappedOlder.threadId)
+        assertEquals("tanaka", mappedOlder.authorStaffId)
+        assertEquals("混雑報告", mappedOlder.title)
+        assertEquals("南口が混雑しています", mappedOlder.summary)
+        assertEquals("高", mappedOlder.priorityLabel)
+        assertEquals("1970-01-01T00:16:40Z", mappedOlder.createdAtLabel)
+        assertEquals("設備報告", reports[0].title)
+        assertEquals("緊急", reports[0].priorityLabel)
+    }
+
+    @Test
+    fun `maps all report priorities and parses japanese and enum labels`() {
+        assertEquals("", ReportPriority.REPORT_PRIORITY_UNSPECIFIED.toReportPriorityLabel())
+        assertEquals("低", ReportPriority.REPORT_PRIORITY_LOW.toReportPriorityLabel())
+        assertEquals("通常", ReportPriority.REPORT_PRIORITY_MEDIUM.toReportPriorityLabel())
+        assertEquals("高", ReportPriority.REPORT_PRIORITY_HIGH.toReportPriorityLabel())
+        assertEquals("緊急", ReportPriority.REPORT_PRIORITY_CRITICAL.toReportPriorityLabel())
+
+        assertEquals(ReportPriority.REPORT_PRIORITY_LOW, reportPriorityFromLabel("低"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel("通常"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_HIGH, reportPriorityFromLabel("高"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_CRITICAL, reportPriorityFromLabel("緊急"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_LOW, reportPriorityFromLabel("LOW"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_HIGH, reportPriorityFromLabel("REPORT_PRIORITY_HIGH"))
+        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel(""))
+        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel("unknown"))
+        assertEquals("混雑報告\n南口が混雑", buildReportBody(" 混雑報告 ", " 南口が混雑 "))
+        assertEquals("混雑報告", buildReportBody("混雑報告", "  "))
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `observe relevant reports refreshes on report and unknown changes only`() = runTest {
+        var fetchCount = 0
+        val notifier = FakeChangeNotifier()
+        val repository = GrpcReportRepository(
+            fetchRelevantReports = { currentStaffId ->
+                fetchCount += 1
+                listOf(
+                    RelevantReport(
+                        reportId = "report-$fetchCount",
+                        threadId = "staff",
+                        authorStaffId = currentStaffId,
+                        title = "報告",
+                        summary = "summary",
+                        priorityLabel = "通常",
+                    )
+                )
+            },
+            submitReportRequest = { _, _, _, _ -> SubmittedReport("report-1", "staff") },
+            changeNotifier = notifier,
+        )
+        val emissions = mutableListOf<List<RelevantReport>>()
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            repository.observeRelevantReports("tanaka").collect { emissions += it }
+        }
+        runCurrent()
+        assertEquals(listOf("report-1"), emissions.single().map { it.reportId })
+
+        notifier.changes.emit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
+        runCurrent()
+        notifier.changes.emit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
+        runCurrent()
+        notifier.changes.emit(OperationsChangeHead(entityType = OperationEntityType.MESSAGE))
+        runCurrent()
+
+        assertEquals(listOf("report-1", "report-2", "report-3"), emissions.map { it.single().reportId })
+        assertEquals(3, fetchCount)
+        job.cancel()
+    }
+}
+
+private class FakeChangeNotifier : OperationsChangeNotifier {
+    val changes = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
+
+    override fun observeGlobal(): Flow<OperationsChangeHead> = changes
+
+    override fun observeStaff(staffId: String): Flow<OperationsChangeHead> = changes
 }

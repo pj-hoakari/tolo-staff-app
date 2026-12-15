@@ -1,0 +1,207 @@
+package dev.usbharu.tolo_staff.streaming
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GrpcBackedOperationsStreamDataSourceTest {
+    @Test
+    fun `change heads refresh global and staff scoped data`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource()
+        val notifier = FakeChangeNotifier()
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = notifier,
+            coroutineContext = dispatcher,
+        )
+
+        dataSource.observeRelevantInstructions("tanaka")
+        advanceUntilIdle()
+
+        assertEquals(1, remote.pointsCalls)
+        assertEquals(1, remote.staffCalls)
+        assertEquals(1, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+        val initialThreads = dataSource.observeThreads().first()
+        assertEquals(listOf("tanaka"), initialThreads.single().members)
+
+        remote.reset()
+        notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.INSTRUCTION))
+        advanceUntilIdle()
+        assertEquals(0, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        remote.reset()
+        notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.MESSAGE, threadId = "staff"))
+        advanceUntilIdle()
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        remote.reset()
+        notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
+        advanceUntilIdle()
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        remote.reset()
+        notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.ASSIGNMENT))
+        advanceUntilIdle()
+        assertEquals(1, remote.assignmentsCalls)
+        assertEquals(0, remote.instructionsCalls)
+
+        remote.reset()
+        notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
+        advanceUntilIdle()
+        assertEquals(1, remote.pointsCalls)
+        assertEquals(1, remote.staffCalls)
+        assertEquals(1, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        remote.reset()
+        notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
+        advanceUntilIdle()
+        assertEquals(1, remote.pointsCalls)
+        assertEquals(1, remote.staffCalls)
+        assertEquals(1, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        dataSource.stop()
+    }
+
+    @Test
+    fun `refreshNow loads staff scoped data for the current staff`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource()
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = NoOpOperationsChangeNotifier(),
+            coroutineContext = dispatcher,
+        )
+
+        dataSource.start()
+        advanceUntilIdle()
+        remote.reset()
+
+        dataSource.refreshNow("sato")
+        advanceUntilIdle()
+
+        assertTrue(remote.staffCalls >= 1)
+        assertEquals(1, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+        val threadMessages = dataSource.observeThreadMessages("staff", "sato").first()
+        assertEquals(1, threadMessages.size)
+        dataSource.stop()
+    }
+}
+
+private class FakeChangeNotifier : OperationsChangeNotifier {
+    val globalChanges = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
+    val staffChanges = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
+
+    override fun observeGlobal(): Flow<OperationsChangeHead> = globalChanges
+
+    override fun observeStaff(staffId: String): Flow<OperationsChangeHead> = staffChanges
+}
+
+private class FakeRemoteDataSource : GrpcOperationsPollingRemoteDataSource(
+    grpcClient = ConnectCommunicationClient("http://localhost"),
+    session = OperationsSession(OperationsScope()),
+) {
+    var pointsCalls = 0
+    var staffCalls = 0
+    var assignmentsCalls = 0
+    var instructionsCalls = 0
+    var threadsCalls = 0
+    var threadMessagesCalls = 0
+
+    fun reset() {
+        pointsCalls = 0
+        staffCalls = 0
+        assignmentsCalls = 0
+        instructionsCalls = 0
+        threadsCalls = 0
+        threadMessagesCalls = 0
+    }
+
+    override suspend fun listPoints(): List<OperationPoint> {
+        pointsCalls += 1
+        return emptyList()
+    }
+
+    override suspend fun listStaff(): List<OperationStaff> {
+        staffCalls += 1
+        return emptyList()
+    }
+
+    override suspend fun listAssignmentsPage(pageSize: Int, pageToken: String): PagedResult<OperationAssignment> {
+        assignmentsCalls += 1
+        return PagedResult(emptyList())
+    }
+
+    override suspend fun listRelevantInstructionsPage(
+        staffId: String,
+        pageSize: Int,
+        pageToken: String,
+    ): PagedResult<OperationInstruction> {
+        instructionsCalls += 1
+        return PagedResult(emptyList())
+    }
+
+    override suspend fun listThreadsPage(pageSize: Int, pageToken: String): PagedResult<OperationThread> {
+        threadsCalls += 1
+        return PagedResult(
+            listOf(
+                OperationThread(
+                    reason = "test",
+                    entityId = "staff",
+                    threadId = "staff",
+                    members = emptyList(),
+                    displayTitle = "スタッフ連絡",
+                )
+            )
+        )
+    }
+
+    override suspend fun listThreadMessagesPage(
+        threadId: String,
+        pageSize: Int,
+        pageToken: String,
+    ): PagedResult<OperationMessage> {
+        threadMessagesCalls += 1
+        return PagedResult(
+            listOf(
+                OperationMessage(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "test",
+                    entityId = "message-1",
+                    messageId = "message-1",
+                    threadId = threadId,
+                    staffId = "tanaka",
+                    messageType = OperationMessageType.SIMPLE,
+                    text = "hello",
+                )
+            )
+        )
+    }
+}

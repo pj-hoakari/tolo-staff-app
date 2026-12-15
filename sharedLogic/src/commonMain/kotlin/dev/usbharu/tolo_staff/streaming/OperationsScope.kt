@@ -6,7 +6,13 @@ data class OperationsScope(
     val tenantId: String = "",
     val tenantAccessToken: String = "",
     val accessToken: String = "",
-)
+    val venueName: String = "",
+    val eventStartsAtIso: String = "",
+    val eventEndsAtIso: String = "",
+) {
+    val isBound: Boolean
+        get() = eventId.isNotBlank() && tenantId.isNotBlank() && accessToken.isNotBlank()
+}
 
 fun OperationsScope.eventGrpcMetadataProvider(): GrpcMetadataProvider =
     if (accessToken.isBlank()) {

@@ -8,9 +8,15 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.readByteString
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
@@ -25,6 +31,7 @@ import tolo.operation.v1.RecordFeedbackValuesResponse
 import tolo.operation.v1.RequestProposalDeliveryRequest
 import tolo.operation.v1.RequestProposalDeliveryResponse
 import tolo.operation.v1.StaffMessage
+import tolo.operation.v1.StaffMessageKind
 import tolo.operation.v1.UpdateConnectionStateRequest
 import tolo.operation.v1.UpdateConnectionStateResponse
 import tolo.operation.v1.invoke
@@ -36,6 +43,7 @@ import tolo.realtime.v1.IssueFirestoreTokenResponse
 import tolo.realtime.v1.RealtimeFetchService
 import tolo.realtime.v1.invoke
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RealtimeDeliveryFeedTest {
     private val scope = OperationsScope(
         eventId = "fedcba9876543210",
@@ -96,7 +104,26 @@ class RealtimeDeliveryFeedTest {
     @Test
     fun `connection staff messages and reassignments refresh lists while proposals do not`() {
         val staffMessage = RealtimeFeedEvent.Delivered(
-            RealtimeDelivery("d1", "", DeliveryPayload { kind = DeliveryPayload.Kind.StaffMessage(StaffMessage {}) })
+            RealtimeDelivery(
+                "d1",
+                "",
+                DeliveryPayload {
+                    kind = DeliveryPayload.Kind.StaffMessage(
+                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL }
+                    )
+                },
+            )
+        )
+        val reportMessage = RealtimeFeedEvent.Delivered(
+            RealtimeDelivery(
+                "d4",
+                "",
+                DeliveryPayload {
+                    kind = DeliveryPayload.Kind.StaffMessage(
+                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT }
+                    )
+                },
+            )
         )
         val reassignment = RealtimeFeedEvent.Delivered(
             RealtimeDelivery("d3", "", DeliveryPayload { kind = DeliveryPayload.Kind.Reassignment(Reassignment {}) })
@@ -107,8 +134,54 @@ class RealtimeDeliveryFeedTest {
 
         assertEquals(OperationEntityType.UNKNOWN, RealtimeFeedEvent.Connected.toChangeHead()?.entityType)
         assertEquals(OperationEntityType.INSTRUCTION, staffMessage.toChangeHead()?.entityType)
+        assertEquals(OperationEntityType.REPORT, reportMessage.toChangeHead()?.entityType)
         assertEquals(OperationEntityType.ASSIGNMENT, reassignment.toChangeHead()?.entityType)
         assertEquals(null, guidance.toChangeHead())
+    }
+
+    @Test
+    fun `feed follows the live scope and reports connection state on scope changes`() = runTest {
+        val coordination = FakeCoordination()
+        val realtime = FakeRealtime(emptyMap())
+        val scopes = MutableStateFlow(OperationsScope())
+        val latestFlows = mutableMapOf<String, MutableStateFlow<String>>()
+        val feed = RealtimeDeliveryFeed(
+            realtime = realtime,
+            deliveryCoordination = coordination,
+            scopeFlow = scopes,
+            latestDeliveryIds = { eventId ->
+                latestFlows.getOrPut(eventId) { MutableStateFlow("") }
+            },
+            retryDelay = Duration.ZERO,
+        )
+        val events = mutableListOf<RealtimeFeedEvent>()
+        val job = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            feed.events().collect { events += it }
+        }
+
+        assertEquals(emptyList(), coordination.requests)
+        assertEquals(emptyList(), events)
+
+        scopes.value = scope.copy(eventId = "event-a")
+        runCurrent()
+
+        assertEquals(listOf<RealtimeFeedEvent>(RealtimeFeedEvent.Connected), events)
+        assertEquals(listOf(true), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a"), coordination.requests.map { it.eventId })
+
+        scopes.value = scope.copy(eventId = "event-b")
+        runCurrent()
+
+        assertEquals(listOf(true, false, true), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a", "event-a", "event-b"), coordination.requests.map { it.eventId })
+        assertEquals(2, events.count { it == RealtimeFeedEvent.Connected })
+
+        scopes.value = OperationsScope()
+        runCurrent()
+
+        assertEquals(listOf(true, false, true, false), coordination.requests.map { it.connected })
+        assertEquals(listOf("event-a", "event-a", "event-b", "event-b"), coordination.requests.map { it.eventId })
+        job.cancel()
     }
 
     private fun List<RealtimeFeedEvent>.deliveries() =

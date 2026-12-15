@@ -13,7 +13,10 @@ struct iOSApp: App {
                 eventName: "",
                 tenantId: "",
                 tenantAccessToken: "",
-                accessToken: ""
+                accessToken: "",
+                venueName: "",
+                eventStartsAtIso: "",
+                eventEndsAtIso: ""
             ),
             environment: Self.deploymentEnvironment,
             authRepository: authRepository

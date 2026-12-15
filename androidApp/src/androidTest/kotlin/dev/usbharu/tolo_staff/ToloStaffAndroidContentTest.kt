@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -23,6 +24,7 @@ import dev.usbharu.tolo_staff.feature.appshell.CurrentStaffUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionSummaryUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionsTabUiState
+import dev.usbharu.tolo_staff.feature.appshell.PlacementPhase
 import dev.usbharu.tolo_staff.feature.appshell.ReportDraftUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportFlowStep
@@ -30,6 +32,7 @@ import dev.usbharu.tolo_staff.feature.appshell.RelatedReportUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportTypeUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportsTabUiState
 import dev.usbharu.tolo_staff.feature.appshell.ThreadMessageUiModel
+import dev.usbharu.tolo_staff.feature.appshell.placementStatusFor
 import org.junit.Rule
 import org.junit.Test
 
@@ -65,16 +68,18 @@ class ToloStaffAndroidContentTest {
     }
 
     @Test
-    fun reportsSubmissionOpensContactThreadAndBackReturnsToContactList() {
+    fun reportsSubmissionOpensContactThreadFromDraftAndBackReturnsToContactList() {
         setTestContent()
 
         composeRule.onNodeWithText("報告").performClick()
         composeRule.onNodeWithContentDescription("report_type_report-1").performClick()
-        composeRule.onNodeWithText("対象場所を選ぶ").assertExists()
-        composeRule.onNodeWithText("対象場所を選ぶ").performClick()
-        composeRule.onNodeWithText("対象場所").assertExists()
-        composeRule.onNodeWithText("南口").performClick()
-        composeRule.onNodeWithText("本部へ送信").performClick()
+        composeRule.onNodeWithText("緊急度").assertExists()
+        listOf("低", "通常", "高", "緊急").forEach { label ->
+            composeRule.onNodeWithText(label).assertExists()
+        }
+        composeRule.onNodeWithText("高").performClick()
+        composeRule.onAllNodesWithText("対象場所を選ぶ").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("report_draft_submit_button").performClick()
 
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
@@ -89,11 +94,42 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithText("報告").performClick()
         composeRule.onNodeWithContentDescription("related_report_report-1").performClick()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
+        composeRule.onNodeWithContentDescription("report_detail_title").assertExists()
+        composeRule.onNodeWithContentDescription("report_detail_summary").assertExists()
+        composeRule.onAllNodesWithContentDescription("report_detail_placeholder").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("report_detail_open_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
         composeRule.activity.onBackPressedDispatcher.onBackPressed()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
+    }
+
+    @Test
+    fun homeEventCardShowsVenueNameFromMapState() {
+        setTestContent()
+
+        composeRule.onNodeWithContentDescription("app_shell_home_event_card").assertExists()
+        composeRule.onNodeWithText("会場 南口").assertExists()
+    }
+
+    @Test
+    fun placementFooterActionAdvancesReassignmentStatus() {
+        setTestContent(initialPlacementPhase = PlacementPhase.PENDING_CHANGE)
+
+        composeRule.onNodeWithText("配置が変更されました").assertExists()
+        composeRule.onNodeWithText("確認しました").assertExists()
+        composeRule.onNodeWithContentDescription("app_shell_placement_name").assertExists()
+        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+
+        composeRule.onNodeWithText("「南口」へ移動中").assertExists()
+        composeRule.onNodeWithText("到着").assertExists()
+        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+
+        composeRule.onNodeWithText("現在の配置").assertExists()
+        composeRule.onAllNodesWithContentDescription("app_shell_placement_action_button").assertCountEquals(0)
+
+        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onAllNodesWithContentDescription("app_shell_placement_name").assertCountEquals(0)
     }
 
     @Test
@@ -143,6 +179,16 @@ class ToloStaffAndroidContentTest {
     }
 
     @Test
+    fun contactNewThreadFabOpensStaffConversationWhenNoTargetsAreAvailable() {
+        setTestContent(availableContactTargets = emptyList())
+
+        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
+        composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
+        composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
+    }
+
+    @Test
     fun contactNewThreadFabIsHiddenOutsideListScreen() {
         setTestContent()
 
@@ -155,7 +201,10 @@ class ToloStaffAndroidContentTest {
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
     }
 
-    private fun setTestContent() {
+    private fun setTestContent(
+        initialPlacementPhase: PlacementPhase = PlacementPhase.ACTIVE,
+        availableContactTargets: List<ContactTargetUiModel>? = null,
+    ) {
         val featuredInstruction = InstructionSummaryUiModel(
             id = "instruction-1",
             title = "南口の導線を整理",
@@ -243,6 +292,11 @@ class ToloStaffAndroidContentTest {
                             latitude = 35.0,
                             longitude = 139.0,
                         ),
+                        placementStatus = placementStatusFor(
+                            assignId = "assign-1",
+                            placementName = "南口",
+                            phase = initialPlacementPhase,
+                        ),
                     ),
                     currentPlacementName = "南口",
                     currentStaff = CurrentStaffUiModel(
@@ -265,8 +319,10 @@ class ToloStaffAndroidContentTest {
                     ),
                     contactsTab = ContactsTabUiState(
                         threads = listOf(summaryThread),
-                        availableTargets = reportPlaces + listOf(
-                            ContactTargetUiModel("user-1", ContactTargetType.USER, "佐藤", "本部")
+                        availableTargets = availableContactTargets ?: (
+                            reportPlaces + listOf(
+                                ContactTargetUiModel("user-1", ContactTargetType.USER, "佐藤", "本部")
+                            )
                         ),
                     ),
                     isLoading = false,
@@ -327,7 +383,7 @@ class ToloStaffAndroidContentTest {
                                 targetLabel = relatedReport.targetLabel,
                                 timeLabel = relatedReport.timeLabel,
                                 isAuthoredByCurrentStaff = true,
-                                detailPlaceholderMessage = "詳細情報は今後の API 連携で表示予定です。現在は概要のみ確認できます。",
+                                detailPlaceholderMessage = "",
                             ),
                         )
                     )
@@ -440,6 +496,28 @@ class ToloStaffAndroidContentTest {
                         )
                     )
                 },
+                onPlacementChangeConfirmed = {
+                    state = state.copy(
+                        homeOverview = state.homeOverview.copy(
+                            placementStatus = placementStatusFor(
+                                assignId = state.homeOverview.placementStatus.assignId,
+                                placementName = state.homeOverview.placementStatus.placementName,
+                                phase = PlacementPhase.EN_ROUTE,
+                            )
+                        )
+                    )
+                },
+                onPlacementArrivalConfirmed = {
+                    state = state.copy(
+                        homeOverview = state.homeOverview.copy(
+                            placementStatus = placementStatusFor(
+                                assignId = state.homeOverview.placementStatus.assignId,
+                                placementName = state.homeOverview.placementStatus.placementName,
+                                phase = PlacementPhase.ACTIVE,
+                            )
+                        )
+                    )
+                },
                 onContactThreadSelected = {
                     state = state.copy(
                         selectedTab = AppTab.CONTACTS,
@@ -462,7 +540,7 @@ class ToloStaffAndroidContentTest {
                                 targetLabel = relatedReport.targetLabel,
                                 timeLabel = relatedReport.timeLabel,
                                 isAuthoredByCurrentStaff = true,
-                                detailPlaceholderMessage = "詳細情報は今後の API 連携で表示予定です。現在は概要のみ確認できます。",
+                                detailPlaceholderMessage = "",
                             ),
                         ),
                     )
@@ -478,12 +556,22 @@ class ToloStaffAndroidContentTest {
                     )
                 },
                 onContactNewThreadStarted = {
-                    state = state.copy(
-                        selectedTab = AppTab.CONTACTS,
-                        contactsTab = state.contactsTab.copy(
-                            isChoosingTargetType = true,
-                        ),
-                    )
+                    state = if (state.contactsTab.availableTargets.isNotEmpty()) {
+                        state.copy(
+                            selectedTab = AppTab.CONTACTS,
+                            contactsTab = state.contactsTab.copy(
+                                isChoosingTargetType = true,
+                            ),
+                        )
+                    } else {
+                        state.copy(
+                            selectedTab = AppTab.CONTACTS,
+                            contactsTab = state.contactsTab.copy(
+                                selectedThread = contactThread,
+                                isChoosingTargetType = false,
+                            ),
+                        )
+                    }
                 },
                 onContactTargetTypeSelected = {
                     state = state.copy(contactsTab = state.contactsTab.copy(selectedTargetType = it))

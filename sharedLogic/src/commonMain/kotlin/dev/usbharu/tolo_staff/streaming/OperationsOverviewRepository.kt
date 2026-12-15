@@ -83,6 +83,11 @@ class OperationsOverviewRepositoryImpl(
             ?.distinct()
             ?.joinToString(" / ")
             ?.ifBlank { null }
+            ?: activeInstruction
+                ?.senderName
+                ?.takeUnless { it.equals("null", ignoreCase = true) }
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
         val instructionLocationLabel = activeInstruction
             ?.pointIds
             ?.mapNotNull { pointId ->

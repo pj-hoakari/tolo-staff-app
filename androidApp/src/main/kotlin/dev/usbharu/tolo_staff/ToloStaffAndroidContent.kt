@@ -57,6 +57,8 @@ fun ToloStaffAndroidContent(
     onReportPlaceSelected: (String) -> Unit = {},
     onReportSubmitted: () -> Unit = {},
     onReportBack: () -> Unit = {},
+    onPlacementChangeConfirmed: () -> Unit = {},
+    onPlacementArrivalConfirmed: () -> Unit = {},
     onContactThreadSelected: (String) -> Unit = {},
     onContactReportMessageSelected: (String) -> Unit = {},
     onContactBackToList: () -> Unit = {},
@@ -75,6 +77,13 @@ fun ToloStaffAndroidContent(
         val currentTab = routeToTab(currentRoute)
         val displayedSelectedTab = state.displayedSelectedTab
         val targetRoute = state.navigationRoute()
+        val placementStatus = state.homeOverview.placementStatus.let { status ->
+            if (status.placementName.isBlank() && state.currentPlacementName.isNotBlank()) {
+                status.copy(placementName = state.currentPlacementName)
+            } else {
+                status
+            }
+        }
         var previousRoute by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(targetRoute, currentRoute) {
@@ -187,7 +196,11 @@ fun ToloStaffAndroidContent(
             bottomBar = {
                 Column {
                     if (displayedSelectedTab != AppTab.CONTACTS) {
-                        PlacementFooter(placementName = state.currentPlacementName)
+                        PlacementFooter(
+                            placementStatus = placementStatus,
+                            onPlacementChangeConfirmed = onPlacementChangeConfirmed,
+                            onPlacementArrivalConfirmed = onPlacementArrivalConfirmed,
+                        )
                     }
                     NavigationBar {
                         appShellTabs().forEach { item ->
@@ -258,7 +271,7 @@ fun ToloStaffAndroidContent(
                             onUrgencySelected = onReportUrgencySelected,
                             onImageToggleChanged = onReportImageToggleChanged,
                             onLocationToggleChanged = onReportLocationToggleChanged,
-                            onContinueToPlaceSelection = onReportContinueToPlaceSelection,
+                            onReportSubmitted = onReportSubmitted,
                         )
                     }
                     composable(AppShellRoutes.REPORTS_PLACE) {

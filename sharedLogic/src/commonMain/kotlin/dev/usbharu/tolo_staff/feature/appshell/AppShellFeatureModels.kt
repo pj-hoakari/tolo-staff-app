@@ -89,7 +89,7 @@ data class ReportDraftUiModel(
     val comment: String = "",
     val selectedPlaceId: String? = null,
     val selectedPlaceName: String? = null,
-    val urgencyLabel: String = "",
+    val urgencyLabel: String = "通常",
     val includesImage: Boolean = false,
     val includesLocation: Boolean = false,
 )

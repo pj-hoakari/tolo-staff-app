@@ -41,7 +41,14 @@ class OperationsSession(
         logger.debug { "Updated event access token: tokenBlank=${token.isBlank()}" }
     }
 
-    fun bind(tenantId: String, eventId: String, eventName: String = "") {
+    fun bind(
+        tenantId: String,
+        eventId: String,
+        eventName: String = "",
+        venueName: String = "",
+        eventStartsAtIso: String = "",
+        eventEndsAtIso: String = "",
+    ) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         require(eventId.isNotBlank()) { "eventId must not be blank" }
         val previous = _scope.value
@@ -49,15 +56,24 @@ class OperationsSession(
             tenantId = tenantId,
             eventId = eventId,
             eventName = eventName,
+            venueName = venueName,
+            eventStartsAtIso = eventStartsAtIso,
+            eventEndsAtIso = eventEndsAtIso,
         )
         logger.info {
-            "Bound operations session: tenantId=$tenantId, eventId=$eventId, eventName=$eventName, previousTenantId=${previous.tenantId}, previousEventId=${previous.eventId}"
+            "Bound operations session: tenantId=$tenantId, eventId=$eventId, eventName=$eventName, venueName=$venueName, previousTenantId=${previous.tenantId}, previousEventId=${previous.eventId}"
         }
     }
 
     fun clearEvent() {
         val previous = _scope.value
-        _scope.value = previous.copy(eventId = "", eventName = "")
+        _scope.value = previous.copy(
+            eventId = "",
+            eventName = "",
+            venueName = "",
+            eventStartsAtIso = "",
+            eventEndsAtIso = "",
+        )
         logger.info { "Cleared operations event: tenantId=${previous.tenantId}" }
     }
 }

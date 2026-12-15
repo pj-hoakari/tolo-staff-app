@@ -5,6 +5,8 @@ import dev.usbharu.tolo_staff.streaming.OperationMessage
 import dev.usbharu.tolo_staff.streaming.OperationMessageType
 import dev.usbharu.tolo_staff.streaming.OperationStaff
 import dev.usbharu.tolo_staff.streaming.OperationThread
+import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
+import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_TITLE
 import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
 
 private val logger = AppLogger.withTag("ContactChatMappings")
@@ -16,6 +18,10 @@ internal fun OperationThread.deriveTitle(
     displayTitle
         .takeUnless { it.equals("null", ignoreCase = true) || it.isBlank() }
         ?.let { return it }
+
+    if (threadId == STAFF_CONVERSATION_THREAD_ID) {
+        return STAFF_CONVERSATION_TITLE
+    }
 
     val namesById = staff.associate { it.staffId to it.name }
     val otherMembers = members

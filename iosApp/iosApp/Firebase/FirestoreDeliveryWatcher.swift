@@ -26,6 +26,7 @@ final class FirestoreDeliveryWatcher {
     private let tokenIssuer: FirestoreTokenIssuer
     private let notifier: FirestoreOperationsChangeNotifier
     private let operationsSession: OperationsSession
+    private let connectionReporter: ConnectionStateReporter
     private let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "ToloStaff",
         category: "FirestoreDeliveryWatcher"
@@ -35,15 +36,28 @@ final class FirestoreDeliveryWatcher {
     private var listener: ListenerRegistration?
     private var eventAccessExpiresAt: Date?
     private var activeEventId: String?
+    private var isAppActive = false
+    private var isListenerConnected = false
+    private var reportedDesiredConnectionState: Bool?
+    private var connectionReportSequence = 0
+    private var connectionReportTask: Task<Void, Never>?
 
     init(
         tokenIssuer: FirestoreTokenIssuer = KoinHelper().getFirestoreTokenIssuer(),
         notifier: FirestoreOperationsChangeNotifier = KoinHelper().getFirestoreOperationsChangeNotifier(),
-        operationsSession: OperationsSession = KoinHelper().getOperationsSession()
+        operationsSession: OperationsSession = KoinHelper().getOperationsSession(),
+        connectionReporter: ConnectionStateReporter = KoinHelper().getConnectionStateReporter()
     ) {
         self.tokenIssuer = tokenIssuer
         self.notifier = notifier
         self.operationsSession = operationsSession
+        self.connectionReporter = connectionReporter
+    }
+
+    func setAppActive(_ isActive: Bool) {
+        guard isAppActive != isActive else { return }
+        isAppActive = isActive
+        updateReportedConnectionState()
     }
 
     func start(
@@ -86,6 +100,8 @@ final class FirestoreDeliveryWatcher {
             notifier.onDisconnected()
         }
         activeEventId = nil
+        isListenerConnected = false
+        updateReportedConnectionState()
     }
 
     deinit {
@@ -113,6 +129,7 @@ final class FirestoreDeliveryWatcher {
             } catch {
                 guard !Task.isCancelled else { break }
                 notifier.onDisconnected()
+                setListenerConnected(false)
                 logger.warning(
                     "Firestore delivery watcher failed: eventId=\(eventId, privacy: .public), retryIn=\(retryDelay)s, error=\(error.localizedDescription, privacy: .public)"
                 )
@@ -176,6 +193,7 @@ final class FirestoreDeliveryWatcher {
                 Task { @MainActor in
                     guard let self, self.activeEventId == eventId else { return }
                     if let error {
+                        self.setListenerConnected(false)
                         self.logger.warning(
                             "Firestore listener failed: eventId=\(eventId, privacy: .public), error=\(error.localizedDescription, privacy: .public)"
                         )
@@ -185,6 +203,7 @@ final class FirestoreDeliveryWatcher {
                     if !connected {
                         connected = true
                         self.notifier.onConnected()
+                        self.setListenerConnected(true)
                     }
                     guard let snapshot, snapshot.exists else { return }
                     guard let latestDeliveryId = snapshot.data()?[Self.latestDeliveryIdField] as? String,
@@ -220,6 +239,59 @@ final class FirestoreDeliveryWatcher {
     private var needsEventAccessRefresh: Bool {
         guard let eventAccessExpiresAt else { return true }
         return eventAccessExpiresAt.timeIntervalSinceNow <= Self.refreshLeeway
+    }
+
+    private func setListenerConnected(_ isConnected: Bool) {
+        guard isListenerConnected != isConnected else { return }
+        isListenerConnected = isConnected
+        updateReportedConnectionState()
+    }
+
+    private func updateReportedConnectionState() {
+        let desired = isAppActive && isListenerConnected
+        guard reportedDesiredConnectionState != desired else { return }
+        reportedDesiredConnectionState = desired
+        connectionReportSequence += 1
+        let sequence = connectionReportSequence
+        let previousTask = connectionReportTask
+        let reporter = connectionReporter
+        let logger = self.logger
+        connectionReportTask = Task { [weak self] in
+            await previousTask?.value
+            guard !Task.isCancelled else { return }
+            if let self, self.connectionReportSequence != sequence {
+                return
+            }
+            await Self.reportConnectionState(
+                connected: desired,
+                reporter: reporter,
+                logger: logger
+            )
+        }
+    }
+
+    private static func reportConnectionState(
+        connected: Bool,
+        reporter: ConnectionStateReporter,
+        logger: Logger
+    ) async {
+        for attempt in 1...2 {
+            do {
+                if connected {
+                    try await reporter.reportConnected()
+                } else {
+                    try await reporter.reportDisconnected()
+                }
+                return
+            } catch {
+                logger.warning(
+                    "Failed to report connection state: connected=\(connected, privacy: .public), attempt=\(attempt), error=\(error.localizedDescription, privacy: .public)"
+                )
+                if attempt < 2 {
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        }
     }
 
     private func signIn(withCustomToken token: String) async throws {

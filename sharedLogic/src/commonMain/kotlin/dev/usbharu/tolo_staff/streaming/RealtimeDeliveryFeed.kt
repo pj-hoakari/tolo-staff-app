@@ -1,15 +1,13 @@
 package dev.usbharu.tolo_staff.streaming
 
-import com.google.protobuf.kotlin.Timestamp
-import com.google.protobuf.kotlin.invoke
 import dev.usbharu.tolo_staff.logging.AppLogger
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -18,7 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
@@ -34,8 +35,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import tolo.operation.v1.DeliveryCoordinationService
 import tolo.operation.v1.DeliveryPayload
 import tolo.operation.v1.DeliveryPayloadInternal
-import tolo.operation.v1.UpdateConnectionStateRequest
-import tolo.operation.v1.invoke
 import tolo.realtime.v1.Envelope
 import tolo.realtime.v1.FetchDeliveriesRequest
 import tolo.realtime.v1.RealtimeFetchService
@@ -53,69 +52,121 @@ sealed interface RealtimeFeedEvent {
     data class Delivered(val delivery: RealtimeDelivery) : RealtimeFeedEvent
 }
 
-class RealtimeDeliveryFeed @OptIn(ExperimentalUuidApi::class) constructor(
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalUuidApi::class)
+class RealtimeDeliveryFeed constructor(
     private val realtime: RealtimeFetchService,
     private val deliveryCoordination: DeliveryCoordinationService,
-    private val scope: OperationsScope,
+    private val scopeFlow: Flow<OperationsScope>,
     private val latestDeliveryIds: (eventId: String) -> Flow<String>,
     private val deviceId: String = Uuid.random().toString(),
     private val retryDelay: kotlin.time.Duration = 5.seconds,
 ) {
+    constructor(
+        realtime: RealtimeFetchService,
+        deliveryCoordination: DeliveryCoordinationService,
+        scope: OperationsScope,
+        latestDeliveryIds: (eventId: String) -> Flow<String>,
+        deviceId: String = Uuid.random().toString(),
+        retryDelay: kotlin.time.Duration = 5.seconds,
+    ) : this(
+        realtime = realtime,
+        deliveryCoordination = deliveryCoordination,
+        scopeFlow = flowOf(scope),
+        latestDeliveryIds = latestDeliveryIds,
+        deviceId = deviceId,
+        retryDelay = retryDelay,
+    )
+
+    constructor(
+        realtime: RealtimeFetchService,
+        deliveryCoordination: DeliveryCoordinationService,
+        session: OperationsSession,
+        latestDeliveryIds: (eventId: String) -> Flow<String>,
+        deviceId: String = Uuid.random().toString(),
+        retryDelay: kotlin.time.Duration = 5.seconds,
+    ) : this(
+        realtime = realtime,
+        deliveryCoordination = deliveryCoordination,
+        scopeFlow = session.scope,
+        latestDeliveryIds = latestDeliveryIds,
+        deviceId = deviceId,
+        retryDelay = retryDelay,
+    )
+
+    constructor(
+        realtime: RealtimeFetchService,
+        deliveryCoordination: DeliveryCoordinationService,
+        scope: StateFlow<OperationsScope>,
+        latestDeliveryIds: (eventId: String) -> Flow<String>,
+        deviceId: String = Uuid.random().toString(),
+        retryDelay: kotlin.time.Duration = 5.seconds,
+    ) : this(
+        realtime = realtime,
+        deliveryCoordination = deliveryCoordination,
+        scopeFlow = scope,
+        latestDeliveryIds = latestDeliveryIds,
+        deviceId = deviceId,
+        retryDelay = retryDelay,
+    )
+
     private val logger = AppLogger.withTag("RealtimeDeliveryFeed")
 
-    fun events(): Flow<RealtimeFeedEvent> {
-        if (scope.eventId.isBlank() || scope.tenantId.isBlank() || scope.accessToken.isBlank()) {
-            logger.warn { "Realtime delivery feed is disabled because the operations scope is incomplete" }
-            return emptyFlow()
-        }
-        var cursor: String? = null
-        return flow {
-            updateConnectionState(connected = true)
-            emit(RealtimeFeedEvent.Connected)
-            try {
-                latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
-                    while (cursor != latest) {
-                        val response = realtime.FetchDeliveries(
-                            FetchDeliveriesRequest {
-                                eventId = scope.eventId
-                                resumeAfterDeliveryId = cursor
-                            }
-                        )
-                        response.envelopes.forEach { emit(RealtimeFeedEvent.Delivered(it.toRealtimeDelivery())) }
-                        val next = response.latestDeliveryId
-                        if (next.isBlank() || next == cursor) break
-                        cursor = next
-                    }
-                }
-            } finally {
-                withContext(NonCancellable) {
-                    runCatching { updateConnectionState(connected = false) }
-                        .onFailure { logger.warn(it) { "Failed to report disconnection" } }
+    fun events(): Flow<RealtimeFeedEvent> = scopeFlow
+        .map { scope -> scope.takeIf { it.isBound } }
+        .distinctUntilChanged()
+        .flatMapLatest { scope ->
+            if (scope == null) {
+                logger.debug { "Realtime delivery feed is idle because the operations scope is incomplete" }
+                emptyFlow()
+            } else {
+                boundEvents(scope).retryWhen { cause, attempt ->
+                    logger.warn(cause) { "Realtime delivery feed failed: attempt=$attempt" }
+                    delay(retryDelay)
+                    true
                 }
             }
-        }.retryWhen { cause, attempt ->
-            logger.warn(cause) { "Realtime delivery feed failed: attempt=$attempt, cursor=$cursor" }
-            delay(retryDelay)
-            true
         }
-    }
 
-    private suspend fun updateConnectionState(connected: Boolean) {
-        val now = Clock.System.now()
-        deliveryCoordination.UpdateConnectionState(
-            UpdateConnectionStateRequest {
-                userId = subjectOf(scope.accessToken)
-                deviceId = this@RealtimeDeliveryFeed.deviceId
-                this.connected = connected
-                at = Timestamp {
-                    seconds = now.epochSeconds
-                    nanos = now.nanosecondsOfSecond
-                }
-                eventId = scope.eventId
-                tenantId = scope.tenantId
-            }
+    private fun boundEvents(scope: OperationsScope): Flow<RealtimeFeedEvent> = flow {
+        var cursor: String? = null
+        reportConnectionState(
+            deliveryCoordination = deliveryCoordination,
+            scope = scope,
+            deviceId = deviceId,
+            connected = true,
         )
-        logger.info { "Reported connection state: connected=$connected, deviceId=$deviceId" }
+        logger.info { "Reported connection state: connected=true, deviceId=$deviceId, eventId=${scope.eventId}" }
+        emit(RealtimeFeedEvent.Connected)
+        try {
+            latestDeliveryIds(scope.eventId).distinctUntilChanged().collect { latest ->
+                while (cursor != latest) {
+                    val response = realtime.FetchDeliveries(
+                        FetchDeliveriesRequest {
+                            eventId = scope.eventId
+                            resumeAfterDeliveryId = cursor
+                        }
+                    )
+                    response.envelopes.forEach { emit(RealtimeFeedEvent.Delivered(it.toRealtimeDelivery())) }
+                    val next = response.latestDeliveryId
+                    if (next.isBlank() || next == cursor) break
+                    cursor = next
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                runCatching {
+                    reportConnectionState(
+                        deliveryCoordination = deliveryCoordination,
+                        scope = scope,
+                        deviceId = deviceId,
+                        connected = false,
+                    )
+                    logger.info {
+                        "Reported connection state: connected=false, deviceId=$deviceId, eventId=${scope.eventId}"
+                    }
+                }.onFailure { logger.warn(it) { "Failed to report disconnection" } }
+            }
+        }
     }
 }
 

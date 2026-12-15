@@ -2,6 +2,7 @@ import SwiftUI
 import SharedLogic
 
 struct SessionRootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var wrapper = SessionViewModelWrapper()
     @StateObject private var auth = AuthCoordinatorHolder()
     @State private var deliveryWatcher = FirestoreDeliveryWatcher()
@@ -58,7 +59,11 @@ struct SessionRootView: View {
         .onChange(of: deliveryWatcherKey, initial: true) { _, _ in
             updateDeliveryWatcher()
         }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            deliveryWatcher.setAppActive(phase == .active)
+        }
         .onDisappear {
+            deliveryWatcher.setAppActive(false)
             deliveryWatcher.stop()
         }
     }

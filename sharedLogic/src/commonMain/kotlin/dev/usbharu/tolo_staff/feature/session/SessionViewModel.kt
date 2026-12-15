@@ -150,6 +150,9 @@ class SessionViewModel(
             tenantId = currentState.tenantId,
             eventId = event.eventId,
             eventName = event.name,
+            venueName = event.venueName,
+            eventStartsAtIso = event.startTimeIso,
+            eventEndsAtIso = event.endTimeIso,
         )
         updateState {
             it.copy(
@@ -323,11 +326,12 @@ class SessionViewModel(
                         dev.usbharu.tolo_staff.feature.tenant.TenantRole.UNKNOWN -> null
                     },
                 )
+                // The tenant API already filters events by the caller's roles
+                // (owners see every event even when they hold no event role).
                 val events = tenantDirectory.listEvents(tenantId)
-                    .filter { it.eventId in membership.assignedEventIds }
                 val options = events.map(TenantEvent::toOption)
                 logger.info {
-                    "Loaded events: tenantId=$tenantId, assignedEvents=${options.size}"
+                    "Loaded events: tenantId=$tenantId, count=${options.size}, assignedEvents=${membership.assignedEventIds.size}"
                 }
                 when {
                     options.isEmpty() -> updateState {
@@ -378,4 +382,7 @@ private fun TenantEvent.toOption(): SessionEventOption = SessionEventOption(
     eventId = eventId,
     name = name,
     status = status,
+    venueName = venueName,
+    startTimeIso = startTimeIso,
+    endTimeIso = endTimeIso,
 )

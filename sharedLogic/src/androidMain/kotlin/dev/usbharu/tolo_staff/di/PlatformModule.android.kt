@@ -24,7 +24,7 @@ actual fun platformModule(): Module = module {
         RealtimeDeliveryFeed(
             realtime = client.realtimeFetchService,
             deliveryCoordination = client.deliveryCoordinationService,
-            scope = get<OperationsSession>().current,
+            scopeFlow = get<OperationsSession>().scope,
             latestDeliveryIds = FirestoreLatestDeliveryIds(client.realtimeFetchService)::observe,
         ).events().shareIn(get(), SharingStarted.Eagerly)
     }

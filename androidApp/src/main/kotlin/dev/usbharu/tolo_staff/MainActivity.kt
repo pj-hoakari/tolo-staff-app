@@ -14,8 +14,15 @@ import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.OperationsFirebaseBootstrap
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsStreamingConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val connectionStateScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val environment = deploymentEnvironment()
@@ -37,6 +44,34 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             ToloStaffAndroidRoot(oidcCoordinator = oidcCoordinator)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        reportConnectionState(connected = true)
+    }
+
+    override fun onStop() {
+        reportConnectionState(connected = false)
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        connectionStateScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun reportConnectionState(connected: Boolean) {
+        connectionStateScope.launch {
+            runCatching {
+                val reporter = KoinHelper().getConnectionStateReporter()
+                if (connected) {
+                    reporter.reportConnected()
+                } else {
+                    reporter.reportDisconnected()
+                }
+            }
         }
     }
 

@@ -38,6 +38,8 @@ fun ToloStaffAndroidApp(
         onReportPlaceSelected = viewModel::onReportPlaceSelected,
         onReportSubmitted = viewModel::onReportSubmitted,
         onReportBack = viewModel::onReportBack,
+        onPlacementChangeConfirmed = viewModel::onPlacementChangeConfirmed,
+        onPlacementArrivalConfirmed = viewModel::onPlacementArrivalConfirmed,
         onContactThreadSelected = viewModel::onContactThreadSelected,
         onContactReportMessageSelected = viewModel::onContactReportMessageSelected,
         onContactBackToList = viewModel::onContactBackToList,

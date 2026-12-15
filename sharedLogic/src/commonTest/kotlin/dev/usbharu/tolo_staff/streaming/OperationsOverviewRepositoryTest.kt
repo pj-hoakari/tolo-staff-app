@@ -141,6 +141,36 @@ class OperationsOverviewRepositoryTest {
     }
 
     @Test
+    fun `overview uses instruction sender name when there is no target point`() = runTest {
+        val dataSource = FakeOperationsStreamDataSource(
+            instructions = listOf(
+                OperationInstruction(
+                    updatedAt = "2026-06-16T12:34:56.789Z",
+                    reason = "grpc.listStaffMessages",
+                    entityId = "inst-1",
+                    instructionId = "inst-1",
+                    pointIds = emptyList(),
+                    staffIds = listOf("tanaka"),
+                    title = "列整理を開始",
+                    description = "Aゲート前に誘導してください",
+                    status = OperationInstructionStatus.ACTIVE,
+                    threadId = "staff",
+                    senderId = "hq",
+                    senderName = "本部",
+                )
+            )
+        )
+        val repository = OperationsOverviewRepositoryImpl(dataSource)
+
+        val projection = repository.observeOverview("tanaka").first()
+
+        assertEquals("列整理を開始: Aゲート前に誘導してください", projection.homeOverview.currentInstruction)
+        assertEquals("本部", projection.homeOverview.currentInstructionTargetName)
+        assertEquals("inst-1", projection.homeOverview.currentInstructionId)
+        assertEquals("列整理を開始", projection.homeOverview.currentInstructionTitle)
+    }
+
+    @Test
     fun `overview does not expose instruction metadata when there is no relevant instruction`() = runTest {
         val dataSource = FakeOperationsStreamDataSource(
             points = listOf(

@@ -210,6 +210,7 @@ struct ReportsTabRootView: View {
                         set: onUrgencySelected
                     )
                 ) {
+                    Text("低").tag("低")
                     Text("通常").tag("通常")
                     Text("高").tag("高")
                     Text("緊急").tag("緊急")
@@ -225,8 +226,43 @@ struct ReportsTabRootView: View {
                     set: onLocationToggleChanged
                 ))
 
-                Button("対象場所を選ぶ", action: onContinueToPlaceSelection)
+                if let selectedPlaceName = state.draft.selectedPlaceName,
+                   !selectedPlaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Label(selectedPlaceName, systemImage: "mappin.and.ellipse")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("report_draft_selected_place")
+                }
+
+                if !state.availablePlaces.isEmpty {
+                    Button("対象場所を選ぶ（任意）", action: onContinueToPlaceSelection)
+                        .buttonStyle(.bordered)
+                }
+
+                if let errorMessage = trimmedText(state.reportsErrorMessage) {
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("report_error_message")
+                }
+
+                if state.isLoadingReports {
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("報告を送信しています")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityIdentifier("report_submitting_indicator")
+                }
+
+                Button("本部へ送信", action: onSubmitted)
                     .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .frame(maxWidth: .infinity)
+                    .disabled(state.isLoadingReports)
+                    .accessibilityIdentifier("report_draft_submit_button")
             }
             .padding(16)
         }
@@ -255,16 +291,36 @@ struct ReportsTabRootView: View {
             .buttonStyle(.plain)
         }
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button("本部へ送信", action: onSubmitted)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(state.draft.selectedPlaceId == nil)
+            VStack(spacing: 8) {
+                if let errorMessage = trimmedText(state.reportsErrorMessage) {
+                    Text(errorMessage)
+                        .font(.subheadline)
+                        .foregroundStyle(.red)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("report_error_message")
+                }
+                HStack(spacing: 8) {
+                    if state.isLoadingReports {
+                        ProgressView()
+                            .accessibilityIdentifier("report_submitting_indicator")
+                    }
+                    Button("本部へ送信", action: onSubmitted)
+                        .buttonStyle(.borderedProminent)
+                        .disabled(state.isLoadingReports)
+                        .accessibilityIdentifier("report_draft_submit_button")
+                }
             }
             .padding()
             .background(.thinMaterial)
         }
         .accessibilityIdentifier("report_place_selection")
     }
+}
+
+private func trimmedText(_ text: String?) -> String? {
+    guard let text else { return nil }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
 }
 
 struct ReportDetailView: View {
@@ -300,10 +356,12 @@ struct ReportDetailView: View {
                 .padding(.vertical, 6)
             }
 
-            Section("補足") {
-                Text(report.detailPlaceholderMessage)
-                    .foregroundStyle(.secondary)
-                    .accessibilityIdentifier("report_detail_placeholder")
+            if let placeholder = trimmedText(report.detailPlaceholderMessage) {
+                Section("補足") {
+                    Text(placeholder)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("report_detail_placeholder")
+                }
             }
 
             Section {

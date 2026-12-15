@@ -22,6 +22,8 @@ import dev.usbharu.tolo_staff.streaming.OperationThread
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
+import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
+import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_TITLE
 import dev.usbharu.tolo_staff.streaming.isUnknown
 import dev.usbharu.tolo_staff.streaming.relevantTo
 import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
@@ -297,17 +299,18 @@ class AppShellViewModel(
 
     fun onReportSubmitted() {
         val reportsTab = currentState.reportsTab
+        if (reportsTab.isLoadingReports) {
+            return
+        }
         val selectedType = reportsTab.reportTypes.firstOrNull { it.id == reportsTab.draft.selectedTypeId } ?: return
-        val selectedPlace = reportsTab.availablePlaces.firstOrNull { it.id == reportsTab.draft.selectedPlaceId } ?: return
         val submittedSummary = buildString {
-            append(selectedType.title)
-            if (reportsTab.draft.comment.isNotBlank()) {
-                append(": ")
-                append(reportsTab.draft.comment)
-            }
+            append(reportsTab.draft.comment.trim().ifBlank { selectedType.detailText })
             if (reportsTab.draft.urgencyLabel.isNotBlank()) {
-                append(" [")
-                append(reportsTab.draft.urgencyLabel)
+                if (isNotEmpty()) {
+                    append(" ")
+                }
+                append("[")
+                append(reportsTab.draft.urgencyLabel.trim())
                 append("]")
             }
         }
@@ -331,31 +334,32 @@ class AppShellViewModel(
                     priorityLabel = reportsTab.draft.urgencyLabel,
                 )
             }.onSuccess { submittedReport ->
+                val threadId = submittedReport.threadId.ifBlank { STAFF_CONVERSATION_THREAD_ID }
                 val submittedThread = ContactThreadDetailUiModel(
-                    id = submittedReport.threadId,
-                    title = "${selectedType.title} / ${selectedPlace.displayName}",
+                    id = threadId,
+                    title = STAFF_CONVERSATION_TITLE,
                     target = ContactTargetUiModel(
-                        id = selectedPlace.id,
-                        type = ContactTargetType.PLACE,
-                        displayName = selectedPlace.displayName,
+                        id = threadId,
+                        type = ContactTargetType.HEADQUARTERS,
+                        displayName = "全スタッフ",
                         subtitle = "本部"
                     ),
                     canReply = true,
                 )
                 val reportUiModel = RelatedReportUiModel(
                     reportId = submittedReport.reportId,
-                    threadId = submittedReport.threadId,
+                    threadId = threadId,
                     title = selectedType.title,
                     summary = submittedSummary,
                     priorityLabel = reportsTab.draft.urgencyLabel,
                     authorStaffId = currentStaff.staffId,
                     authorName = currentStaff.displayName,
-                    targetLabel = selectedPlace.displayName,
+                    targetLabel = "全スタッフ",
                     timeLabel = submittedReport.createdAtLabel,
                     isAuthoredByCurrentStaff = true,
                 )
                 localCreatedReports = mergeRelatedReports(localCreatedReports, listOf(reportUiModel))
-                localCreatedContactThreads = localCreatedContactThreads + (submittedReport.threadId to submittedThread)
+                localCreatedContactThreads = localCreatedContactThreads + (threadId to submittedThread)
 
                 updateState { state ->
                     state.copy(
@@ -385,7 +389,7 @@ class AppShellViewModel(
                 }
             }.onFailure { throwable ->
                 logger.warn(throwable) {
-                    "Failed to submit report: currentStaffId=${currentStaff.staffId}, reportType=${selectedType.id}, placeId=${selectedPlace.id}"
+                    "Failed to submit report: currentStaffId=${currentStaff.staffId}, reportType=${selectedType.id}"
                 }
                 updateState { state ->
                     state.copy(
@@ -498,14 +502,38 @@ class AppShellViewModel(
     }
 
     fun onContactNewThreadStarted() {
-        if (currentState.contactsTab.availableTargets.isEmpty()) {
+        if (currentState.contactsTab.availableTargets.isNotEmpty()) {
+            updateState {
+                it.copy(
+                    contactsTab = it.contactsTab.copy(
+                        selectedThread = null,
+                        isChoosingTargetType = true,
+                        selectedTargetType = null,
+                    )
+                )
+            }
             return
         }
+        val staffThread = contactDetailsById[STAFF_CONVERSATION_THREAD_ID]
+            ?: localCreatedContactThreads[STAFF_CONVERSATION_THREAD_ID]
+            ?: contactDetailsById.values.firstOrNull()
+            ?: localCreatedContactThreads.values.firstOrNull()
+            ?: ContactThreadDetailUiModel(
+                id = STAFF_CONVERSATION_THREAD_ID,
+                title = STAFF_CONVERSATION_TITLE,
+                target = ContactTargetUiModel(
+                    id = STAFF_CONVERSATION_THREAD_ID,
+                    type = ContactTargetType.HEADQUARTERS,
+                    displayName = "全スタッフ",
+                ),
+                canReply = true,
+            )
         updateState {
             it.copy(
+                selectedTab = AppTab.CONTACTS,
                 contactsTab = it.contactsTab.copy(
-                    selectedThread = null,
-                    isChoosingTargetType = true,
+                    selectedThread = staffThread,
+                    isChoosingTargetType = false,
                     selectedTargetType = null,
                 )
             )
@@ -999,8 +1027,29 @@ class AppShellViewModel(
         messages: List<OperationMessage>,
     ): BuiltContactModels {
         val threadMessagesById = messages.groupBy { it.threadId }
-        val visibleThreads = threads
-            .filter { currentStaffId in it.members }
+        val staffThreadFallback = if (
+            threads.none { it.threadId == STAFF_CONVERSATION_THREAD_ID } &&
+            messages.any { it.threadId == STAFF_CONVERSATION_THREAD_ID }
+        ) {
+            listOf(
+                OperationThread(
+                    updatedAt = messages
+                        .filter { it.threadId == STAFF_CONVERSATION_THREAD_ID }
+                        .maxOfOrNull { it.updatedAt }
+                        .orEmpty(),
+                    reason = "operations.stream",
+                    entityId = STAFF_CONVERSATION_THREAD_ID,
+                    threadId = STAFF_CONVERSATION_THREAD_ID,
+                    members = listOf(currentStaffId),
+                    displayTitle = STAFF_CONVERSATION_TITLE,
+                )
+            )
+        } else {
+            emptyList()
+        }
+        val visibleThreads = (threads + staffThreadFallback)
+            .filter { it.threadId == STAFF_CONVERSATION_THREAD_ID || currentStaffId in it.members }
+            .distinctBy { it.threadId }
             .sortedByLatestMessage(messages)
 
         val details = visibleThreads.map { thread ->
@@ -1073,12 +1122,46 @@ class AppShellViewModel(
                 OperationInstructionStatus.ACTIVE -> "対応中"
             }
 
-        fun defaultReportTypes(): List<ReportTypeUiModel> = emptyList()
+        fun defaultReportTypes(): List<ReportTypeUiModel> = listOf(
+            ReportTypeUiModel(
+                id = "crowding",
+                title = "混雑報告",
+                detailText = "ゲートや通路の混雑・列の状況を報告してください",
+            ),
+            ReportTypeUiModel(
+                id = "safety",
+                title = "安全報告",
+                detailText = "転倒・接触・危険箇所などの安全上の問題を報告してください",
+            ),
+            ReportTypeUiModel(
+                id = "facility",
+                title = "設備報告",
+                detailText = "設備の不具合・破損・使用できない場所を報告してください",
+            ),
+            ReportTypeUiModel(
+                id = "other",
+                title = "その他",
+                detailText = "その他の気づいた点を報告してください",
+            ),
+        )
 
         fun OperationInstruction.toTarget(
             pointsById: Map<String, OperationPoint>,
             staffById: Map<String, OperationStaff>,
         ): ContactTargetUiModel {
+            val resolvedSenderName = senderName
+                .takeUnless { it.equals("null", ignoreCase = true) }
+                ?.trim()
+                .orEmpty()
+            if (resolvedSenderName.isNotBlank()) {
+                return ContactTargetUiModel(
+                    id = senderId.ifBlank { STAFF_CONVERSATION_THREAD_ID },
+                    type = ContactTargetType.USER,
+                    displayName = resolvedSenderName,
+                    subtitle = "全スタッフ",
+                )
+            }
+
             val pointNames = pointIds.mapNotNull { pointId -> pointsById[pointId]?.name }.distinct()
             if (pointNames.isNotEmpty()) {
                 return ContactTargetUiModel(
@@ -1095,10 +1178,10 @@ class AppShellViewModel(
 
             val staffNames = staffIds.map { staffId -> staffById[staffId]?.name ?: staffId }.distinct()
             return ContactTargetUiModel(
-                id = staffIds.firstOrNull() ?: instructionId,
+                id = senderId.ifBlank { staffIds.firstOrNull() ?: STAFF_CONVERSATION_THREAD_ID },
                 type = ContactTargetType.USER,
-                displayName = staffNames.joinToString(", ").ifBlank { title },
-                subtitle = null,
+                displayName = staffNames.joinToString(", ").ifBlank { "全スタッフ" },
+                subtitle = "全スタッフ",
             )
         }
     }
@@ -1254,7 +1337,7 @@ private fun RelevantReport.toUiModel(
     priorityLabel = priorityLabel,
     authorStaffId = authorStaffId,
     authorName = availableStaff.firstOrNull { it.staffId == authorStaffId }?.displayName ?: authorStaffId,
-    targetLabel = currentThreadTitle ?: title,
+    targetLabel = currentThreadTitle ?: "全スタッフ",
     timeLabel = createdAtLabel,
     isAuthoredByCurrentStaff = authorStaffId == currentStaffId,
 )
@@ -1284,7 +1367,7 @@ private fun RelatedReportUiModel.toDetailUiModel(): ReportDetailUiModel = Report
     targetLabel = targetLabel,
     timeLabel = timeLabel,
     isAuthoredByCurrentStaff = isAuthoredByCurrentStaff,
-    detailPlaceholderMessage = "詳細情報は今後の API 連携で表示予定です。現在は概要のみ確認できます。",
+    detailPlaceholderMessage = "",
 )
 
 private fun OperationMessage.toThreadMessageUiModel(
