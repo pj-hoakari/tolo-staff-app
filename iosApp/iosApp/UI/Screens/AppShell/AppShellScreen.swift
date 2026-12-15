@@ -128,6 +128,15 @@ struct AppShellContentView: View {
                 }
         } else {
             tabs
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if displayedSelectedTab != AppTab.contacts {
+                        PlacementBar(
+                            placementStatus: state.homeOverview.placementStatus,
+                            onPlacementChangeConfirmed: onPlacementChangeConfirmed,
+                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed
+                        )
+                    }
+                }
         }
     }
 
