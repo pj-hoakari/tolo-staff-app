@@ -126,7 +126,11 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         guard error == nil,
               let tokenResponse = state?.lastTokenResponse,
               let tenantToken = tokenResponse.accessToken else {
-            repository.fail(failure: .authorization)
+            if let error, Self.isUserCanceled(error) {
+                repository.fail(failure: .cancelled)
+            } else {
+                repository.fail(failure: .authorization)
+            }
             return
         }
         guard let subject = Self.subject(from: tokenResponse.idToken ?? tenantToken) else {
@@ -242,6 +246,12 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
 
     private func eventResource(tenantId: String, eventId: String, resourceBaseUrl: String) -> String {
         "\(tenantResource(tenantId: tenantId, resourceBaseUrl: resourceBaseUrl))/events/\(eventId)"
+    }
+
+    private static func isUserCanceled(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == OIDGeneralErrorDomain &&
+            nsError.code == OIDErrorCode.userCanceledAuthorizationFlow.rawValue
     }
 
     private static func subject(from jwt: String) -> String? {
