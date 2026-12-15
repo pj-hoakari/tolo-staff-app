@@ -152,6 +152,7 @@ struct AppShellContentView: View {
                     HomeTabContentView(
                         overview: state.homeOverview,
                         errorMessage: nil,
+                        isLoading: state.isLoading,
                         onOpenInstruction: onHomeInstructionSelected,
                         onOpenReport: onOpenReportFromHome,
                         onOpenContacts: onOpenContactsFromHome
