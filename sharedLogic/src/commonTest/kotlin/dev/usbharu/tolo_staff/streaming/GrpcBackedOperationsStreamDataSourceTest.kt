@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -70,13 +71,41 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(1, remote.pointsCalls)
         assertEquals(1, remote.staffCalls)
         assertEquals(1, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         remote.reset()
         notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
         advanceUntilIdle()
+        assertEquals(0, remote.pointsCalls)
+        assertEquals(0, remote.staffCalls)
+        assertEquals(0, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        dataSource.stop()
+    }
+
+    @Test
+    fun `a shared notifier change refreshes each domain once`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource()
+        val notifier = SharedChangeNotifier()
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = notifier,
+            coroutineContext = dispatcher,
+        )
+
+        dataSource.observeRelevantInstructions("tanaka")
+        advanceUntilIdle()
+        remote.reset()
+
+        notifier.changes.tryEmit(OperationsChangeHead(entityType = OperationEntityType.UNKNOWN))
+        advanceUntilIdle()
+
         assertEquals(1, remote.pointsCalls)
         assertEquals(1, remote.staffCalls)
         assertEquals(1, remote.assignmentsCalls)
@@ -84,6 +113,41 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(1, remote.threadsCalls)
         assertEquals(1, remote.threadMessagesCalls)
 
+        remote.reset()
+        notifier.changes.tryEmit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
+        advanceUntilIdle()
+
+        assertEquals(0, remote.pointsCalls)
+        assertEquals(0, remote.staffCalls)
+        assertEquals(0, remote.assignmentsCalls)
+        assertEquals(1, remote.instructionsCalls)
+        assertEquals(1, remote.threadsCalls)
+        assertEquals(1, remote.threadMessagesCalls)
+
+        dataSource.stop()
+    }
+
+    @Test
+    fun `in-flight refresh coalesces duplicate requests and runs one trailing refresh`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource(pointsDelayMillis = 10)
+        val notifier = FakeChangeNotifier()
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = notifier,
+            coroutineContext = dispatcher,
+        )
+
+        dataSource.start()
+        advanceUntilIdle()
+        remote.reset()
+
+        notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.POINT))
+        notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.POINT))
+        advanceUntilIdle()
+
+        assertEquals(2, remote.pointsCalls)
+        assertEquals(1, remote.maxConcurrentPoints)
         dataSource.stop()
     }
 
@@ -115,6 +179,14 @@ class GrpcBackedOperationsStreamDataSourceTest {
     }
 }
 
+private class SharedChangeNotifier : OperationsChangeNotifier {
+    val changes = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
+
+    override fun observeGlobal(): Flow<OperationsChangeHead> = changes
+
+    override fun observeStaff(staffId: String): Flow<OperationsChangeHead> = changes
+}
+
 private class FakeChangeNotifier : OperationsChangeNotifier {
     val globalChanges = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
     val staffChanges = MutableSharedFlow<OperationsChangeHead>(extraBufferCapacity = 8)
@@ -124,11 +196,16 @@ private class FakeChangeNotifier : OperationsChangeNotifier {
     override fun observeStaff(staffId: String): Flow<OperationsChangeHead> = staffChanges
 }
 
-private class FakeRemoteDataSource : GrpcOperationsPollingRemoteDataSource(
+private class FakeRemoteDataSource(
+    private val pointsDelayMillis: Long = 0,
+) : GrpcOperationsPollingRemoteDataSource(
     grpcClient = ConnectCommunicationClient("http://localhost"),
     session = OperationsSession(OperationsScope()),
 ) {
     var pointsCalls = 0
+    private var activePoints = 0
+    var maxConcurrentPoints = 0
+        private set
     var staffCalls = 0
     var assignmentsCalls = 0
     var instructionsCalls = 0
@@ -146,7 +223,18 @@ private class FakeRemoteDataSource : GrpcOperationsPollingRemoteDataSource(
 
     override suspend fun listPoints(): List<OperationPoint> {
         pointsCalls += 1
-        return emptyList()
+        activePoints += 1
+        if (activePoints > maxConcurrentPoints) {
+            maxConcurrentPoints = activePoints
+        }
+        try {
+            if (pointsDelayMillis > 0) {
+                delay(pointsDelayMillis)
+            }
+            return emptyList()
+        } finally {
+            activePoints -= 1
+        }
     }
 
     override suspend fun listStaff(): List<OperationStaff> {

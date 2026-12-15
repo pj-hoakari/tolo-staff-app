@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
 data class OperationsPageConfig(
@@ -30,6 +34,13 @@ open class GrpcBackedOperationsStreamDataSource(
 ) : OperationsStreamDataSource {
     private val logger = AppLogger.withTag("GrpcBackedOperationsStreamDataSource")
     private val scope = CoroutineScope(SupervisorJob() + coroutineContext)
+    private val refreshStateMutex = Mutex()
+    private var refreshStates = mutableMapOf<String, RefreshState>()
+
+    private class RefreshState {
+        var running: Boolean = false
+        var rerun: Boolean = false
+    }
 
     private val pointsFlow = MutableStateFlow<List<OperationPoint>>(emptyList())
     private val staffFlow = MutableStateFlow<List<OperationStaff>>(emptyList())
@@ -126,6 +137,8 @@ open class GrpcBackedOperationsStreamDataSource(
         globalObserverJob = null
         staffObserverJobs.values.forEach(Job::cancel)
         staffObserverJobs.clear()
+        refreshStates = mutableMapOf()
+        scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
         started = false
     }
 
@@ -144,45 +157,38 @@ open class GrpcBackedOperationsStreamDataSource(
 
     private fun handleGlobalChange(change: OperationsChangeHead) {
         when (change.entityType) {
-            OperationEntityType.POINT -> launchRefresh("global.points") { refreshPoints() }
-            OperationEntityType.STAFF -> launchRefresh("global.staff") { refreshStaff() }
-            OperationEntityType.ASSIGNMENT -> launchRefresh("global.assignments") { refreshAssignments() }
+            OperationEntityType.POINT -> launchRefresh("global.points", "points") { refreshPoints() }
+            OperationEntityType.STAFF -> launchRefresh("global.staff", "staff") { refreshStaff() }
+            OperationEntityType.ASSIGNMENT -> launchRefresh("global.assignments", "assignments") { refreshAssignments() }
+            OperationEntityType.UNKNOWN -> {
+                launchRefresh("global.unknown.points", "points") { refreshPoints() }
+                launchRefresh("global.unknown.staff", "staff") { refreshStaff() }
+                launchRefresh("global.unknown.assignments", "assignments") { refreshAssignments() }
+            }
+
             OperationEntityType.INSTRUCTION,
             OperationEntityType.MESSAGE,
             OperationEntityType.THREAD,
             OperationEntityType.REPORT,
-            -> subscribedStaffIds().forEach { staffId ->
-                launchRefresh("global.staffScoped:$staffId") { refreshStaffScopedNow(staffId) }
-            }
-
-            OperationEntityType.UNKNOWN -> {
-                launchRefresh("global.unknown.points") { refreshPoints() }
-                launchRefresh("global.unknown.staff") { refreshStaff() }
-                launchRefresh("global.unknown.assignments") { refreshAssignments() }
-                subscribedStaffIds().forEach { staffId ->
-                    launchRefresh("global.unknown.staffScoped:$staffId") { refreshStaffScopedNow(staffId) }
-                }
-            }
+            -> Unit
         }
     }
 
     private fun handleStaffChange(staffId: String, change: OperationsChangeHead) {
         when (change.entityType) {
-            OperationEntityType.POINT -> launchRefresh("staff.points") { refreshPoints() }
-            OperationEntityType.STAFF -> launchRefresh("staff.staff") { refreshStaff() }
-            OperationEntityType.ASSIGNMENT -> launchRefresh("staff.assignments") { refreshAssignments() }
             OperationEntityType.INSTRUCTION,
             OperationEntityType.MESSAGE,
             OperationEntityType.THREAD,
             OperationEntityType.REPORT,
-            -> launchRefresh("staff.scoped:$staffId") { refreshStaffScopedNow(staffId) }
-
-            OperationEntityType.UNKNOWN -> {
-                launchRefresh("staff.unknown.points") { refreshPoints() }
-                launchRefresh("staff.unknown.staff") { refreshStaff() }
-                launchRefresh("staff.unknown.assignments") { refreshAssignments() }
-                launchRefresh("staff.unknown.scoped:$staffId") { refreshStaffScopedNow(staffId) }
+            OperationEntityType.UNKNOWN,
+            -> launchRefresh("staff.scoped:$staffId", "staffScoped:$staffId") {
+                refreshStaffScopedNow(staffId)
             }
+
+            OperationEntityType.POINT,
+            OperationEntityType.STAFF,
+            OperationEntityType.ASSIGNMENT,
+            -> Unit
         }
     }
 
@@ -214,14 +220,18 @@ open class GrpcBackedOperationsStreamDataSource(
     }
 
     private fun refreshGlobalData() {
-        launchRefresh("initial.points") { refreshPoints() }
-        launchRefresh("initial.staff") { refreshStaff() }
+        launchRefresh("initial.points", "points") { refreshPoints() }
+        launchRefresh("initial.staff", "staff") { refreshStaff() }
     }
 
     private fun refreshStaffScopedData(currentStaffId: String) {
-        launchRefresh("initial.assignments") { refreshAssignments() }
-        launchRefresh("initial.instructions:$currentStaffId") { refreshRelevantInstructions(currentStaffId) }
-        launchRefresh("initial.threads:$currentStaffId") { refreshThreadsForStaff(currentStaffId) }
+        launchRefresh("initial.assignments", "assignments") { refreshAssignments() }
+        launchRefresh("initial.instructions:$currentStaffId", "instructions:$currentStaffId") {
+            refreshRelevantInstructions(currentStaffId)
+        }
+        launchRefresh("initial.threads:$currentStaffId", "threads:$currentStaffId") {
+            refreshThreadsForStaff(currentStaffId)
+        }
     }
 
     private suspend fun refreshStaffScopedNow(currentStaffId: String) {
@@ -229,8 +239,48 @@ open class GrpcBackedOperationsStreamDataSource(
         refreshThreadsForStaff(currentStaffId)
     }
 
-    private fun launchRefresh(name: String, block: suspend () -> Unit) {
-        scope.launch { safeRefresh(name, block) }
+    private fun launchRefresh(
+        name: String,
+        key: String = name,
+        block: suspend () -> Unit,
+    ) {
+        scope.launch {
+            val state = refreshStateMutex.withLock {
+                refreshStates.getOrPut(key) { RefreshState() }
+            }
+            val shouldStart = refreshStateMutex.withLock {
+                if (state.running) {
+                    state.rerun = true
+                    false
+                } else {
+                    state.running = true
+                    true
+                }
+            }
+            if (!shouldStart) {
+                return@launch
+            }
+            try {
+                do {
+                    refreshStateMutex.withLock { state.rerun = false }
+                    safeRefresh(name, block)
+                } while (refreshStateMutex.withLock {
+                    if (state.rerun) {
+                        true
+                    } else {
+                        state.running = false
+                        false
+                    }
+                })
+            } finally {
+                withContext(NonCancellable) {
+                    refreshStateMutex.withLock {
+                        state.running = false
+                        state.rerun = false
+                    }
+                }
+            }
+        }
     }
 
     private suspend fun safeRefresh(name: String, block: suspend () -> Unit) {
@@ -292,7 +342,9 @@ open class GrpcBackedOperationsStreamDataSource(
     }
 
     private fun refreshThreadMessages(threadId: String) {
-        launchRefresh("threadMessages:$threadId") { refreshThreadMessagesSuspended(threadId) }
+        launchRefresh("threadMessages:$threadId", "threadMessages:$threadId") {
+            refreshThreadMessagesSuspended(threadId)
+        }
     }
 
     private suspend fun refreshThreadMessagesSuspended(threadId: String) {
