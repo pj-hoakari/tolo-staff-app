@@ -60,6 +60,21 @@ class FirestoreOperationsChangeNotifier : OperationsChangeNotifier {
         )
     }
 
+    /**
+     * Emits a periodic refresh while the Firestore listener is unavailable,
+     * mirroring the Android delivery feed's long-poll fallback.
+     */
+    fun onFallbackRefresh() {
+        emit(
+            OperationsChangeHead(
+                version = nextVersion(),
+                entityType = OperationEntityType.UNKNOWN,
+                reason = FALLBACK_REFRESH_REASON,
+                operation = OperationChangeType.UPDATED,
+            )
+        )
+    }
+
     fun onDisconnected() {
         lastLatestDeliveryId = null
         logger.info { "Firestore delivery listener stopped" }
@@ -81,5 +96,6 @@ class FirestoreOperationsChangeNotifier : OperationsChangeNotifier {
         const val CHANGE_BUFFER_CAPACITY = 16
         const val LATEST_DELIVERY_ID_REASON = "firestore.latestDeliveryId"
         const val CONNECTED_REASON = "firestore.connected"
+        const val FALLBACK_REFRESH_REASON = "firestore.fallback"
     }
 }
