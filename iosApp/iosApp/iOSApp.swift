@@ -30,30 +30,35 @@ struct iOSApp: App {
         let info = Bundle.main.infoDictionary ?? [:]
         let environmentId = (info["ToloEnvironmentId"] as? String)?.nilIfBlank ?? "local"
         let stackUrl = (info["ToloStackUrl"] as? String)?.nilIfBlank
-            ?? (info["ToloStagingTenantUrl"] as? String)?.nilIfBlank
         let gatewayUrl = (info["ToloStackGatewayUrl"] as? String)?.nilIfBlank
-            ?? (info["ToloStagingGatewayUrl"] as? String)?.nilIfBlank
         let issuerUrl = (info["ToloStackIssuerUrl"] as? String)?.nilIfBlank
-            ?? (info["ToloStagingIssuerUrl"] as? String)?.nilIfBlank
         let resourceBaseUrl = (info["ToloStackResourceBaseUrl"] as? String)?.nilIfBlank
-            ?? (info["ToloStagingResourceBaseUrl"] as? String)?.nilIfBlank
-        if environmentId == "staging" {
+        switch environmentId {
+        case "staging":
             return EnvironmentCatalog.shared.staging(
                 tenantUrl: stackUrl ?? "",
                 gatewayUrlOverride: gatewayUrl,
                 issuerUrlOverride: issuerUrl,
                 resourceBaseUrlOverride: resourceBaseUrl
             )
-        }
-        if let stackUrl {
-            return EnvironmentCatalog.shared.local(
-                tenantUrl: stackUrl,
-                gatewayUrl: gatewayUrl,
-                issuerUrl: issuerUrl,
-                resourceBaseUrl: resourceBaseUrl
+        case "prod":
+            return EnvironmentCatalog.shared.prod(
+                tenantUrl: stackUrl ?? "",
+                gatewayUrlOverride: gatewayUrl,
+                issuerUrlOverride: issuerUrl,
+                resourceBaseUrlOverride: resourceBaseUrl
             )
+        default:
+            if let stackUrl {
+                return EnvironmentCatalog.shared.local(
+                    tenantUrl: stackUrl,
+                    gatewayUrl: gatewayUrl,
+                    issuerUrl: issuerUrl,
+                    resourceBaseUrl: resourceBaseUrl
+                )
+            }
+            return defaultDeploymentEnvironment()
         }
-        return defaultDeploymentEnvironment()
     }
 }
 

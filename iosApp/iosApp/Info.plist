@@ -14,14 +14,6 @@
 	<string>$(TOLO_STACK_ISSUER_URL)</string>
 	<key>ToloStackResourceBaseUrl</key>
 	<string>$(TOLO_STACK_RESOURCE_BASE_URL)</string>
-	<key>ToloStagingTenantUrl</key>
-	<string>$(TOLO_STAGING_TENANT_URL)</string>
-	<key>ToloStagingGatewayUrl</key>
-	<string>$(TOLO_STAGING_GATEWAY_URL)</string>
-	<key>ToloStagingIssuerUrl</key>
-	<string>$(TOLO_STAGING_ISSUER_URL)</string>
-	<key>ToloStagingResourceBaseUrl</key>
-	<string>$(TOLO_STAGING_RESOURCE_BASE_URL)</string>
 	<key>ToloFirebaseProjectId</key>
 	<string>$(TOLO_FIREBASE_PROJECT_ID)</string>
 	<key>ToloFirebaseAppId</key>

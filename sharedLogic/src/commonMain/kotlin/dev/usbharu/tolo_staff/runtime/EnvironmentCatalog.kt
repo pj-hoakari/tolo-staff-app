@@ -22,7 +22,7 @@ object EnvironmentCatalog {
         gatewayUrlOverride: String? = null,
         issuerUrlOverride: String? = null,
         resourceBaseUrlOverride: String? = null,
-    ): DeploymentEnvironment = DeploymentEnvironment(
+    ): DeploymentEnvironment = remote(
         id = STAGING_ID,
         displayName = "Staging",
         tenantUrl = tenantUrl,
@@ -31,6 +31,37 @@ object EnvironmentCatalog {
         resourceBaseUrlOverride = resourceBaseUrlOverride,
     )
 
+    fun prod(
+        tenantUrl: String,
+        gatewayUrlOverride: String? = null,
+        issuerUrlOverride: String? = null,
+        resourceBaseUrlOverride: String? = null,
+    ): DeploymentEnvironment = remote(
+        id = PROD_ID,
+        displayName = "Production",
+        tenantUrl = tenantUrl,
+        gatewayUrlOverride = gatewayUrlOverride,
+        issuerUrlOverride = issuerUrlOverride,
+        resourceBaseUrlOverride = resourceBaseUrlOverride,
+    )
+
+    private fun remote(
+        id: String,
+        displayName: String,
+        tenantUrl: String,
+        gatewayUrlOverride: String?,
+        issuerUrlOverride: String?,
+        resourceBaseUrlOverride: String?,
+    ): DeploymentEnvironment = DeploymentEnvironment(
+        id = id,
+        displayName = displayName,
+        tenantUrl = tenantUrl,
+        gatewayUrlOverride = gatewayUrlOverride,
+        issuerUrlOverride = issuerUrlOverride,
+        resourceBaseUrlOverride = resourceBaseUrlOverride,
+    )
+
     const val LOCAL_ID = "local"
     const val STAGING_ID = "staging"
+    const val PROD_ID = "prod"
 }

@@ -72,6 +72,18 @@ class StackUrlResolverTest {
     }
 
     @Test
+    fun `resolves a prod URL from its tenant subdomain`() {
+        val environment = EnvironmentCatalog.prod(tenantUrl = "")
+
+        val urls = resolver.resolve("https://acme.example.com", environment)
+
+        assertEquals("acme", urls.tenantSubdomain)
+        assertEquals("https://api.example.com", urls.gatewayUrl)
+        assertEquals("https://auth.example.com", urls.issuerUrl)
+        assertEquals("https://api.example.com", urls.resourceBaseUrl)
+    }
+
+    @Test
     fun `uses the configured resource override for an arbitrary staging URL`() {
         val environment = stagingEnvironment.copy(
             resourceBaseUrlOverride = "https://resource.example.net",

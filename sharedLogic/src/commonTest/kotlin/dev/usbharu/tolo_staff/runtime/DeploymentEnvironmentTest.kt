@@ -6,6 +6,20 @@ import kotlin.test.assertFailsWith
 
 class DeploymentEnvironmentTest {
     @Test
+    fun prodUsesTheRemoteSubdomainStackLayout() {
+        val environment = EnvironmentCatalog.prod("https://test.example.com")
+
+        val urls = environment.resolveUrls()
+
+        assertEquals(EnvironmentCatalog.PROD_ID, environment.id)
+        assertEquals("https://api.example.com", urls.gatewayUrl)
+        assertEquals("https://auth.example.com", urls.issuerUrl)
+        assertEquals("https://api.example.com", urls.resourceBaseUrl)
+        assertEquals(false, environment.singleOriginStack)
+        assertEquals(false, environment.isDebugOnly)
+    }
+
+    @Test
     fun derivesServiceUrlsFromTenantUrl() {
         val environment = DeploymentEnvironment(
             id = "staging",

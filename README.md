@@ -46,6 +46,17 @@ tolo.firebase.authPort=19199
 
 `10.0.2.2` は Android エミュレータから Mac を指す。
 
+### staging / prod
+
+接続先は `TOLO_STACK_URL` / `tolo.stack.url` にテナント URL を設定する。`prod` は `staging` と同じサブドメイン型のスタックとして解決し、Firebase は本番プロジェクトを使う。
+
+```properties
+TOLO_ENVIRONMENT_ID=prod
+TOLO_STACK_URL=https:/$()/<tenant>.<root>
+TOLO_STACK_RESOURCE_BASE_URL=https:/$()/<resource-host>
+TOLO_FIREBASE_USE_EMULATOR=NO
+```
+
 ## テスト
 
 ```bash

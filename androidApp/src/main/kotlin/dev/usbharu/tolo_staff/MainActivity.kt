@@ -41,14 +41,18 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deploymentEnvironment(): DeploymentEnvironment {
-        val stackUrl = BuildConfig.TOLO_STACK_URL.ifBlank { BuildConfig.TOLO_STAGING_TENANT_URL }
-        val gatewayUrl = BuildConfig.TOLO_STACK_GATEWAY_URL.ifBlank { BuildConfig.TOLO_STAGING_GATEWAY_URL }
-        val issuerUrl = BuildConfig.TOLO_STACK_ISSUER_URL.ifBlank { BuildConfig.TOLO_STAGING_ISSUER_URL }
-        val resourceBaseUrl = BuildConfig.TOLO_STACK_RESOURCE_BASE_URL.ifBlank {
-            BuildConfig.TOLO_STAGING_RESOURCE_BASE_URL
-        }
+        val stackUrl = BuildConfig.TOLO_STACK_URL
+        val gatewayUrl = BuildConfig.TOLO_STACK_GATEWAY_URL
+        val issuerUrl = BuildConfig.TOLO_STACK_ISSUER_URL
+        val resourceBaseUrl = BuildConfig.TOLO_STACK_RESOURCE_BASE_URL
         return when (BuildConfig.TOLO_ENVIRONMENT_ID) {
             "staging" -> EnvironmentCatalog.staging(
+                tenantUrl = stackUrl,
+                gatewayUrlOverride = gatewayUrl.ifBlank { null },
+                issuerUrlOverride = issuerUrl.ifBlank { null },
+                resourceBaseUrlOverride = resourceBaseUrl.ifBlank { null },
+            )
+            "prod" -> EnvironmentCatalog.prod(
                 tenantUrl = stackUrl,
                 gatewayUrlOverride = gatewayUrl.ifBlank { null },
                 issuerUrlOverride = issuerUrl.ifBlank { null },
