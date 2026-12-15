@@ -157,19 +157,24 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         if let token = repository.validTenantAccessToken(nowEpochSeconds: Int64(Date().timeIntervalSince1970), leewaySeconds: 30) {
             return token
         }
-        guard let tokens = repository.currentTokens() else {
-            throw OIDCError.sessionExpired
-        }
-        guard let refreshToken = tokens.refreshToken else {
+        guard let tokens = repository.currentTokens(), let refreshToken = tokens.refreshToken else {
+            repository.fail(failure: .sessionExpired)
             throw OIDCError.sessionExpired
         }
         let configuration = try await discoverIfNeeded()
-        let response = try await postToken(configuration.tokenEndpoint, parameters: [
-            "grant_type": "refresh_token",
-            "refresh_token": refreshToken,
-            "client_id": clientId,
-        ])
+        let response: [String: Any]
+        do {
+            response = try await postToken(configuration.tokenEndpoint, parameters: [
+                "grant_type": "refresh_token",
+                "refresh_token": refreshToken,
+                "client_id": clientId,
+            ])
+        } catch {
+            repository.fail(failure: .sessionExpired)
+            throw error
+        }
         guard let tenantToken = response["access_token"] as? String else {
+            repository.fail(failure: .sessionExpired)
             throw OIDCError.invalidResponse
         }
         let now = Int64(Date().timeIntervalSince1970)
@@ -181,9 +186,15 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             subject: tokens.subject
         )
         guard let issuerUrl = currentUrls()?.issuerUrl else {
+            repository.fail(failure: .sessionExpired)
             throw OIDCError.invalidConfiguration
         }
-        try vault.save(refreshed, issuerUrl: issuerUrl)
+        do {
+            try vault.save(refreshed, issuerUrl: issuerUrl)
+        } catch {
+            repository.fail(failure: .sessionExpired)
+            throw error
+        }
         repository.updateTokens(newTokens: refreshed)
         return refreshed.tenantAccessToken
     }
