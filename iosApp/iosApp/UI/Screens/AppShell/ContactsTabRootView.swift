@@ -97,7 +97,7 @@ private struct ContactThreadListView: View {
                 }
             }
 
-            if !state.formerAssignments.isEmpty {
+            if !state.formerAssignments.isEmpty || state.threads.contains(where: \.isFormerAssignment) {
                 Section("旧担当") {
                     ForEach(state.threads.filter(\.isFormerAssignment), id: \.id) { thread in
                         contactThreadRow(thread)
