@@ -302,7 +302,7 @@ class AppShellViewModel(
 
     fun onReportSubmitted() {
         val reportsTab = currentState.reportsTab
-        if (reportsTab.isLoadingReports) {
+        if (reportsTab.isSubmittingReport) {
             return
         }
         val selectedType = reportsTab.reportTypes.firstOrNull { it.id == reportsTab.draft.selectedTypeId } ?: return
@@ -321,8 +321,8 @@ class AppShellViewModel(
         updateState { state ->
             state.copy(
                 reportsTab = state.reportsTab.copy(
-                    isLoadingReports = true,
-                    reportsErrorMessage = null,
+                    isSubmittingReport = true,
+                    reportSubmitErrorMessage = null,
                 ),
                 errorMessage = null,
             )
@@ -371,8 +371,8 @@ class AppShellViewModel(
                             step = ReportFlowStep.TYPE_SELECTION,
                             draft = ReportDraftUiModel(),
                             selectedReport = null,
-                            isLoadingReports = false,
-                            reportsErrorMessage = null,
+                            isSubmittingReport = false,
+                            reportSubmitErrorMessage = null,
                         ),
                         selectedTab = AppTab.CONTACTS,
                         contactsTab = state.contactsTab.copy(
@@ -397,8 +397,8 @@ class AppShellViewModel(
                 updateState { state ->
                     state.copy(
                         reportsTab = state.reportsTab.copy(
-                            isLoadingReports = false,
-                            reportsErrorMessage = throwable.message ?: "報告の送信に失敗しました",
+                            isSubmittingReport = false,
+                            reportSubmitErrorMessage = throwable.message ?: "報告の送信に失敗しました",
                         )
                     )
                 }
@@ -629,7 +629,7 @@ class AppShellViewModel(
         updateState { state ->
             state.copy(
                 reportsTab = state.reportsTab.copy(
-                    isLoadingReports = true,
+                    isLoadingRelatedReports = true,
                     reportsErrorMessage = null,
                 )
             )
@@ -673,7 +673,7 @@ class AppShellViewModel(
                             reportsTab = state.reportsTab.copy(
                                 relatedReports = mergedReports,
                                 selectedReport = selectedReport,
-                                isLoadingReports = false,
+                                isLoadingRelatedReports = false,
                                 reportsErrorMessage = null,
                             ),
                             contactsTab = state.contactsTab.copy(
@@ -689,7 +689,7 @@ class AppShellViewModel(
                 updateState { state ->
                     state.copy(
                         reportsTab = state.reportsTab.copy(
-                            isLoadingReports = false,
+                            isLoadingRelatedReports = false,
                             reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
                         )
                     )
@@ -704,7 +704,7 @@ class AppShellViewModel(
                 updateState { state ->
                     state.copy(
                         reportsTab = state.reportsTab.copy(
-                            isLoadingReports = false,
+                            isLoadingRelatedReports = false,
                             reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
                         )
                     )

@@ -280,7 +280,7 @@ final class SampleViewTests: XCTestCase {
                 step: .typeSelection,
                 relatedReports: [],
                 selectedReport: selectedReport,
-                isLoadingReports: false,
+                isLoadingRelatedReports: false,
                 reportsErrorMessage: nil
             ),
             contactsTab: contactsTab ?? ContactsTabUiState(

@@ -126,7 +126,7 @@ struct ReportsTabRootView: View {
             }
 
             Section("関連報告一覧") {
-                if state.isLoadingReports {
+                if state.isLoadingRelatedReports {
                     ProgressView("関連報告を読み込んでいます")
                 } else if let reportsErrorMessage = state.reportsErrorMessage {
                     Text(reportsErrorMessage)
@@ -239,7 +239,7 @@ struct ReportsTabRootView: View {
                         .buttonStyle(.bordered)
                 }
 
-                if let errorMessage = trimmedText(state.reportsErrorMessage) {
+                if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
                         .font(.subheadline)
                         .foregroundStyle(.red)
@@ -247,7 +247,7 @@ struct ReportsTabRootView: View {
                         .accessibilityIdentifier("report_error_message")
                 }
 
-                if state.isLoadingReports {
+                if state.isSubmittingReport {
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("報告を送信しています")
@@ -261,7 +261,7 @@ struct ReportsTabRootView: View {
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
                     .frame(maxWidth: .infinity)
-                    .disabled(state.isLoadingReports)
+                    .disabled(state.isSubmittingReport)
                     .accessibilityIdentifier("report_draft_submit_button")
             }
             .padding(16)
@@ -292,7 +292,7 @@ struct ReportsTabRootView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
-                if let errorMessage = trimmedText(state.reportsErrorMessage) {
+                if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
                         .font(.subheadline)
                         .foregroundStyle(.red)
@@ -300,13 +300,13 @@ struct ReportsTabRootView: View {
                         .accessibilityIdentifier("report_error_message")
                 }
                 HStack(spacing: 8) {
-                    if state.isLoadingReports {
+                    if state.isSubmittingReport {
                         ProgressView()
                             .accessibilityIdentifier("report_submitting_indicator")
                     }
                     Button("本部へ送信", action: onSubmitted)
                         .buttonStyle(.borderedProminent)
-                        .disabled(state.isLoadingReports)
+                        .disabled(state.isSubmittingReport)
                         .accessibilityIdentifier("report_draft_submit_button")
                 }
             }

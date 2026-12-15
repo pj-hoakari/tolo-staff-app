@@ -127,8 +127,10 @@ data class ReportsTabUiState(
     val step: ReportFlowStep = ReportFlowStep.TYPE_SELECTION,
     val relatedReports: List<RelatedReportUiModel> = emptyList(),
     val selectedReport: ReportDetailUiModel? = null,
-    val isLoadingReports: Boolean = false,
+    val isLoadingRelatedReports: Boolean = false,
     val reportsErrorMessage: String? = null,
+    val isSubmittingReport: Boolean = false,
+    val reportSubmitErrorMessage: String? = null,
 )
 
 data class ContactThreadSummaryUiModel(

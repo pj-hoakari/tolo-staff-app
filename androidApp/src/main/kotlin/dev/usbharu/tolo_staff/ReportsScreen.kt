@@ -66,7 +66,7 @@ internal fun ReportTypeSelectionScreen(
             ScreenHeader("関連報告一覧", "自分が作成した報告と担当に関連する報告を表示します。")
         }
         when {
-            state.isLoadingReports -> item {
+            state.isLoadingRelatedReports -> item {
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator()
@@ -166,7 +166,7 @@ internal fun ReportDraftInputScreen(
                 ToggleRow("位置情報を添付", state.draft.includesLocation, onLocationToggleChanged)
             }
         }
-        if (state.isLoadingReports) {
+        if (state.isSubmittingReport) {
             item {
                 Row(
                     modifier = Modifier.semantics { contentDescription = "report_draft_submitting" },
@@ -181,7 +181,7 @@ internal fun ReportDraftInputScreen(
                 }
             }
         }
-        state.reportsErrorMessage?.takeIf { it.isNotBlank() }?.let { errorMessage ->
+        state.reportSubmitErrorMessage?.takeIf { it.isNotBlank() }?.let { errorMessage ->
             item {
                 Text(
                     text = errorMessage,
@@ -193,7 +193,7 @@ internal fun ReportDraftInputScreen(
         item {
             Button(
                 onClick = onReportSubmitted,
-                enabled = !state.isLoadingReports,
+                enabled = !state.isSubmittingReport,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentDescription = "report_draft_submit_button" }

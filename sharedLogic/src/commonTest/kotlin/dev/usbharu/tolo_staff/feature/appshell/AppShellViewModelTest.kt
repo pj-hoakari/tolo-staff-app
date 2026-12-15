@@ -18,6 +18,7 @@ import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
@@ -697,7 +698,7 @@ class AppShellViewModelTest {
         )
 
         assertEquals("load failed", viewModel.uiState.value.reportsTab.reportsErrorMessage)
-        assertFalse(viewModel.uiState.value.reportsTab.isLoadingReports)
+        assertFalse(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
         viewModel.clear()
     }
 
@@ -1169,7 +1170,7 @@ class AppShellViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals(AppTab.CONTACTS, state.selectedTab)
-        assertEquals(false, state.reportsTab.isLoadingReports)
+        assertEquals(false, state.reportsTab.isLoadingRelatedReports)
         assertEquals(null, state.reportsTab.reportsErrorMessage)
         assertEquals(ReportFlowStep.TYPE_SELECTION, state.reportsTab.step)
         assertEquals(null, state.reportsTab.draft.selectedPlaceId)
@@ -1195,6 +1196,30 @@ class AppShellViewModelTest {
     }
 
     @Test
+    fun `report submission is not blocked while related reports are loading`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reportRepository = FakeReportRepository(observeDelayMillis = 10_000)
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        assertTrue(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
+        assertFalse(viewModel.uiState.value.reportsTab.isSubmittingReport)
+
+        viewModel.onReportTypeSelected("crowding")
+        viewModel.onReportCommentChanged("南口が混雑しています")
+        viewModel.onReportSubmitted()
+
+        assertEquals(1, reportRepository.submittedRequests.size)
+        assertFalse(viewModel.uiState.value.reportsTab.isSubmittingReport)
+        assertTrue(viewModel.uiState.value.reportsTab.isLoadingRelatedReports)
+        viewModel.clear()
+    }
+
+    @Test
     fun `report submission failure surfaces reports error message`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val viewModel = AppShellViewModel(
@@ -1209,8 +1234,9 @@ class AppShellViewModelTest {
         viewModel.onReportSubmitted()
 
         val state = viewModel.uiState.value
-        assertEquals(false, state.reportsTab.isLoadingReports)
-        assertEquals("submit failed", state.reportsTab.reportsErrorMessage)
+        assertEquals(false, state.reportsTab.isLoadingRelatedReports)
+        assertEquals("submit failed", state.reportsTab.reportSubmitErrorMessage)
+        assertEquals(null, state.reportsTab.reportsErrorMessage)
         assertEquals(ReportFlowStep.DRAFT_INPUT, state.reportsTab.step)
         assertEquals("safety", state.reportsTab.draft.selectedTypeId)
         assertEquals(AppTab.HOME, state.selectedTab)
@@ -1442,10 +1468,14 @@ private class FakeReportRepository(
         threadId = "thread-1",
     ),
     private val submitErrorMessage: String? = null,
+    private val observeDelayMillis: Long = 0,
 ) : ReportRepository {
     val submittedRequests = mutableListOf<SubmittedReportRequest>()
 
     override fun observeRelevantReports(currentStaffId: String): Flow<List<RelevantReport>> = flow {
+        if (observeDelayMillis > 0) {
+            delay(observeDelayMillis)
+        }
         errorMessage?.let { error(it) }
         emit(reports)
     }
