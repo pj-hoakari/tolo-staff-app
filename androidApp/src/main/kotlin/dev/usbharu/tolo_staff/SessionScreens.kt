@@ -30,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.di.KoinHelper
@@ -258,6 +260,16 @@ private fun EventSelectionScreen(
                     title = "イベントを選択",
                     description = "担当するイベントを選ぶと、現場の情報を読み込みます。",
                 )
+
+                state.errorMessage?.takeIf(String::isNotBlank)?.let { message ->
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics {
+                            contentDescription = "session_event_selection_error"
+                        },
+                    )
+                }
 
                 LazyColumn(
                     modifier = Modifier.weight(1f),
