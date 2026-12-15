@@ -63,7 +63,7 @@ gitlive-firebase-firestore = { module = "dev.gitlive:firebase-firestore", versio
 gitlive-firebase-auth = { module = "dev.gitlive:firebase-auth", version.ref = "gitliveFirebase" }
 firebase-android-common = { module = "com.google.firebase:firebase-common", version = "21.0.0" }
 firebase-android-firestore = { module = "com.google.firebase:firebase-firestore", version = "25.1.4" }
-firebase-android-bom = { module = "com.google.firebase:firebase-bom", version = "34.15.0" }
+firebase-android-bom = { module = "com.google.firebase:firebase-bom", version = "34.19.0" }
 grpc-protobuf-lite = { module = "io.grpc:grpc-protobuf-lite", version.ref = "grpc" }
 
 [plugins]
