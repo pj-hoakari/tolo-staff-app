@@ -161,7 +161,8 @@ internal fun Reassignment.toOperationAssignment(): OperationAssignment = Operati
     staffId = staffUserId,
     status = when (status) {
         ReassignmentStatus.REASSIGNMENT_STATUS_DIRECTED -> OperationAssignmentStatus.PENDING
-        ReassignmentStatus.REASSIGNMENT_STATUS_APPLIED -> OperationAssignmentStatus.ACTIVE
+        ReassignmentStatus.REASSIGNMENT_STATUS_ACKNOWLEDGED -> OperationAssignmentStatus.EN_ROUTE
+        ReassignmentStatus.REASSIGNMENT_STATUS_ARRIVED -> OperationAssignmentStatus.ACTIVE
         ReassignmentStatus.REASSIGNMENT_STATUS_UNSPECIFIED,
         is ReassignmentStatus.UNRECOGNIZED,
         -> OperationAssignmentStatus.PENDING

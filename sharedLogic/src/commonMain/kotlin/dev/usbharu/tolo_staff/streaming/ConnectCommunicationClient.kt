@@ -81,6 +81,15 @@ private class ConnectStaffCommunicationService(
             StaffMessageInternal.MARSHALLER,
         )
 
+    override suspend fun SendStaffReport(message: SendStaffReportRequest): StaffMessage =
+        rpc.unary(
+            SERVICE,
+            "SendStaffReport",
+            message,
+            SendStaffReportRequestInternal.MARSHALLER,
+            StaffMessageInternal.MARSHALLER,
+        )
+
     override suspend fun ListStaffMessages(message: ListStaffMessagesRequest): ListStaffMessagesResponse =
         rpc.unary(
             SERVICE,
@@ -107,12 +116,21 @@ private class ConnectOperationControlService(
             ReassignmentInternal.MARSHALLER,
         )
 
-    override suspend fun ApplyReassignment(message: ApplyReassignmentRequest): Reassignment =
+    override suspend fun AcknowledgeReassignment(message: AcknowledgeReassignmentRequest): Reassignment =
         rpc.unary(
             SERVICE,
-            "ApplyReassignment",
+            "AcknowledgeReassignment",
             message,
-            ApplyReassignmentRequestInternal.MARSHALLER,
+            AcknowledgeReassignmentRequestInternal.MARSHALLER,
+            ReassignmentInternal.MARSHALLER,
+        )
+
+    override suspend fun ArriveReassignment(message: ArriveReassignmentRequest): Reassignment =
+        rpc.unary(
+            SERVICE,
+            "ArriveReassignment",
+            message,
+            ArriveReassignmentRequestInternal.MARSHALLER,
             ReassignmentInternal.MARSHALLER,
         )
 

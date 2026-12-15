@@ -33,11 +33,23 @@ class GrpcOperationsPollingRemoteDataSourceTest {
     }
 
     @Test
-    fun `reassignment maps applied status to active assignment`() {
+    fun `reassignment maps acknowledged status to en route assignment`() {
         val reassignment = Reassignment {
             reassignmentId = "reassignment-2"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_APPLIED
+            status = ReassignmentStatus.REASSIGNMENT_STATUS_ACKNOWLEDGED
+            target = Reassignment.Target.GatePointId("gate-1")
+        }
+
+        assertEquals(OperationAssignmentStatus.EN_ROUTE, reassignment.toOperationAssignment().status)
+    }
+
+    @Test
+    fun `reassignment maps arrived status to active assignment`() {
+        val reassignment = Reassignment {
+            reassignmentId = "reassignment-2"
+            staffUserId = "tanaka"
+            status = ReassignmentStatus.REASSIGNMENT_STATUS_ARRIVED
             target = Reassignment.Target.GatePointId("gate-1")
         }
 

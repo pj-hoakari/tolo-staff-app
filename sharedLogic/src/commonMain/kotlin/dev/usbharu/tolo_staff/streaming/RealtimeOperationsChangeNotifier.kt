@@ -22,6 +22,7 @@ internal fun RealtimeFeedEvent.toChangeHead(): OperationsChangeHead? = when (thi
         )
 
         is DeliveryPayload.Kind.FlowProposals,
+        is DeliveryPayload.Kind.Reassignment,
         is DeliveryPayload.Kind.LineGuidance,
         null,
         -> null
