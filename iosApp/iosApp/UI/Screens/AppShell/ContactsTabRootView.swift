@@ -352,10 +352,22 @@ struct ThreadMessageBubble: View {
                     Text(message.body)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .foregroundStyle(message.isCurrentUser ? .white : .primary)
+                        .foregroundStyle(
+                            message.isCurrentUser
+                                ? AnyShapeStyle(.white)
+                                : message.isSystemEvent
+                                    ? AnyShapeStyle(.secondary)
+                                    : AnyShapeStyle(.primary)
+                        )
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(message.isCurrentUser ? Color.accentColor : Color.blue.opacity(0.10))
+                                .fill(
+                                    message.isSystemEvent
+                                        ? AnyShapeStyle(Color.secondary.opacity(0.12))
+                                        : message.isCurrentUser
+                                            ? AnyShapeStyle(Color.accentColor)
+                                            : AnyShapeStyle(Color.blue.opacity(0.10))
+                                )
                         )
                 }
 
