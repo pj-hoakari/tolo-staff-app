@@ -205,44 +205,6 @@ internal fun ReportDraftInputScreen(
 }
 
 @Composable
-internal fun ReportPlaceSelectionScreen(
-    state: ReportsTabUiState,
-    onPlaceSelected: (String) -> Unit,
-    onSubmitted: () -> Unit,
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            ScreenHeader("対象場所", "報告対象となる配置場所を選択します。")
-        }
-        items(state.availablePlaces, key = { it.id }) { place ->
-            SectionCard(
-                onClick = { onPlaceSelected(place.id) }
-            ) {
-                Text(place.displayName, fontWeight = FontWeight.SemiBold)
-                place.subtitle?.let {
-                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (state.draft.selectedPlaceId == place.id) {
-                    Text("選択中", color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        }
-        item {
-            Button(
-                onClick = onSubmitted,
-                enabled = state.draft.selectedPlaceId != null,
-            ) {
-                Text("本部へ送信")
-            }
-        }
-    }
-}
-
-@Composable
 internal fun ReportDetailScreen(
     report: ReportDetailUiModel,
     onOpenThread: () -> Unit,
@@ -309,5 +271,4 @@ internal fun reportTitleForStep(step: ReportFlowStep): String =
     when (step) {
         ReportFlowStep.TYPE_SELECTION -> "報告"
         ReportFlowStep.DRAFT_INPUT -> "報告内容入力"
-        ReportFlowStep.PLACE_SELECTION -> "対象場所"
     }

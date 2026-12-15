@@ -18,7 +18,6 @@ internal object AppShellRoutes {
     const val REPORTS_DETAIL = "reports/detail"
     const val REPORTS_THREAD = "reports/thread"
     const val REPORTS_DRAFT = "reports/draft"
-    const val REPORTS_PLACE = "reports/place"
     const val CONTACTS_LIST = "contacts/list"
     const val CONTACTS_TARGET = "contacts/target"
     const val CONTACTS_DETAIL = "contacts/detail"
@@ -53,7 +52,6 @@ internal fun AppShellUiState.navigationRoute(): String =
                 AppShellRoutes.REPORTS_TYPE
             }
             ReportFlowStep.DRAFT_INPUT -> AppShellRoutes.REPORTS_DRAFT
-            ReportFlowStep.PLACE_SELECTION -> AppShellRoutes.REPORTS_PLACE
         }
         AppTab.CONTACTS -> when {
             contactsTab.selectedThread != null -> AppShellRoutes.CONTACTS_DETAIL

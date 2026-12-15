@@ -82,14 +82,6 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onReportLocationToggleChanged(isEnabled: isEnabled)
     }
 
-    func onReportContinueToPlaceSelection() {
-        viewModel.onReportContinueToPlaceSelection()
-    }
-
-    func onReportPlaceSelected(_ placeId: String) {
-        viewModel.onReportPlaceSelected(placeId: placeId)
-    }
-
     func onReportSubmitted() {
         viewModel.onReportSubmitted()
     }

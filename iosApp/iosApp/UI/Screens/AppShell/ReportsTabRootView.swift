@@ -4,7 +4,6 @@ import SharedLogic
 struct ReportsTabRootView: View {
     private enum ReportRoute: Hashable {
         case draft
-        case placeSelection
         case detail
     }
 
@@ -18,8 +17,6 @@ struct ReportsTabRootView: View {
     var onUrgencySelected: (String) -> Void = { _ in }
     var onImageToggleChanged: (Bool) -> Void = { _ in }
     var onLocationToggleChanged: (Bool) -> Void = { _ in }
-    var onContinueToPlaceSelection: () -> Void = {}
-    var onPlaceSelected: (String) -> Void = { _ in }
     var onSubmitted: () -> Void = {}
     var onBack: () -> Void = {}
 
@@ -38,10 +35,6 @@ struct ReportsTabRootView: View {
                     case .draft:
                         reportDraftInput
                             .navigationTitle("報告内容入力")
-                            .navigationBarTitleDisplayMode(.inline)
-                    case .placeSelection:
-                        reportPlaceSelection
-                            .navigationTitle("対象場所")
                             .navigationBarTitleDisplayMode(.inline)
                     case .detail:
                         if let selectedReport = state.selectedReport {
@@ -65,7 +58,7 @@ struct ReportsTabRootView: View {
                 let removedRoutes = navigationRoutes.dropFirst(newValue.count).reversed()
                 for route in removedRoutes {
                     switch route {
-                    case .draft, .placeSelection:
+                    case .draft:
                         onBack()
                     case .detail:
                         onReportDetailClosed()
@@ -83,9 +76,6 @@ struct ReportsTabRootView: View {
             break
         case .draftInput:
             routes.append(.draft)
-        case .placeSelection:
-            routes.append(.draft)
-            routes.append(.placeSelection)
         }
 
         if state.selectedReport != nil {
@@ -226,19 +216,6 @@ struct ReportsTabRootView: View {
                     set: onLocationToggleChanged
                 ))
 
-                if let selectedPlaceName = state.draft.selectedPlaceName,
-                   !selectedPlaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Label(selectedPlaceName, systemImage: "mappin.and.ellipse")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("report_draft_selected_place")
-                }
-
-                if !state.availablePlaces.isEmpty {
-                    Button("対象場所を選ぶ（任意）", action: onContinueToPlaceSelection)
-                        .buttonStyle(.bordered)
-                }
-
                 if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
                         .font(.subheadline)
@@ -269,52 +246,6 @@ struct ReportsTabRootView: View {
         .accessibilityIdentifier("report_draft_input")
     }
 
-    private var reportPlaceSelection: some View {
-        List(state.availablePlaces, id: \.id) { place in
-            Button {
-                onPlaceSelected(place.id)
-            } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(place.displayName)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    if let subtitle = place.subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(minHeight: 44, alignment: .center)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 8) {
-                if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
-                    Text(errorMessage)
-                        .font(.subheadline)
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("report_error_message")
-                }
-                HStack(spacing: 8) {
-                    if state.isSubmittingReport {
-                        ProgressView()
-                            .accessibilityIdentifier("report_submitting_indicator")
-                    }
-                    Button("本部へ送信", action: onSubmitted)
-                        .buttonStyle(.borderedProminent)
-                        .disabled(state.isSubmittingReport)
-                        .accessibilityIdentifier("report_draft_submit_button")
-                }
-            }
-            .padding()
-            .background(.thinMaterial)
-        }
-        .accessibilityIdentifier("report_place_selection")
-    }
 }
 
 private func trimmedText(_ text: String?) -> String? {

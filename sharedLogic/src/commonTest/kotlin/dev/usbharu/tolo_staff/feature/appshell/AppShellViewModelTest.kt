@@ -1173,7 +1173,6 @@ class AppShellViewModelTest {
         assertEquals(false, state.reportsTab.isLoadingRelatedReports)
         assertEquals(null, state.reportsTab.reportsErrorMessage)
         assertEquals(ReportFlowStep.TYPE_SELECTION, state.reportsTab.step)
-        assertEquals(null, state.reportsTab.draft.selectedPlaceId)
         assertEquals("通常", state.reportsTab.draft.urgencyLabel)
         val report = state.reportsTab.relatedReports.single()
         assertEquals("report-created-1", report.reportId)
@@ -1192,6 +1191,7 @@ class AppShellViewModelTest {
         assertTrue(submittedMessage?.body?.contains("南口が混雑しています") == true)
         assertEquals(listOf("staff"), state.contactsTab.threads.map { it.id })
         assertEquals("スタッフ連絡", state.contactsTab.threads.single().title)
+        assertEquals(1, dataSource.refreshCalls)
         viewModel.clear()
     }
 
@@ -1524,6 +1524,8 @@ private class FakeOperationsStreamDataSource(
     val messagesFlow = MutableStateFlow(messages)
     var stopCalls: Int = 0
         private set
+    var refreshCalls: Int = 0
+        private set
 
     override fun observePoints(): Flow<List<OperationPoint>> = pointsFlow
 
@@ -1541,5 +1543,9 @@ private class FakeOperationsStreamDataSource(
 
     override fun stop() {
         stopCalls += 1
+    }
+
+    override suspend fun refreshNow(currentStaffId: String) {
+        refreshCalls += 1
     }
 }

@@ -275,31 +275,6 @@ class AppShellViewModel(
         }
     }
 
-    fun onReportContinueToPlaceSelection() {
-        if (currentState.reportsTab.availablePlaces.isEmpty()) {
-            return
-        }
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(step = ReportFlowStep.PLACE_SELECTION)
-            )
-        }
-    }
-
-    fun onReportPlaceSelected(placeId: String) {
-        val place = currentState.reportsTab.availablePlaces.firstOrNull { it.id == placeId } ?: return
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(
-                    draft = it.reportsTab.draft.copy(
-                        selectedPlaceId = place.id,
-                        selectedPlaceName = place.displayName,
-                    )
-                )
-            )
-        }
-    }
-
     fun onReportSubmitted() {
         val reportsTab = currentState.reportsTab
         if (reportsTab.isSubmittingReport) {
@@ -390,6 +365,15 @@ class AppShellViewModel(
                         errorMessage = null,
                     )
                 }
+                try {
+                    dataSource.refreshNow(currentStaff.staffId)
+                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
+                    logger.warn(throwable) {
+                        "Submitted report but failed to refresh immediately: currentStaffId=${currentStaff.staffId}"
+                    }
+                }
             }.onFailure { throwable ->
                 logger.warn(throwable) {
                     "Failed to submit report: currentStaffId=${currentStaff.staffId}, reportType=${selectedType.id}"
@@ -465,7 +449,6 @@ class AppShellViewModel(
         updateState { state ->
             val reportsTab = state.reportsTab
             val nextStep = when (reportsTab.step) {
-                ReportFlowStep.PLACE_SELECTION -> ReportFlowStep.DRAFT_INPUT
                 ReportFlowStep.DRAFT_INPUT -> ReportFlowStep.TYPE_SELECTION
                 ReportFlowStep.TYPE_SELECTION -> ReportFlowStep.TYPE_SELECTION
             }
@@ -794,17 +777,8 @@ class AppShellViewModel(
                         ),
                         reportsTab = state.reportsTab.copy(
                             reportTypes = snapshot.reportTypes,
-                            availablePlaces = snapshot.reportPlaces,
                             relatedReports = resolvedReports,
                             selectedReport = selectedReport,
-                            draft = state.reportsTab.draft.copy(
-                                selectedPlaceId = state.reportsTab.draft.selectedPlaceId?.takeIf { placeId ->
-                                    snapshot.reportPlaces.any { it.id == placeId }
-                                },
-                                selectedPlaceName = state.reportsTab.draft.selectedPlaceName?.takeIf { placeName ->
-                                    snapshot.reportPlaces.any { it.displayName == placeName }
-                                },
-                            ),
                         ),
                         contactsTab = snapshot.contactsTab.copy(
                             threads = mergeLocalContactThreads(
@@ -880,14 +854,6 @@ class AppShellViewModel(
             ),
             contactsTab = contactModels.contactsTab,
             reportTypes = defaultReportTypes(),
-            reportPlaces = points.map { point ->
-                ContactTargetUiModel(
-                    id = point.pointId,
-                    type = ContactTargetType.PLACE,
-                    displayName = point.name,
-                    subtitle = point.description.ifBlank { null },
-                )
-            },
             instructionDetailsById = instructionModels.detailsById,
             contactDetailsById = contactModels.detailsById,
         )
@@ -1335,7 +1301,6 @@ private data class AppShellSnapshot(
     val instructionsTab: InstructionsTabUiState,
     val contactsTab: ContactsTabUiState,
     val reportTypes: List<ReportTypeUiModel>,
-    val reportPlaces: List<ContactTargetUiModel>,
     val instructionDetailsById: Map<String, InstructionDetailUiModel>,
     val contactDetailsById: Map<String, ContactThreadDetailUiModel>,
 )

@@ -312,7 +312,6 @@ class ToloStaffAndroidContentTest {
                     ),
                     reportsTab = ReportsTabUiState(
                         reportTypes = reportTypes,
-                        availablePlaces = reportPlaces,
                         draft = ReportDraftUiModel(urgencyLabel = "通常"),
                         step = ReportFlowStep.TYPE_SELECTION,
                         relatedReports = listOf(relatedReport),
@@ -435,19 +434,6 @@ class ToloStaffAndroidContentTest {
                 onReportLocationToggleChanged = {
                     state = state.copy(reportsTab = state.reportsTab.copy(draft = state.reportsTab.draft.copy(includesLocation = it)))
                 },
-                onReportContinueToPlaceSelection = {
-                    state = state.copy(
-                        selectedTab = AppTab.REPORTS,
-                        reportsTab = state.reportsTab.copy(step = ReportFlowStep.PLACE_SELECTION),
-                    )
-                },
-                onReportPlaceSelected = {
-                    state = state.copy(
-                        reportsTab = state.reportsTab.copy(
-                            draft = state.reportsTab.draft.copy(selectedPlaceId = it, selectedPlaceName = "南口")
-                        ),
-                    )
-                },
                 onReportSubmitted = {
                     state = state.copy(
                         selectedTab = AppTab.CONTACTS,
@@ -491,7 +477,6 @@ class ToloStaffAndroidContentTest {
                             step = when (state.reportsTab.step) {
                                 ReportFlowStep.TYPE_SELECTION -> ReportFlowStep.TYPE_SELECTION
                                 ReportFlowStep.DRAFT_INPUT -> ReportFlowStep.TYPE_SELECTION
-                                ReportFlowStep.PLACE_SELECTION -> ReportFlowStep.DRAFT_INPUT
                             }
                         )
                     )

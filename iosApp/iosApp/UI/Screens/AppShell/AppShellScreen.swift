@@ -38,8 +38,6 @@ struct AppShellScreen: View {
             onReportUrgencySelected: wrapper.onReportUrgencySelected,
             onReportImageToggleChanged: wrapper.onReportImageToggleChanged,
             onReportLocationToggleChanged: wrapper.onReportLocationToggleChanged,
-            onReportContinueToPlaceSelection: wrapper.onReportContinueToPlaceSelection,
-            onReportPlaceSelected: wrapper.onReportPlaceSelected,
             onReportSubmitted: wrapper.onReportSubmitted,
             onReportBack: wrapper.onReportBack,
             onContactThreadSelected: wrapper.onContactThreadSelected,
@@ -75,8 +73,6 @@ struct AppShellContentView: View {
     var onReportUrgencySelected: (String) -> Void = { _ in }
     var onReportImageToggleChanged: (Bool) -> Void = { _ in }
     var onReportLocationToggleChanged: (Bool) -> Void = { _ in }
-    var onReportContinueToPlaceSelection: () -> Void = {}
-    var onReportPlaceSelected: (String) -> Void = { _ in }
     var onReportSubmitted: () -> Void = {}
     var onReportBack: () -> Void = {}
     var onContactThreadSelected: (String) -> Void = { _ in }
@@ -181,8 +177,6 @@ struct AppShellContentView: View {
                     onUrgencySelected: onReportUrgencySelected,
                     onImageToggleChanged: onReportImageToggleChanged,
                     onLocationToggleChanged: onReportLocationToggleChanged,
-                    onContinueToPlaceSelection: onReportContinueToPlaceSelection,
-                    onPlaceSelected: onReportPlaceSelected,
                     onSubmitted: onReportSubmitted,
                     onBack: onReportBack
                 )

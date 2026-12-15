@@ -34,8 +34,6 @@ fun ToloStaffAndroidApp(
         onReportUrgencySelected = viewModel::onReportUrgencySelected,
         onReportImageToggleChanged = viewModel::onReportImageToggleChanged,
         onReportLocationToggleChanged = viewModel::onReportLocationToggleChanged,
-        onReportContinueToPlaceSelection = viewModel::onReportContinueToPlaceSelection,
-        onReportPlaceSelected = viewModel::onReportPlaceSelected,
         onReportSubmitted = viewModel::onReportSubmitted,
         onReportBack = viewModel::onReportBack,
         onPlacementChangeConfirmed = viewModel::onPlacementChangeConfirmed,

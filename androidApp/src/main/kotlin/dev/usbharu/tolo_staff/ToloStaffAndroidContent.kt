@@ -53,8 +53,6 @@ fun ToloStaffAndroidContent(
     onReportUrgencySelected: (String) -> Unit = {},
     onReportImageToggleChanged: (Boolean) -> Unit = {},
     onReportLocationToggleChanged: (Boolean) -> Unit = {},
-    onReportContinueToPlaceSelection: () -> Unit = {},
-    onReportPlaceSelected: (String) -> Unit = {},
     onReportSubmitted: () -> Unit = {},
     onReportBack: () -> Unit = {},
     onPlacementChangeConfirmed: () -> Unit = {},
@@ -120,9 +118,6 @@ fun ToloStaffAndroidContent(
                         onInstructionDetailClosed()
                     }
                     lastRoute == AppShellRoutes.REPORTS_DRAFT && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
-                        onReportBack()
-                    }
-                    lastRoute == AppShellRoutes.REPORTS_PLACE && currentRoute == AppShellRoutes.REPORTS_DRAFT -> {
                         onReportBack()
                     }
                     lastRoute == AppShellRoutes.REPORTS_DETAIL && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
@@ -274,13 +269,6 @@ fun ToloStaffAndroidContent(
                             onReportSubmitted = onReportSubmitted,
                         )
                     }
-                    composable(AppShellRoutes.REPORTS_PLACE) {
-                        ReportPlaceSelectionScreen(
-                            state = state.reportsTab,
-                            onPlaceSelected = onReportPlaceSelected,
-                            onSubmitted = onReportSubmitted,
-                        )
-                    }
                     composable(AppShellRoutes.CONTACTS_LIST) {
                         ContactThreadListScreen(
                             state = state.contactsTab,
@@ -327,7 +315,6 @@ private fun appBarTitle(
         AppShellRoutes.REPORTS_TYPE -> "報告"
         AppShellRoutes.REPORTS_DETAIL -> "報告詳細"
         AppShellRoutes.REPORTS_DRAFT -> reportTitleForStep(state.reportsTab.step)
-        AppShellRoutes.REPORTS_PLACE -> "対象場所"
         AppShellRoutes.CONTACTS_LIST -> "連絡"
         AppShellRoutes.CONTACTS_TARGET -> "宛先を選択"
         AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title ?: "連絡"

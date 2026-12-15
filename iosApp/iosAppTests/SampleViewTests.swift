@@ -266,13 +266,10 @@ final class SampleViewTests: XCTestCase {
             ),
             reportsTab: ReportsTabUiState(
                 reportTypes: [],
-                availablePlaces: [],
                 draft: ReportDraftUiModel(
                     selectedTypeId: nil,
                     templateText: "",
                     comment: "",
-                    selectedPlaceId: nil,
-                    selectedPlaceName: nil,
                     urgencyLabel: "",
                     includesImage: false,
                     includesLocation: false
