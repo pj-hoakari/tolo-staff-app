@@ -86,6 +86,20 @@ struct AppShellContentView: View {
 
     var body: some View {
         tabContainer
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let errorMessage = state.errorMessage?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !errorMessage.isEmpty {
+                    Text(errorMessage)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Color.red.opacity(0.9))
+                        .accessibilityIdentifier("app_shell_error_banner")
+                }
+            }
     }
 
     private var displayedSelectedTab: AppTab { state.displayedSelectedTab }
@@ -128,7 +142,7 @@ struct AppShellContentView: View {
                 NavigationStack {
                     HomeTabContentView(
                         overview: state.homeOverview,
-                        errorMessage: state.errorMessage,
+                        errorMessage: nil,
                         onOpenInstruction: onHomeInstructionSelected,
                         onOpenReport: onOpenReportFromHome,
                         onOpenContacts: onOpenContactsFromHome

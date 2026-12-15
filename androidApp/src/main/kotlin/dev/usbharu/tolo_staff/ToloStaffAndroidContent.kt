@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +27,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -210,26 +214,42 @@ fun ToloStaffAndroidContent(
                 }
             }
         ) { padding ->
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding),
-                color = MaterialTheme.colorScheme.background
+                    .padding(padding)
             ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = AppShellRoutes.HOME,
+                state.errorMessage?.takeIf { it.isNotBlank() }?.let { errorMessage ->
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 20.dp, vertical = 10.dp)
+                            .semantics { contentDescription = "app_shell_error_banner" }
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    color = MaterialTheme.colorScheme.background
                 ) {
-                    composable(AppShellRoutes.HOME) {
-                        HomeOverviewContent(
-                            overview = state.homeOverview,
-                            errorMessage = state.errorMessage,
-                            isLoading = state.isLoading,
-                            onOpenInstruction = onHomeInstructionSelected,
-                            onOpenReport = { onTabSelected(AppTab.REPORTS) },
-                            onOpenContacts = { onTabSelected(AppTab.CONTACTS) },
-                        )
-                    }
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppShellRoutes.HOME,
+                    ) {
+                        composable(AppShellRoutes.HOME) {
+                            HomeOverviewContent(
+                                overview = state.homeOverview,
+                                errorMessage = null,
+                                isLoading = state.isLoading,
+                                onOpenInstruction = onHomeInstructionSelected,
+                                onOpenReport = { onTabSelected(AppTab.REPORTS) },
+                                onOpenContacts = { onTabSelected(AppTab.CONTACTS) },
+                            )
+                        }
                     composable(AppShellRoutes.INSTRUCTIONS_LIST) {
                         InstructionsListScreen(
                             state = state.instructionsTab,
@@ -296,6 +316,7 @@ fun ToloStaffAndroidContent(
             }
         }
     }
+}
 }
 
 private fun isRootRoute(route: String?): Boolean =
