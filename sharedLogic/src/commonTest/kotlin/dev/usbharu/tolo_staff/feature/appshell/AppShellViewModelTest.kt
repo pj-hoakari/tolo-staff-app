@@ -671,6 +671,22 @@ class AppShellViewModelTest {
     }
 
     @Test
+    fun `clearing the view model stops the shared stream data source`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource()
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher,
+        )
+
+        viewModel.clear()
+
+        assertEquals(1, dataSource.stopCalls)
+    }
+
+    @Test
     fun `related report loading failure updates error state`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val viewModel = AppShellViewModel(
@@ -1476,6 +1492,8 @@ private class FakeOperationsStreamDataSource(
     private val instructionsFlow = MutableStateFlow(instructions)
     val threadsFlow = MutableStateFlow(threads)
     val messagesFlow = MutableStateFlow(messages)
+    var stopCalls: Int = 0
+        private set
 
     override fun observePoints(): Flow<List<OperationPoint>> = pointsFlow
 
@@ -1491,5 +1509,7 @@ private class FakeOperationsStreamDataSource(
 
     override fun start() = Unit
 
-    override fun stop() = Unit
+    override fun stop() {
+        stopCalls += 1
+    }
 }

@@ -70,6 +70,7 @@ class SessionViewModel(
         loadJob?.cancel()
         tenantResolved = false
         loadedSubject = null
+        operationsSession.clear()
         updateState {
             it.copy(
                 phase = SessionPhase.TENANT_INPUT,
@@ -196,6 +197,7 @@ class SessionViewModel(
                     AuthPhase.ERROR,
                     -> {
                         loadedSubject = null
+                        operationsSession.clearAuth()
                         if (currentState.phase != SessionPhase.TENANT_INPUT) {
                             updateState {
                                 it.copy(
@@ -262,13 +264,18 @@ class SessionViewModel(
                     logger.info {
                         "Stack changed; discarding the previous session: previousIssuer=${previousUrls.issuerUrl}, issuer=${urls.issuerUrl}"
                     }
-                    operationsSession.clearEvent()
-                    operationsSession.updateTenantAccessToken("")
-                    operationsSession.updateEventAccessToken("")
+                    operationsSession.clear()
                     authRepository.logout()
                 }
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
+                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
+                    logger.info {
+                        "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
+                    }
+                    operationsSession.clear()
+                    authRepository.logout()
+                }
                 operationsSession.bindTenant(tenant.tenantId)
                 updateState {
                     it.copy(
@@ -280,12 +287,6 @@ class SessionViewModel(
                 }
                 logger.info {
                     "Resolved tenant: environment=${environment.id}, subdomain=${tenant.subdomain}, tenantId=${tenant.tenantId}, gateway=${urls.gatewayUrl}, issuer=${urls.issuerUrl}"
-                }
-                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
-                    logger.info {
-                        "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
-                    }
-                    authRepository.logout()
                 }
                 onTenantResolved()
             } catch (cancellation: kotlinx.coroutines.CancellationException) {

@@ -620,6 +620,7 @@ class AppShellViewModel(
         overviewJob?.cancel()
         staffSessionJob?.cancel()
         reportLoadJob?.cancel()
+        dataSource.stop()
         super.clear()
     }
 

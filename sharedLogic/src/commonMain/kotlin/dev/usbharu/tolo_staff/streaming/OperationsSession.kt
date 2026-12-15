@@ -27,7 +27,11 @@ class OperationsSession(
     fun bindTenant(tenantId: String) {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         val previous = _scope.value
-        _scope.value = previous.copy(tenantId = tenantId)
+        _scope.value = if (previous.tenantId != tenantId) {
+            OperationsScope(tenantId = tenantId)
+        } else {
+            previous.copy(tenantId = tenantId)
+        }
         logger.info { "Bound tenant session: tenantId=$tenantId, previousTenantId=${previous.tenantId}" }
     }
 
@@ -75,7 +79,27 @@ class OperationsSession(
             venueName = "",
             eventStartsAtIso = "",
             eventEndsAtIso = "",
+            accessToken = "",
         )
         logger.info { "Cleared operations event: tenantId=${previous.tenantId}" }
+    }
+
+    fun clearAuth() {
+        val previous = _scope.value
+        _scope.value = previous.copy(
+            eventId = "",
+            eventName = "",
+            venueName = "",
+            eventStartsAtIso = "",
+            eventEndsAtIso = "",
+            accessToken = "",
+            tenantAccessToken = "",
+        )
+        logger.info { "Cleared operations auth scope: tenantId=${previous.tenantId}, eventId=${previous.eventId}" }
+    }
+
+    fun clear() {
+        _scope.value = OperationsScope()
+        logger.info { "Cleared operations session scope" }
     }
 }

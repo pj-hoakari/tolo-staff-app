@@ -66,6 +66,7 @@ class RealtimeDeliveryFeed constructor(
     private val deviceId: String = Uuid.random().toString(),
     private val retryDelay: kotlin.time.Duration = 5.seconds,
     private val foregroundFlow: Flow<Boolean> = flowOf(true),
+    private val scopedDeliveryCoordination: ((OperationsScope) -> DeliveryCoordinationService)? = null,
 ) {
     constructor(
         realtime: RealtimeFetchService,
@@ -130,6 +131,7 @@ class RealtimeDeliveryFeed constructor(
         }
 
     private fun boundEvents(scope: OperationsScope): Flow<RealtimeFeedEvent> = channelFlow {
+        val connectionCoordination = scopedDeliveryCoordination?.invoke(scope) ?: deliveryCoordination
         var reportedState: Boolean? = null
         suspend fun reportForegroundState(foreground: Boolean) {
             if (reportedState == foreground) {
@@ -137,7 +139,7 @@ class RealtimeDeliveryFeed constructor(
             }
             try {
                 reportConnectionState(
-                    deliveryCoordination = deliveryCoordination,
+                    deliveryCoordination = connectionCoordination,
                     scope = scope,
                     deviceId = deviceId,
                     connected = foreground,
@@ -223,7 +225,7 @@ class RealtimeDeliveryFeed constructor(
                 reportingJob?.cancelAndJoin()
                 runCatching {
                     reportConnectionState(
-                        deliveryCoordination = deliveryCoordination,
+                        deliveryCoordination = connectionCoordination,
                         scope = scope,
                         deviceId = deviceId,
                         connected = false,

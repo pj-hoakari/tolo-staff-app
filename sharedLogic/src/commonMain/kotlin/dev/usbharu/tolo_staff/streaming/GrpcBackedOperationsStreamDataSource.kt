@@ -3,6 +3,7 @@ package dev.usbharu.tolo_staff.streaming
 import dev.usbharu.tolo_staff.logging.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -33,7 +34,8 @@ open class GrpcBackedOperationsStreamDataSource(
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : OperationsStreamDataSource {
     private val logger = AppLogger.withTag("GrpcBackedOperationsStreamDataSource")
-    private val scope = CoroutineScope(SupervisorJob() + coroutineContext)
+    private val workerContext: CoroutineContext = coroutineContext
+    private var scope = CoroutineScope(SupervisorJob() + coroutineContext)
     private val refreshStateMutex = Mutex()
     private var refreshStates = mutableMapOf<String, RefreshState>()
 
@@ -121,6 +123,7 @@ open class GrpcBackedOperationsStreamDataSource(
             return
         }
         started = true
+        scope = CoroutineScope(SupervisorJob() + workerContext)
         logger.info { "Starting Connect-backed operations stream" }
         refreshGlobalData()
         globalObserverJob = scope.launch {
@@ -138,7 +141,7 @@ open class GrpcBackedOperationsStreamDataSource(
         staffObserverJobs.values.forEach(Job::cancel)
         staffObserverJobs.clear()
         refreshStates = mutableMapOf()
-        scope.coroutineContext[Job]?.children?.forEach { it.cancel() }
+        scope.cancel()
         started = false
     }
 
