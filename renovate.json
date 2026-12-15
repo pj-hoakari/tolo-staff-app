@@ -2,5 +2,28 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>pj-hoakari/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "Look up Maven dependencies via Google's Maven Central mirror to avoid Maven Central rate limiting",
+      "matchDatasources": ["maven"],
+      "matchDepTypes": ["dependencies"],
+      "registryUrls": [
+        "https://maven-central.storage-download.googleapis.com/maven2/",
+        "https://dl.google.com/android/maven2/",
+        "https://redirector.kotlinlang.org/maven/kxrpc-grpc/"
+      ]
+    },
+    {
+      "description": "Look up Gradle plugins via Google's Maven Central mirror, Google Maven and the Gradle Plugin Portal",
+      "matchDatasources": ["maven"],
+      "matchDepTypes": ["plugin"],
+      "registryUrls": [
+        "https://maven-central.storage-download.googleapis.com/maven2/",
+        "https://dl.google.com/android/maven2/",
+        "https://redirector.kotlinlang.org/maven/kxrpc-grpc/",
+        "https://plugins.gradle.org/m2/"
+      ]
+    }
   ]
 }
