@@ -335,17 +335,6 @@ class AppShellViewModel(
                 )
             }.onSuccess { submittedReport ->
                 val threadId = submittedReport.threadId.ifBlank { STAFF_CONVERSATION_THREAD_ID }
-                val submittedThread = ContactThreadDetailUiModel(
-                    id = threadId,
-                    title = STAFF_CONVERSATION_TITLE,
-                    target = ContactTargetUiModel(
-                        id = threadId,
-                        type = ContactTargetType.HEADQUARTERS,
-                        displayName = "全スタッフ",
-                        subtitle = "本部"
-                    ),
-                    canReply = true,
-                )
                 val reportUiModel = RelatedReportUiModel(
                     reportId = submittedReport.reportId,
                     threadId = threadId,
@@ -357,6 +346,17 @@ class AppShellViewModel(
                     targetLabel = "全スタッフ",
                     timeLabel = submittedReport.createdAtLabel,
                     isAuthoredByCurrentStaff = true,
+                )
+                val submittedThread = buildRelatedReportContactThread(reportUiModel).copy(
+                    id = threadId,
+                    title = STAFF_CONVERSATION_TITLE,
+                    target = ContactTargetUiModel(
+                        id = threadId,
+                        type = ContactTargetType.HEADQUARTERS,
+                        displayName = "全スタッフ",
+                        subtitle = "本部"
+                    ),
+                    canReply = true,
                 )
                 localCreatedReports = mergeRelatedReports(localCreatedReports, listOf(reportUiModel))
                 localCreatedContactThreads = localCreatedContactThreads + (threadId to submittedThread)
