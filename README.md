@@ -1,35 +1,64 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# ToloStaff
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+Android / iOS のスタッフアプリ（Kotlin Multiplatform）。
 
-* [/sharedLogic](./sharedLogic/src) is for the code that will be shared between app targets in the project.
-  The most important subfolder is [commonMain](./sharedLogic/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+## ローカル起動
 
-* [/sharedUI](./sharedUI/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./sharedUI/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./sharedUI/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./sharedUI/src/jvmMain/kotlin)
-    folder is the appropriate location.
+`tolo` リポジトリでスタックを起動する。
 
-### Running the apps
+```bash
+cd ../tolo
+task local:up
+task local:status
+```
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+`task local:status` に出る URL を各プラットフォームの設定に使う。URL は起動ごとに変わる。
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+### iOS
 
-### Running tests
+`iosApp/Configuration/Config.local.xcconfig`（git 管理外）に書く。
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+```properties
+TOLO_ENVIRONMENT_ID=local
+TOLO_STACK_URL=https:/$()/<tunnel-host>
+TOLO_STACK_RESOURCE_BASE_URL=https:/$()/api.example.com
+TOLO_FIREBASE_USE_EMULATOR=YES
+TOLO_FIREBASE_EMULATOR_HOST=127.0.0.1
+TOLO_FIREBASE_FIRESTORE_PORT=18181
+TOLO_FIREBASE_AUTH_PORT=19199
+```
 
-- Android tests: `./gradlew :sharedUI:testAndroidHostTest :sharedLogic:testAndroidHostTest`
-- iOS tests: `./gradlew :sharedLogic:iosSimulatorArm64Test`
+Xcode で `iosApp/iosApp.xcodeproj` を開いて実行する。`127.0.0.1` は iOS シミュレータ用。実機では Mac の LAN IP を指定する。
 
----
+### Android
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+`local.properties` に書く。
+
+```properties
+tolo.environmentId=local
+tolo.stack.url=https\://<tunnel-host>
+tolo.stack.resourceBaseUrl=https\://api.example.com
+tolo.firebase.useEmulator=YES
+tolo.firebase.emulatorHost=10.0.2.2
+tolo.firebase.firestorePort=18181
+tolo.firebase.authPort=19199
+```
+
+`10.0.2.2` は Android エミュレータから Mac を指す。
+
+### staging / prod
+
+接続先は `TOLO_STACK_URL` / `tolo.stack.url` にテナント URL を設定する。`prod` は `staging` と同じサブドメイン型のスタックとして解決し、Firebase は本番プロジェクトを使う。
+
+```properties
+TOLO_ENVIRONMENT_ID=prod
+TOLO_STACK_URL=https:/$()/<tenant>.<root>
+TOLO_STACK_RESOURCE_BASE_URL=https:/$()/<resource-host>
+TOLO_FIREBASE_USE_EMULATOR=NO
+```
+
+## テスト
+
+```bash
+./gradlew :sharedLogic:testAndroidHostTest :sharedLogic:iosSimulatorArm64Test
+```

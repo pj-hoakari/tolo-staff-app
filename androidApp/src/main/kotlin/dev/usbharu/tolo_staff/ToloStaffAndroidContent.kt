@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddComment
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -65,6 +66,7 @@ fun ToloStaffAndroidContent(
     onContactDraftChanged: (String) -> Unit = {},
     onContactSendClicked: () -> Unit = {},
     onCurrentStaffSelected: (String) -> Unit = {},
+    onLogout: () -> Unit = {},
 ) {
     MaterialTheme {
         val navController = rememberNavController()
@@ -157,6 +159,14 @@ fun ToloStaffAndroidContent(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
                             }
+                        }
+                    },
+                    actions = {
+                        IconButton(onClick = onLogout) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = "ログアウト",
+                            )
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(

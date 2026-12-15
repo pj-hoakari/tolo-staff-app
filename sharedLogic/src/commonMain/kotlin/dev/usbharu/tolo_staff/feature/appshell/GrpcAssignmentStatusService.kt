@@ -2,25 +2,17 @@ package dev.usbharu.tolo_staff.feature.appshell
 
 import com.google.protobuf.kotlin.invoke
 import dev.usbharu.tolo_staff.logging.AppLogger
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
+import dev.usbharu.tolo_staff.streaming.OperationsSession
 import tolo.operation.v1.ApplyReassignmentRequest
 import tolo.operation.v1.invoke
 
 class GrpcAssignmentStatusService(
-    private val grpcClient: GrpcCommunicationClient,
-    private val eventId: String = "",
-    private val tenantId: String = "",
+    private val grpcClient: ConnectCommunicationClient,
+    private val session: OperationsSession,
 ) : AssignmentStatusService {
     private val logger = AppLogger.withTag("GrpcAssignmentStatusService")
-
-    init {
-        if (eventId.isBlank() || tenantId.isBlank()) {
-            logger.warn {
-                "Operations scope is not configured: eventIdBlank=${eventId.isBlank()}, tenantIdBlank=${tenantId.isBlank()}"
-            }
-        }
-    }
 
     override suspend fun updateStatus(assignId: String, status: OperationAssignmentStatus) {
         logger.trace { "updateStatus started: assignId=$assignId, status=$status" }
@@ -30,11 +22,18 @@ class GrpcAssignmentStatusService(
             }
             return
         }
+        val scope = session.current
+        if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
+            logger.warn {
+                "Skipping assignment status update because the operations session is not bound: assignId=$assignId"
+            }
+            return
+        }
         grpcClient.operationControlService.ApplyReassignment(
             ApplyReassignmentRequest {
                 reassignmentId = assignId
-                this.eventId = this@GrpcAssignmentStatusService.eventId
-                this.tenantId = this@GrpcAssignmentStatusService.tenantId
+                this.eventId = scope.eventId
+                this.tenantId = scope.tenantId
             }
         )
         logger.info { "updateStatus completed: assignId=$assignId, status=$status" }

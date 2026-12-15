@@ -2,8 +2,8 @@ package dev.usbharu.tolo_staff.feature.contactchat
 
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.CurrentStaffMember
+import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
-import dev.usbharu.tolo_staff.streaming.MockCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.isUnknown
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,7 +16,7 @@ import kotlin.coroutines.CoroutineContext
 
 class ContactChatViewModel(
     private val service: ContactChatService,
-    private val currentStaffSession: CurrentStaffSession = MockCurrentStaffSession(),
+    private val currentStaffSession: CurrentStaffSession = AuthenticatedCurrentStaffSession(),
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel<ContactChatUiState, Unit>(
     initialState = ContactChatUiState(isLoading = true),

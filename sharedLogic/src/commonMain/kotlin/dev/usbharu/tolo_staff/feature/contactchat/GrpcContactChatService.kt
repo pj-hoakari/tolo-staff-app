@@ -2,14 +2,12 @@ package dev.usbharu.tolo_staff.feature.contactchat
 
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
 import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 class GrpcContactChatService(
     private val dataSource: OperationsStreamDataSource,
-    grpcClient: GrpcCommunicationClient,
 ) : ContactChatService {
     private val logger = AppLogger.withTag("GrpcContactChatService")
     private val writer = GrpcContactChatWriter()
@@ -54,8 +52,8 @@ class GrpcContactChatService(
     }
 
     override suspend fun sendSimpleMessage(roomId: String, currentStaffId: String, text: String) {
-        logger.info { "Sending chat message via gRPC: roomId=$roomId, currentStaffId=$currentStaffId, textLength=${text.length}" }
+        logger.info { "Sending chat message via Connect: roomId=$roomId, currentStaffId=$currentStaffId, textLength=${text.length}" }
         writer.sendSimpleMessage(roomId, currentStaffId, text)
-        logger.info { "Sent chat message via gRPC: roomId=$roomId, currentStaffId=$currentStaffId" }
+        logger.info { "Sent chat message via Connect: roomId=$roomId, currentStaffId=$currentStaffId" }
     }
 }

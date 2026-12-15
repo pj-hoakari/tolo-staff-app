@@ -1,4 +1,3 @@
-import MapKit
 import SwiftUI
 import SharedLogic
 
@@ -171,38 +170,6 @@ private struct EventTimeChip: View {
 private struct HomePlacementMapCard: View {
     let overview: AppShellHomeOverview
 
-    @State private var position: MapCameraPosition = .automatic
-
-    private static let fallbackCoordinate = CLLocationCoordinate2D(
-        latitude: 35.6895,
-        longitude: 139.6917
-    )
-
-    private var coordinate: CLLocationCoordinate2D {
-        guard overview.mapState.latitude != 0 || overview.mapState.longitude != 0 else {
-            return Self.fallbackCoordinate
-        }
-        return CLLocationCoordinate2D(
-            latitude: overview.mapState.latitude,
-            longitude: overview.mapState.longitude
-        )
-    }
-
-    private var region: MKCoordinateRegion {
-        let minimumSpan: CLLocationDegrees = 0.005
-        return MKCoordinateRegion(
-            center: coordinate,
-            span: MKCoordinateSpan(
-                latitudeDelta: max(overview.mapState.latitudeDelta, minimumSpan),
-                longitudeDelta: max(overview.mapState.longitudeDelta, minimumSpan)
-            )
-        )
-    }
-
-    private var mapFingerprint: String {
-        "\(overview.mapState.latitude):\(overview.mapState.longitude):\(overview.mapState.latitudeDelta):\(overview.mapState.longitudeDelta)"
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("app_shell_home_placement_card_title", systemImage: "mappin.and.ellipse")
@@ -215,27 +182,12 @@ private struct HomePlacementMapCard: View {
                     .bold()
                     .foregroundStyle(.primary)
 
-                Text(overview.placementDetail)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                if !overview.placementDetail.isEmpty {
+                    Text(overview.placementDetail)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
             }
-
-            Map(position: $position) {
-                Marker(overview.mapState.venueName, coordinate: coordinate)
-            }
-            .frame(minHeight: 180)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .allowsHitTesting(false)
-            .onAppear {
-                position = .region(region)
-            }
-            .onChange(of: mapFingerprint) { _, _ in
-                position = .region(region)
-            }
-
-            Text(overview.mapState.venueName)
-                .font(.body)
-                .foregroundStyle(.secondary)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

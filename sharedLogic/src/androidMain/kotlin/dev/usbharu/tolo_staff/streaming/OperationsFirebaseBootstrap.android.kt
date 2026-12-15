@@ -11,20 +11,19 @@ import dev.usbharu.tolo_staff.logging.AppLogger
 actual class OperationsFirebaseBootstrap {
     private val logger = AppLogger.withTag("OperationsFirebaseBootstrap")
 
-    actual fun initialize(context: Any?) {
+    actual fun initialize(context: Any?, config: OperationsStreamingConfig) {
         if (Firebase.apps(context).isNotEmpty()) {
             logger.debug { "Firebase initialization skipped because an app already exists" }
             return
         }
 
-        val config = OperationsFirebaseRuntime.streamingConfig
         Firebase.initialize(
             context = context,
             options = FirebaseOptions(
-                applicationId = "1:1234567890:tolostaff:streaming",
-                apiKey = "fake-api-key",
+                applicationId = config.applicationId,
+                apiKey = config.apiKey,
                 projectId = config.projectId,
-                gcmSenderId = "1234567890",
+                gcmSenderId = config.senderId,
             )
         )
         if (config.enabled) {
@@ -34,7 +33,9 @@ actual class OperationsFirebaseBootstrap {
                 "Configured Firebase emulators during bootstrap: host=${config.host}, firestorePort=${config.port}, authPort=${config.authPort}, projectId=${config.projectId}"
             }
         } else {
-            logger.info { "Firestore emulator bootstrap skipped because streaming is disabled" }
+            logger.info {
+                "Configured Firebase for ${config.projectId} without emulators (appId=${config.applicationId})"
+            }
         }
     }
 }

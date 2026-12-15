@@ -108,7 +108,7 @@ open class GrpcBackedOperationsStreamDataSource(
             return
         }
         started = true
-        logger.info { "Starting gRPC-backed operations stream" }
+        logger.info { "Starting Connect-backed operations stream" }
         refreshGlobalData()
         globalObserverJob = scope.launch {
             changeNotifier.observeGlobal().collect { change ->
@@ -129,7 +129,7 @@ open class GrpcBackedOperationsStreamDataSource(
     }
 
     override fun stop() {
-        logger.info { "Stopping gRPC-backed operations stream" }
+        logger.info { "Stopping Connect-backed operations stream" }
         globalObserverJob?.cancel()
         globalObserverJob = null
         staffObserverJobs.values.forEach(Job::cancel)

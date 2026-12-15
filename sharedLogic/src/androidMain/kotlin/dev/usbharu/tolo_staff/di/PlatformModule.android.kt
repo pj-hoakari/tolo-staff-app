@@ -1,7 +1,8 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.FirestoreLatestDeliveryIds
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
+import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryFeed
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryRepository
 import dev.usbharu.tolo_staff.streaming.RealtimeFeedEvent
@@ -18,14 +19,14 @@ import org.koin.dsl.module
 actual fun platformModule(): Module = module {
     includes(grpcOperationsModule(changeNotifier = { RealtimeOperationsChangeNotifier(get<SharedFlow<RealtimeFeedEvent>>()) }))
     single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
-    single<SharedFlow<RealtimeFeedEvent>>(createdAtStart = true) {
-        val client = get<GrpcCommunicationClient>()
+    single<SharedFlow<RealtimeFeedEvent>> {
+        val client = get<ConnectCommunicationClient>()
         RealtimeDeliveryFeed(
             realtime = client.realtimeFetchService,
             deliveryCoordination = client.deliveryCoordinationService,
-            scope = get(),
+            scope = get<OperationsSession>().current,
             latestDeliveryIds = FirestoreLatestDeliveryIds(client.realtimeFetchService)::observe,
         ).events().shareIn(get(), SharingStarted.Eagerly)
     }
-    single(createdAtStart = true) { RealtimeDeliveryRepository(events = get<SharedFlow<RealtimeFeedEvent>>(), scope = get()) }
+    single { RealtimeDeliveryRepository(events = get<SharedFlow<RealtimeFeedEvent>>(), scope = get()) }
 }

@@ -1,6 +1,5 @@
 package dev.usbharu.tolo_staff.feature.contactchat
 
-import dev.usbharu.tolo_staff.streaming.GrpcCommunicationClient
 import dev.usbharu.tolo_staff.streaming.OperationAssignment
 import dev.usbharu.tolo_staff.streaming.OperationInstruction
 import dev.usbharu.tolo_staff.streaming.OperationMessage
@@ -72,7 +71,6 @@ class GrpcContactChatServiceTest {
                     ),
                 ),
             ),
-            grpcClient = GrpcCommunicationClient(host = "127.0.0.1", port = 1),
         )
 
         val rooms = service.observeRooms(currentStaffId = "tanaka").first()

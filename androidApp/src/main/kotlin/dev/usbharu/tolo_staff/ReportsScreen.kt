@@ -38,13 +38,24 @@ internal fun ReportTypeSelectionScreen(
         item {
             ScreenHeader("報告", "本部へ送る報告種別を選択します。")
         }
-        items(state.reportTypes, key = { it.id }) { reportType ->
-            SectionCard(
-                onClick = { onTypeSelected(reportType.id) },
-                contentDescription = "report_type_${reportType.id}",
-            ) {
-                Text(reportType.title, fontWeight = FontWeight.SemiBold)
-                Text(reportType.detailText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (state.reportTypes.isEmpty()) {
+            item {
+                SectionCard {
+                    Text(
+                        "報告機能は現在利用できません",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            items(state.reportTypes, key = { it.id }) { reportType ->
+                SectionCard(
+                    onClick = { onTypeSelected(reportType.id) },
+                    contentDescription = "report_type_${reportType.id}",
+                ) {
+                    Text(reportType.title, fontWeight = FontWeight.SemiBold)
+                    Text(reportType.detailText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         item {

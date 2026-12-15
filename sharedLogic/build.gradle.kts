@@ -43,23 +43,29 @@ kotlin {
             implementation(project.dependencies.platform(libs.firebase.android.bom.get()))
             implementation(libs.gitlive.firebase.firestore)
             implementation(libs.gitlive.firebase.auth)
-            implementation(libs.grpc.protobuf.lite)
+            implementation(libs.ktor.client.okhttp)
         }
         commonMain.dependencies {
             implementation(libs.koin.core)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.ktor.client.core)
+            // Required by the generated service interfaces and the kotlinx-rpc
+            // compiler plugin. RPC calls themselves go through Connect instead.
             api(libs.kotlinx.rpc.grpc.core)
             api(libs.kotlinx.rpc.protobuf.core)
-            implementation(libs.kotlinx.rpc.grpc.client)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
             implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.ktor.client.mock)
+        }
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
         jvmMain.dependencies {
-            implementation(libs.grpc.netty)
+            implementation(libs.ktor.client.okhttp)
         }
     }
 }
@@ -70,6 +76,10 @@ rpc {
 
 
 configurations.configureEach {
+    // kotlinx-rpc-grpc-core is only needed for the generated service
+    // descriptors. Its transport shim pulls io.grpc/grpc-okhttp (JVM/Android)
+    // and the native gRPC implementation (iOS); Connect replaces that transport.
+    exclude(group = "org.jetbrains.kotlinx", module = "kotlinx-rpc-grpc-core-shim")
     if (
         name == "androidCompileClasspath" ||
         name == "androidRuntimeClasspath" ||
