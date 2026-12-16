@@ -32,7 +32,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
             reassignmentId = "reassignment-1"
             eventId = "event-1"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_DIRECTED
+            status = ReassignmentStatus.DIRECTED
             target = Reassignment.Target.ObservationPointId("point-1")
         }
 
@@ -49,7 +49,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val reassignment = Reassignment {
             reassignmentId = "reassignment-2"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_ACKNOWLEDGED
+            status = ReassignmentStatus.ACKNOWLEDGED
             target = Reassignment.Target.GatePointId("gate-1")
         }
 
@@ -61,7 +61,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val reassignment = Reassignment {
             reassignmentId = "reassignment-2"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_ARRIVED
+            status = ReassignmentStatus.ARRIVED
             target = Reassignment.Target.GatePointId("gate-1")
         }
 
@@ -76,7 +76,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val reassignment = Reassignment {
             reassignmentId = "reassignment-3"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_DIRECTED
+            status = ReassignmentStatus.DIRECTED
             target = Reassignment.Target.Anchor(
                 GraphAnchor {
                     target = GraphAnchor.Target.PointId("point-2")
@@ -92,7 +92,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val reassignment = Reassignment {
             reassignmentId = "reassignment-4"
             staffUserId = "tanaka"
-            status = ReassignmentStatus.REASSIGNMENT_STATUS_DIRECTED
+            status = ReassignmentStatus.DIRECTED
             target = Reassignment.Target.Anchor(
                 GraphAnchor {
                     target = GraphAnchor.Target.RouteId("route-1")
@@ -109,13 +109,13 @@ class GrpcOperationsPollingRemoteDataSourceTest {
             messageId = "message-1"
             eventId = "event-1"
             senderUserId = "headquarters"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "列整理を開始\nAゲート前に誘導してください"
             sentAt = Timestamp {
                 seconds = 1_750_324_800L
                 nanos = 123_000_000
             }
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL
+            kind = StaffMessageKind.NORMAL
         }
 
         val mapped = message.toOperationInstruction(staffIds = listOf("tanaka"))
@@ -136,7 +136,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val message = StaffMessage {
             messageId = "message-2"
             senderUserId = "headquarters"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "配置を確認してください"
             sentAt = Timestamp { seconds = 1_750_324_800L }
         }
@@ -152,7 +152,7 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val message = StaffMessage {
             messageId = "message-3"
             senderUserId = "sato"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "巡回を開始します"
         }
 
@@ -170,10 +170,10 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val message = StaffMessage {
             messageId = "report-1"
             senderUserId = "tanaka"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "混雑報告\n南口が混雑"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
-            priority = ReportPriority.REPORT_PRIORITY_HIGH
+            kind = StaffMessageKind.REPORT
+            priority = ReportPriority.HIGH
         }
 
         assertNull(message.toOperationInstructionOrNull(staffIds = listOf("tanaka")))
@@ -184,17 +184,17 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         val reportMessage = StaffMessage {
             messageId = "report-1"
             senderUserId = "tanaka"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "混雑報告\n南口が混雑"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
+            kind = StaffMessageKind.REPORT
             sentAt = Timestamp { seconds = 1_750_324_800L }
         }
         val plainMessage = StaffMessage {
             messageId = "message-1"
             senderUserId = "sato"
-            audience = Audience.AUDIENCE_STAFF
+            audience = Audience.STAFF
             body = "配置につきました"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL
+            kind = StaffMessageKind.NORMAL
             sentAt = Timestamp { seconds = 1_750_324_900L }
         }
 
@@ -258,12 +258,12 @@ class GrpcOperationsPollingRemoteDataSourceTest {
             Membership {
                 userId = "tanaka"
                 displayName = "田中"
-                tenantRole = Role.ROLE_STAFF
+                tenantRole = Role.STAFF
             },
             Membership {
                 userId = "sato"
                 displayName = ""
-                tenantRole = Role.ROLE_OWNER
+                tenantRole = Role.OWNER
             },
         )
         val assignments = listOf(

@@ -16,7 +16,7 @@ class FirestoreTokenIssuer(
 ) {
     suspend fun issue(eventId: String): FirestoreAuthToken {
         require(eventId.isNotBlank()) { "eventId must not be blank" }
-        val response = realtime.IssueFirestoreToken(
+        val response = realtime.issueFirestoreToken(
             IssueFirestoreTokenRequest { this.eventId = eventId },
         )
         return FirestoreAuthToken(

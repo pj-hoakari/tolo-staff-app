@@ -13,12 +13,13 @@ kotlin {
     }
 }
 configurations.configureEach {
-    // Firebase Firestore pulls grpc-okhttp 1.62.2 while kotlinx-rpc brings
-    // grpc-core 1.79.0. Align all io.grpc modules to avoid NoSuchMethodError
-    // when Firestore opens its watch stream.
+    // Firebase Firestore pulls an older grpc-okhttp while kotlinx-rpc and the
+    // explicit grpc protobuf dependency use the catalog version. Align all
+    // io.grpc modules to avoid NoSuchMethodError when Firestore opens its
+    // watch stream.
     resolutionStrategy.eachDependency {
         if (requested.group == "io.grpc") {
-            useVersion("1.79.0")
+            useVersion(libs.versions.grpc.get())
         }
     }
 }
@@ -46,7 +47,11 @@ dependencies {
 
 android {
     namespace = "dev.usbharu.tolo_staff"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.usbharu.tolo_staff"

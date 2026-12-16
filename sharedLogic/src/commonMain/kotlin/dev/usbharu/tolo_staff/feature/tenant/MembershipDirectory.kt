@@ -35,7 +35,7 @@ class GrpcMembershipDirectory(
     private val logger = AppLogger.withTag("GrpcMembershipDirectory")
 
     override suspend fun getMyMembership(): TenantMembership = try {
-        val response = grpcClient.relationAdminService.GetMyMembership(GetMyMembershipRequest {})
+        val response = grpcClient.relationAdminService.getMyMembership(GetMyMembershipRequest {})
         response.membership.toTenantMembership(source = "GetMyMembership")
     } catch (failure: ConnectRpcException) {
         if (failure.code != UNIMPLEMENTED_CODE) {
@@ -50,7 +50,7 @@ class GrpcMembershipDirectory(
     private suspend fun getMyMembershipByListingSelf(): TenantMembership {
         val subject = currentSubject()?.takeIf(String::isNotBlank)
             ?: error("Cannot resolve the current membership without an authenticated subject")
-        val response = grpcClient.relationAdminService.ListMemberships(
+        val response = grpcClient.relationAdminService.listMemberships(
             ListMembershipsRequest { filter = ListMembershipsRequest.Filter.UserId(subject) }
         )
         val membership = response.memberships.firstOrNull { it.userId == subject }
@@ -76,9 +76,9 @@ internal fun Membership.toTenantMembership(): TenantMembership = TenantMembershi
     userId = userId,
     tenantId = tenantId,
     tenantRole = when (tenantRole) {
-        Role.ROLE_OWNER -> TenantRole.OWNER
-        Role.ROLE_STAFF -> TenantRole.STAFF
-        Role.ROLE_ADMIN -> TenantRole.ADMIN
+        Role.OWNER -> TenantRole.OWNER
+        Role.STAFF -> TenantRole.STAFF
+        Role.ADMIN -> TenantRole.ADMIN
         else -> TenantRole.UNKNOWN
     },
     displayName = displayName,

@@ -233,10 +233,10 @@ class RealtimeDeliveryFeed constructor(
             }
             var longPoll = trigger is DeliveryFetchTrigger.Fallback
             while (targetLatest == null || cursor != targetLatest) {
-                val response = realtime.FetchDeliveries(
+                val response = realtime.fetchDeliveries(
                     FetchDeliveriesRequest {
                         eventId = scope.eventId
-                        resumeAfterDeliveryId = cursor
+                        resumeAfterDeliveryId = cursor.orEmpty()
                         if (longPoll && longPollTimeout > 0u) {
                             longPollTimeoutSeconds = longPollTimeout
                         }

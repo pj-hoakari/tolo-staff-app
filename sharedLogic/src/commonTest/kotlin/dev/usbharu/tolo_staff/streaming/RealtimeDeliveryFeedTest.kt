@@ -59,7 +59,7 @@ class RealtimeDeliveryFeedTest {
     fun `fetches deliveries after each notified id and decodes payloads`() = runTest {
         val realtime = FakeRealtime(
             pages = mapOf(
-                null to page("d2", envelope("d1", "first"), envelope("d2", "second")),
+                "" to page("d2", envelope("d1", "first"), envelope("d2", "second")),
                 "d2" to page("d3", envelope("d3", "third")),
             )
         )
@@ -75,19 +75,19 @@ class RealtimeDeliveryFeedTest {
             listOf("first", "second", "third"),
             deliveries.map { (it.payload.kind as DeliveryPayload.Kind.StaffMessage).value.body },
         )
-        assertEquals(listOf(null, "d2"), realtime.cursors)
+        assertEquals(listOf("", "d2"), realtime.cursors)
         assertEquals(listOf(true, false), coordination.requests.map { it.connected })
         assertTrue(coordination.requests.all { it.userId == "staff-user-1" && it.tenantId == scope.tenantId })
     }
 
     @Test
     fun `stops paging when notified id is not addressed to the staff`() = runTest {
-        val realtime = FakeRealtime(pages = mapOf(null to page("d1", envelope("d1", "first"))))
+        val realtime = FakeRealtime(pages = mapOf("" to page("d1", envelope("d1", "first"))))
 
         val deliveries = feed(realtime, FakeCoordination(), flowOf("d1", "d9")).events().toList().deliveries()
 
         assertEquals(listOf("d1"), deliveries.map { it.deliveryId })
-        assertEquals(listOf(null, "d1"), realtime.cursors)
+        assertEquals(listOf("", "d1"), realtime.cursors)
     }
 
     @Test
@@ -113,7 +113,7 @@ class RealtimeDeliveryFeedTest {
                 "",
                 DeliveryPayload {
                     kind = DeliveryPayload.Kind.StaffMessage(
-                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL }
+                        StaffMessage { kind = StaffMessageKind.NORMAL }
                     )
                 },
             )
@@ -124,7 +124,7 @@ class RealtimeDeliveryFeedTest {
                 "",
                 DeliveryPayload {
                     kind = DeliveryPayload.Kind.StaffMessage(
-                        StaffMessage { kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT }
+                        StaffMessage { kind = StaffMessageKind.REPORT }
                     )
                 },
             )
@@ -176,7 +176,7 @@ class RealtimeDeliveryFeedTest {
     @Test
     fun `delivery fetching continues when reporting connected fails`() = runTest {
         val realtime = FakeRealtime(
-            pages = mapOf(null to page("d1", envelope("d1", "first")))
+            pages = mapOf("" to page("d1", envelope("d1", "first")))
         )
         val coordination = FakeCoordination(failConnected = true)
 
@@ -204,7 +204,7 @@ class RealtimeDeliveryFeedTest {
         val events = feed(realtime, coordination, flowOf("d1", "d2")).events().toList()
 
         assertEquals(listOf("d1", "d2"), events.deliveries().map { it.deliveryId })
-        assertEquals(listOf(null, "d1", "d1"), realtime.cursors)
+        assertEquals(listOf("", "d1", "d1"), realtime.cursors)
     }
 
     @Test
@@ -215,7 +215,7 @@ class RealtimeDeliveryFeedTest {
             payload = kotlinx.io.bytestring.ByteString(byteArrayOf(0x7f.toByte(), 0x7f.toByte(), 0x7f.toByte()))
         }
         val realtime = FakeRealtime(
-            pages = mapOf(null to page("d2", malformed, envelope("d2", "good")))
+            pages = mapOf("" to page("d2", malformed, envelope("d2", "good")))
         )
 
         val events = feed(realtime, FakeCoordination(), flowOf("d2")).events().toList()
@@ -247,7 +247,7 @@ class RealtimeDeliveryFeedTest {
         val events = feed.events().take(2).toList()
 
         assertEquals(listOf("d1"), events.deliveries().map { it.deliveryId })
-        assertEquals(listOf(null, 3u), realtime.longPollTimeouts)
+        assertEquals(listOf(0u, 3u), realtime.longPollTimeouts)
         assertEquals(listOf(true, false), coordination.requests.map { it.connected })
     }
 
@@ -315,36 +315,36 @@ class RealtimeDeliveryFeedTest {
     )
 
     private class FakeRealtime(
-        private val pages: Map<String?, FetchDeliveriesResponse>,
+        private val pages: Map<String, FetchDeliveriesResponse>,
     ) : RealtimeFetchService {
-        val cursors = mutableListOf<String?>()
-        val longPollTimeouts = mutableListOf<UInt?>()
+        val cursors = mutableListOf<String>()
+        val longPollTimeouts = mutableListOf<UInt>()
 
-        override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
+        override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
             cursors += message.resumeAfterDeliveryId
             longPollTimeouts += message.longPollTimeoutSeconds
-            return pages[message.resumeAfterDeliveryId] ?: page(message.resumeAfterDeliveryId.orEmpty())
+            return pages[message.resumeAfterDeliveryId] ?: page(message.resumeAfterDeliveryId)
         }
 
-        override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+        override suspend fun issueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
             error("not used")
     }
 
     private class SequenceRealtime(
         private val responses: ArrayDeque<Result<FetchDeliveriesResponse>>,
     ) : RealtimeFetchService {
-        val cursors = mutableListOf<String?>()
-        val longPollTimeouts = mutableListOf<UInt?>()
+        val cursors = mutableListOf<String>()
+        val longPollTimeouts = mutableListOf<UInt>()
 
-        override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
+        override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
             cursors += message.resumeAfterDeliveryId
             longPollTimeouts += message.longPollTimeoutSeconds
             val result = responses.removeFirstOrNull()
-                ?: return page(message.resumeAfterDeliveryId.orEmpty())
+                ?: return page(message.resumeAfterDeliveryId)
             return result.getOrThrow()
         }
 
-        override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+        override suspend fun issueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
             error("not used")
     }
 
@@ -353,7 +353,7 @@ class RealtimeDeliveryFeedTest {
     ) : DeliveryCoordinationService {
         val requests = mutableListOf<UpdateConnectionStateRequest>()
 
-        override suspend fun UpdateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
+        override suspend fun updateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
             requests += message
             if (failConnected && message.connected) {
                 error("connection state unavailable")
@@ -361,10 +361,10 @@ class RealtimeDeliveryFeedTest {
             return UpdateConnectionStateResponse {}
         }
 
-        override suspend fun RequestProposalDelivery(message: RequestProposalDeliveryRequest): RequestProposalDeliveryResponse =
+        override suspend fun requestProposalDelivery(message: RequestProposalDeliveryRequest): RequestProposalDeliveryResponse =
             error("not used")
 
-        override suspend fun RecordFeedbackValues(message: RecordFeedbackValuesRequest): RecordFeedbackValuesResponse =
+        override suspend fun recordFeedbackValues(message: RecordFeedbackValuesRequest): RecordFeedbackValuesResponse =
             error("not used")
     }
 }

@@ -64,7 +64,7 @@ open class ConnectCommunicationClient private constructor(
 private class ConnectStaffCommunicationService(
     private val rpc: ConnectRpcClient,
 ) : StaffCommunicationService {
-    override suspend fun SendStaffMessage(message: SendStaffMessageRequest): StaffMessage =
+    override suspend fun sendStaffMessage(message: SendStaffMessageRequest): StaffMessage =
         rpc.unary(
             SERVICE,
             "SendStaffMessage",
@@ -73,7 +73,7 @@ private class ConnectStaffCommunicationService(
             StaffMessageInternal.MARSHALLER,
         )
 
-    override suspend fun RevokeStaffMessage(message: RevokeStaffMessageRequest): RevokeStaffMessageResponse =
+    override suspend fun revokeStaffMessage(message: RevokeStaffMessageRequest): RevokeStaffMessageResponse =
         rpc.unary(
             SERVICE,
             "RevokeStaffMessage",
@@ -82,7 +82,7 @@ private class ConnectStaffCommunicationService(
             RevokeStaffMessageResponseInternal.MARSHALLER,
         )
 
-    override suspend fun ShareGuidanceInfo(message: ShareGuidanceInfoRequest): StaffMessage =
+    override suspend fun shareGuidanceInfo(message: ShareGuidanceInfoRequest): StaffMessage =
         rpc.unary(
             SERVICE,
             "ShareGuidanceInfo",
@@ -91,7 +91,7 @@ private class ConnectStaffCommunicationService(
             StaffMessageInternal.MARSHALLER,
         )
 
-    override suspend fun SendStaffReport(message: SendStaffReportRequest): StaffMessage =
+    override suspend fun sendStaffReport(message: SendStaffReportRequest): StaffMessage =
         rpc.unary(
             SERVICE,
             "SendStaffReport",
@@ -100,7 +100,7 @@ private class ConnectStaffCommunicationService(
             StaffMessageInternal.MARSHALLER,
         )
 
-    override suspend fun ListStaffMessages(message: ListStaffMessagesRequest): ListStaffMessagesResponse =
+    override suspend fun listStaffMessages(message: ListStaffMessagesRequest): ListStaffMessagesResponse =
         rpc.unary(
             SERVICE,
             "ListStaffMessages",
@@ -117,7 +117,7 @@ private class ConnectStaffCommunicationService(
 private class ConnectOperationControlService(
     private val rpc: ConnectRpcClient,
 ) : OperationControlService {
-    override suspend fun DirectReassignment(message: DirectReassignmentRequest): Reassignment =
+    override suspend fun directReassignment(message: DirectReassignmentRequest): Reassignment =
         rpc.unary(
             SERVICE,
             "DirectReassignment",
@@ -126,7 +126,7 @@ private class ConnectOperationControlService(
             ReassignmentInternal.MARSHALLER,
         )
 
-    override suspend fun AcknowledgeReassignment(message: AcknowledgeReassignmentRequest): Reassignment =
+    override suspend fun acknowledgeReassignment(message: AcknowledgeReassignmentRequest): Reassignment =
         rpc.unary(
             SERVICE,
             "AcknowledgeReassignment",
@@ -135,7 +135,7 @@ private class ConnectOperationControlService(
             ReassignmentInternal.MARSHALLER,
         )
 
-    override suspend fun ArriveReassignment(message: ArriveReassignmentRequest): Reassignment =
+    override suspend fun arriveReassignment(message: ArriveReassignmentRequest): Reassignment =
         rpc.unary(
             SERVICE,
             "ArriveReassignment",
@@ -144,7 +144,7 @@ private class ConnectOperationControlService(
             ReassignmentInternal.MARSHALLER,
         )
 
-    override suspend fun ListReassignments(message: ListReassignmentsRequest): ListReassignmentsResponse =
+    override suspend fun listReassignments(message: ListReassignmentsRequest): ListReassignmentsResponse =
         rpc.unary(
             SERVICE,
             "ListReassignments",
@@ -161,7 +161,7 @@ private class ConnectOperationControlService(
 private class ConnectDeliveryCoordinationService(
     private val rpc: ConnectRpcClient,
 ) : DeliveryCoordinationService {
-    override suspend fun RequestProposalDelivery(
+    override suspend fun requestProposalDelivery(
         message: RequestProposalDeliveryRequest,
     ): RequestProposalDeliveryResponse = rpc.unary(
         SERVICE,
@@ -171,7 +171,7 @@ private class ConnectDeliveryCoordinationService(
         RequestProposalDeliveryResponseInternal.MARSHALLER,
     )
 
-    override suspend fun RecordFeedbackValues(
+    override suspend fun recordFeedbackValues(
         message: RecordFeedbackValuesRequest,
     ): RecordFeedbackValuesResponse = rpc.unary(
         SERVICE,
@@ -181,7 +181,7 @@ private class ConnectDeliveryCoordinationService(
         RecordFeedbackValuesResponseInternal.MARSHALLER,
     )
 
-    override suspend fun UpdateConnectionState(
+    override suspend fun updateConnectionState(
         message: UpdateConnectionStateRequest,
     ): UpdateConnectionStateResponse = rpc.unary(
         SERVICE,
@@ -199,7 +199,7 @@ private class ConnectDeliveryCoordinationService(
 private class ConnectDigestService(
     private val rpc: ConnectRpcClient,
 ) : DigestService {
-    override suspend fun GetHistoryDigest(message: GetHistoryDigestRequest): HistoryDigest =
+    override suspend fun getHistoryDigest(message: GetHistoryDigestRequest): HistoryDigest =
         rpc.unary(
             SERVICE,
             "GetHistoryDigest",
@@ -216,7 +216,7 @@ private class ConnectDigestService(
 private class ConnectRealtimeFetchService(
     private val rpc: ConnectRpcClient,
 ) : RealtimeFetchService {
-    override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
+    override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
         rpc.unary(
             SERVICE,
             "FetchDeliveries",
@@ -225,7 +225,7 @@ private class ConnectRealtimeFetchService(
             FetchDeliveriesResponseInternal.MARSHALLER,
         )
 
-    override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
+    override suspend fun issueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse =
         rpc.unary(
             SERVICE,
             "IssueFirestoreToken",
@@ -242,7 +242,7 @@ private class ConnectRealtimeFetchService(
 private class ConnectTenantService(
     private val rpc: ConnectRpcClient,
 ) : TenantService {
-    override suspend fun StartTenantRegistration(
+    override suspend fun startTenantRegistration(
         message: StartTenantRegistrationRequest,
     ): StartTenantRegistrationResponse = rpc.unary(
         SERVICE,
@@ -252,7 +252,7 @@ private class ConnectTenantService(
         StartTenantRegistrationResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ClaimTenantOwnership(
+    override suspend fun claimTenantOwnership(
         message: ClaimTenantOwnershipRequest,
     ): ClaimTenantOwnershipResponse = rpc.unary(
         SERVICE,
@@ -262,7 +262,7 @@ private class ConnectTenantService(
         ClaimTenantOwnershipResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ResolveTenantSubdomain(
+    override suspend fun resolveTenantSubdomain(
         message: ResolveTenantSubdomainRequest,
     ): ResolveTenantSubdomainResponse = rpc.unary(
         SERVICE,
@@ -272,7 +272,7 @@ private class ConnectTenantService(
         ResolveTenantSubdomainResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ChangeTenantContract(
+    override suspend fun changeTenantContract(
         message: ChangeTenantContractRequest,
     ): ChangeTenantContractResponse = rpc.unary(
         SERVICE,
@@ -282,7 +282,7 @@ private class ConnectTenantService(
         ChangeTenantContractResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ArchiveTenant(message: ArchiveTenantRequest): ArchiveTenantResponse =
+    override suspend fun archiveTenant(message: ArchiveTenantRequest): ArchiveTenantResponse =
         rpc.unary(
             SERVICE,
             "ArchiveTenant",
@@ -291,7 +291,7 @@ private class ConnectTenantService(
             ArchiveTenantResponseInternal.MARSHALLER,
         )
 
-    override suspend fun CreateEvent(message: CreateEventRequest): CreateEventResponse =
+    override suspend fun createEvent(message: CreateEventRequest): CreateEventResponse =
         rpc.unary(
             SERVICE,
             "CreateEvent",
@@ -300,7 +300,7 @@ private class ConnectTenantService(
             CreateEventResponseInternal.MARSHALLER,
         )
 
-    override suspend fun TransitionEventStatus(
+    override suspend fun transitionEventStatus(
         message: TransitionEventStatusRequest,
     ): TransitionEventStatusResponse = rpc.unary(
         SERVICE,
@@ -310,7 +310,7 @@ private class ConnectTenantService(
         TransitionEventStatusResponseInternal.MARSHALLER,
     )
 
-    override suspend fun UpdateEvent(message: UpdateEventRequest): UpdateEventResponse =
+    override suspend fun updateEvent(message: UpdateEventRequest): UpdateEventResponse =
         rpc.unary(
             SERVICE,
             "UpdateEvent",
@@ -319,7 +319,7 @@ private class ConnectTenantService(
             UpdateEventResponseInternal.MARSHALLER,
         )
 
-    override suspend fun GetEvent(message: GetEventRequest): GetEventResponse =
+    override suspend fun getEvent(message: GetEventRequest): GetEventResponse =
         rpc.unary(
             SERVICE,
             "GetEvent",
@@ -328,7 +328,7 @@ private class ConnectTenantService(
             GetEventResponseInternal.MARSHALLER,
         )
 
-    override suspend fun ListEvents(message: ListEventsRequest): ListEventsResponse =
+    override suspend fun listEvents(message: ListEventsRequest): ListEventsResponse =
         rpc.unary(
             SERVICE,
             "ListEvents",
@@ -345,7 +345,7 @@ private class ConnectTenantService(
 private class ConnectRelationAdminService(
     private val rpc: ConnectRpcClient,
 ) : RelationAdminService {
-    override suspend fun CreateTenantInvitation(
+    override suspend fun createTenantInvitation(
         message: CreateTenantInvitationRequest,
     ): CreateTenantInvitationResponse = rpc.unary(
         SERVICE,
@@ -355,7 +355,7 @@ private class ConnectRelationAdminService(
         CreateTenantInvitationResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ListTenantInvitations(
+    override suspend fun listTenantInvitations(
         message: ListTenantInvitationsRequest,
     ): ListTenantInvitationsResponse = rpc.unary(
         SERVICE,
@@ -365,7 +365,7 @@ private class ConnectRelationAdminService(
         ListTenantInvitationsResponseInternal.MARSHALLER,
     )
 
-    override suspend fun RevokeTenantInvitation(
+    override suspend fun revokeTenantInvitation(
         message: RevokeTenantInvitationRequest,
     ): RevokeTenantInvitationResponse = rpc.unary(
         SERVICE,
@@ -375,7 +375,7 @@ private class ConnectRelationAdminService(
         RevokeTenantInvitationResponseInternal.MARSHALLER,
     )
 
-    override suspend fun AcceptTenantInvitation(
+    override suspend fun acceptTenantInvitation(
         message: AcceptTenantInvitationRequest,
     ): AcceptTenantInvitationResponse = rpc.unary(
         SERVICE,
@@ -385,7 +385,7 @@ private class ConnectRelationAdminService(
         AcceptTenantInvitationResponseInternal.MARSHALLER,
     )
 
-    override suspend fun AddTenantMember(
+    override suspend fun addTenantMember(
         message: AddTenantMemberRequest,
     ): AddTenantMemberResponse = rpc.unary(
         SERVICE,
@@ -395,7 +395,7 @@ private class ConnectRelationAdminService(
         AddTenantMemberResponseInternal.MARSHALLER,
     )
 
-    override suspend fun ChangeTenantRole(
+    override suspend fun changeTenantRole(
         message: ChangeTenantRoleRequest,
     ): ChangeTenantRoleResponse = rpc.unary(
         SERVICE,
@@ -405,7 +405,7 @@ private class ConnectRelationAdminService(
         ChangeTenantRoleResponseInternal.MARSHALLER,
     )
 
-    override suspend fun GrantEventRole(
+    override suspend fun grantEventRole(
         message: GrantEventRoleRequest,
     ): GrantEventRoleResponse = rpc.unary(
         SERVICE,
@@ -415,7 +415,7 @@ private class ConnectRelationAdminService(
         GrantEventRoleResponseInternal.MARSHALLER,
     )
 
-    override suspend fun RevokeRole(message: RevokeRoleRequest): RevokeRoleResponse =
+    override suspend fun revokeRole(message: RevokeRoleRequest): RevokeRoleResponse =
         rpc.unary(
             SERVICE,
             "RevokeRole",
@@ -424,7 +424,7 @@ private class ConnectRelationAdminService(
             RevokeRoleResponseInternal.MARSHALLER,
         )
 
-    override suspend fun ListMemberships(message: ListMembershipsRequest): ListMembershipsResponse =
+    override suspend fun listMemberships(message: ListMembershipsRequest): ListMembershipsResponse =
         rpc.unary(
             SERVICE,
             "ListMemberships",
@@ -433,7 +433,7 @@ private class ConnectRelationAdminService(
             ListMembershipsResponseInternal.MARSHALLER,
         )
 
-    override suspend fun GetMyMembership(message: GetMyMembershipRequest): GetMyMembershipResponse =
+    override suspend fun getMyMembership(message: GetMyMembershipRequest): GetMyMembershipResponse =
         rpc.unary(
             SERVICE,
             "GetMyMembership",
@@ -450,7 +450,7 @@ private class ConnectRelationAdminService(
 private class ConnectGraphAuthoringService(
     private val rpc: ConnectRpcClient,
 ) : GraphAuthoringService {
-    override suspend fun SaveGraph(message: SaveGraphRequest): GraphMeta =
+    override suspend fun saveGraph(message: SaveGraphRequest): GraphMeta =
         rpc.unary(
             SERVICE,
             "SaveGraph",
@@ -459,7 +459,7 @@ private class ConnectGraphAuthoringService(
             GraphMetaInternal.MARSHALLER,
         )
 
-    override suspend fun MapObservationPoint(message: MapObservationPointRequest): MapObservationPointResponse =
+    override suspend fun mapObservationPoint(message: MapObservationPointRequest): MapObservationPointResponse =
         rpc.unary(
             SERVICE,
             "MapObservationPoint",
@@ -468,7 +468,7 @@ private class ConnectGraphAuthoringService(
             MapObservationPointResponseInternal.MARSHALLER,
         )
 
-    override suspend fun AddQrLocation(message: AddQrLocationRequest): AddQrLocationResponse =
+    override suspend fun addQrLocation(message: AddQrLocationRequest): AddQrLocationResponse =
         rpc.unary(
             SERVICE,
             "AddQrLocation",
@@ -477,7 +477,7 @@ private class ConnectGraphAuthoringService(
             AddQrLocationResponseInternal.MARSHALLER,
         )
 
-    override suspend fun UpdateQrLocation(message: UpdateQrLocationRequest): UpdateQrLocationResponse =
+    override suspend fun updateQrLocation(message: UpdateQrLocationRequest): UpdateQrLocationResponse =
         rpc.unary(
             SERVICE,
             "UpdateQrLocation",
@@ -486,7 +486,7 @@ private class ConnectGraphAuthoringService(
             UpdateQrLocationResponseInternal.MARSHALLER,
         )
 
-    override suspend fun RemoveQrLocation(message: RemoveQrLocationRequest): RemoveQrLocationResponse =
+    override suspend fun removeQrLocation(message: RemoveQrLocationRequest): RemoveQrLocationResponse =
         rpc.unary(
             SERVICE,
             "RemoveQrLocation",
@@ -495,7 +495,7 @@ private class ConnectGraphAuthoringService(
             RemoveQrLocationResponseInternal.MARSHALLER,
         )
 
-    override suspend fun SaveGuideMapLayout(message: SaveGuideMapLayoutRequest): GraphMeta =
+    override suspend fun saveGuideMapLayout(message: SaveGuideMapLayoutRequest): GraphMeta =
         rpc.unary(
             SERVICE,
             "SaveGuideMapLayout",
@@ -504,7 +504,7 @@ private class ConnectGraphAuthoringService(
             GraphMetaInternal.MARSHALLER,
         )
 
-    override suspend fun GetGraph(message: GetGraphRequest): GetGraphResponse =
+    override suspend fun getGraph(message: GetGraphRequest): GetGraphResponse =
         rpc.unary(
             SERVICE,
             "GetGraph",
@@ -513,7 +513,7 @@ private class ConnectGraphAuthoringService(
             GetGraphResponseInternal.MARSHALLER,
         )
 
-    override suspend fun PublishRevision(message: PublishRevisionRequest): GraphMeta =
+    override suspend fun publishRevision(message: PublishRevisionRequest): GraphMeta =
         rpc.unary(
             SERVICE,
             "PublishRevision",
@@ -522,7 +522,7 @@ private class ConnectGraphAuthoringService(
             GraphMetaInternal.MARSHALLER,
         )
 
-    override suspend fun GetPublishedGraph(message: GetPublishedGraphRequest): GetPublishedGraphResponse =
+    override suspend fun getPublishedGraph(message: GetPublishedGraphRequest): GetPublishedGraphResponse =
         rpc.unary(
             SERVICE,
             "GetPublishedGraph",

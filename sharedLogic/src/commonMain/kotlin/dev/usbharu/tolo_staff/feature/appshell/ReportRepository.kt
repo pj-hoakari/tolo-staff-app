@@ -137,11 +137,11 @@ internal fun createGrpcReportRepository(
         if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
             emptyList()
         } else {
-            val messages = eventClient.staffCommunicationService.ListStaffMessages(
+            val messages = eventClient.staffCommunicationService.listStaffMessages(
                 ListStaffMessagesRequest {
                     eventId = scope.eventId
                     tenantId = scope.tenantId
-                    audience = Audience.AUDIENCE_STAFF
+                    audience = Audience.STAFF
                 }
             ).messages
             messages.toRelevantReportsNewestFirst()
@@ -152,7 +152,7 @@ internal fun createGrpcReportRepository(
         require(scope.eventId.isNotBlank() && scope.tenantId.isNotBlank()) {
             "イベントセッションが初期化されていません"
         }
-        val response = eventClient.staffCommunicationService.SendStaffReport(
+        val response = eventClient.staffCommunicationService.sendStaffReport(
             SendStaffReportRequest {
                 eventId = scope.eventId
                 tenantId = scope.tenantId
@@ -166,7 +166,7 @@ internal fun createGrpcReportRepository(
 )
 
 internal fun List<StaffMessage>.toRelevantReportsNewestFirst(): List<RelevantReport> =
-    filter { it.kind == StaffMessageKind.STAFF_MESSAGE_KIND_REPORT }
+    filter { it.kind == StaffMessageKind.REPORT }
         .distinctBy { it.messageId }
         .sortedWith(
             compareByDescending<StaffMessage> { it.sentAt.seconds }
@@ -176,7 +176,7 @@ internal fun List<StaffMessage>.toRelevantReportsNewestFirst(): List<RelevantRep
         .mapNotNull { it.toRelevantReport() }
 
 internal fun StaffMessage.toRelevantReport(): RelevantReport? {
-    if (kind != StaffMessageKind.STAFF_MESSAGE_KIND_REPORT) {
+    if (kind != StaffMessageKind.REPORT) {
         return null
     }
     val content = body.trim()
@@ -206,11 +206,11 @@ internal fun StaffMessage.toSubmittedReport(): SubmittedReport = SubmittedReport
 )
 
 internal fun ReportPriority.toReportPriorityLabel(): String = when (this) {
-    ReportPriority.REPORT_PRIORITY_LOW -> "低"
-    ReportPriority.REPORT_PRIORITY_MEDIUM -> "通常"
-    ReportPriority.REPORT_PRIORITY_HIGH -> "高"
-    ReportPriority.REPORT_PRIORITY_CRITICAL -> "緊急"
-    ReportPriority.REPORT_PRIORITY_UNSPECIFIED,
+    ReportPriority.LOW -> "低"
+    ReportPriority.MEDIUM -> "通常"
+    ReportPriority.HIGH -> "高"
+    ReportPriority.CRITICAL -> "緊急"
+    ReportPriority.UNSPECIFIED,
     is ReportPriority.UNRECOGNIZED,
     -> ""
 }
@@ -222,24 +222,24 @@ internal fun reportPriorityFromLabel(label: String): ReportPriority {
         "通常",
         "MEDIUM",
         "REPORT_PRIORITY_MEDIUM",
-        -> ReportPriority.REPORT_PRIORITY_MEDIUM
+        -> ReportPriority.MEDIUM
 
         "低",
         "LOW",
         "REPORT_PRIORITY_LOW",
-        -> ReportPriority.REPORT_PRIORITY_LOW
+        -> ReportPriority.LOW
 
         "高",
         "HIGH",
         "REPORT_PRIORITY_HIGH",
-        -> ReportPriority.REPORT_PRIORITY_HIGH
+        -> ReportPriority.HIGH
 
         "緊急",
         "CRITICAL",
         "REPORT_PRIORITY_CRITICAL",
-        -> ReportPriority.REPORT_PRIORITY_CRITICAL
+        -> ReportPriority.CRITICAL
 
-        else -> ReportPriority.REPORT_PRIORITY_MEDIUM
+        else -> ReportPriority.MEDIUM
     }
 }
 

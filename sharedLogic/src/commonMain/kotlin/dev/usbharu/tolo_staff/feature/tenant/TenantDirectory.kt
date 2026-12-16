@@ -47,7 +47,7 @@ class GrpcTenantDirectory(
     override suspend fun resolveTenant(subdomain: String): TenantIdentity {
         require(subdomain.isNotBlank()) { "subdomain must not be blank" }
         logger.info { "Resolving tenant subdomain: subdomain=$subdomain" }
-        val response = publicClient.tenantService.ResolveTenantSubdomain(
+        val response = publicClient.tenantService.resolveTenantSubdomain(
             ResolveTenantSubdomainRequest {
                 this.subdomain = subdomain
             }
@@ -61,7 +61,7 @@ class GrpcTenantDirectory(
     override suspend fun listEvents(tenantId: String): List<TenantEvent> {
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         logger.info { "Listing tenant events: tenantId=$tenantId" }
-        val response = tenantClient.tenantService.ListEvents(
+        val response = tenantClient.tenantService.listEvents(
             ListEventsRequest {
                 this.tenantId = tenantId
                 includeArchived = false
@@ -78,11 +78,11 @@ internal fun Event.toTenantEvent(): TenantEvent =
         eventId = eventId,
         name = name,
         status = when (status) {
-            EventStatus.EVENT_STATUS_DRAFT -> TenantEventStatus.DRAFT
-            EventStatus.EVENT_STATUS_OPEN -> TenantEventStatus.OPEN
-            EventStatus.EVENT_STATUS_LOCKED -> TenantEventStatus.LOCKED
-            EventStatus.EVENT_STATUS_CLOSED -> TenantEventStatus.CLOSED
-            EventStatus.EVENT_STATUS_ARCHIVED -> TenantEventStatus.ARCHIVED
+            EventStatus.DRAFT -> TenantEventStatus.DRAFT
+            EventStatus.OPEN -> TenantEventStatus.OPEN
+            EventStatus.LOCKED -> TenantEventStatus.LOCKED
+            EventStatus.CLOSED -> TenantEventStatus.CLOSED
+            EventStatus.ARCHIVED -> TenantEventStatus.ARCHIVED
             else -> TenantEventStatus.UNKNOWN
         },
         venueName = venueName,

@@ -155,15 +155,15 @@ class ConnectionStateReporterTest {
 private class RecordingCoordination : DeliveryCoordinationService {
     val requests = mutableListOf<UpdateConnectionStateRequest>()
 
-    override suspend fun UpdateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
+    override suspend fun updateConnectionState(message: UpdateConnectionStateRequest): UpdateConnectionStateResponse {
         requests += message
         return UpdateConnectionStateResponse {}
     }
 
-    override suspend fun RequestProposalDelivery(message: RequestProposalDeliveryRequest): RequestProposalDeliveryResponse =
+    override suspend fun requestProposalDelivery(message: RequestProposalDeliveryRequest): RequestProposalDeliveryResponse =
         error("not used")
 
-    override suspend fun RecordFeedbackValues(message: RecordFeedbackValuesRequest): RecordFeedbackValuesResponse =
+    override suspend fun recordFeedbackValues(message: RecordFeedbackValuesRequest): RecordFeedbackValuesResponse =
         error("not used")
 }
 

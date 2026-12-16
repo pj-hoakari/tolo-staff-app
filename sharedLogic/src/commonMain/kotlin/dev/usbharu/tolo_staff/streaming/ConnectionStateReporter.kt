@@ -82,7 +82,7 @@ internal suspend fun reportConnectionState(
         "Cannot report connection state because the event access token has no subject"
     }
     val now = Clock.System.now()
-    deliveryCoordination.UpdateConnectionState(
+    deliveryCoordination.updateConnectionState(
         UpdateConnectionStateRequest {
             this.userId = userId
             this.deviceId = deviceId

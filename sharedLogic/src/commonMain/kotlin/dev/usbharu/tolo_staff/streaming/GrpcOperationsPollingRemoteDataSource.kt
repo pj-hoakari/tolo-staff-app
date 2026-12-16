@@ -44,7 +44,7 @@ open class GrpcOperationsPollingRemoteDataSource(
             return emptyList()
         }
         val response = rpcCall("GetPublishedGraph") {
-            grpcClient.graphAuthoringService.GetPublishedGraph(
+            grpcClient.graphAuthoringService.getPublishedGraph(
                 GetPublishedGraphRequest { eventId = scope.eventId }
             )
         }
@@ -59,7 +59,7 @@ open class GrpcOperationsPollingRemoteDataSource(
             emptyList()
         } else {
             rpcCall("ListMemberships") {
-                tenantClient.relationAdminService.ListMemberships(
+                tenantClient.relationAdminService.listMemberships(
                     ListMembershipsRequest {
                         filter = ListMembershipsRequest.Filter.TenantId(scope.tenantId)
                     }
@@ -132,7 +132,7 @@ open class GrpcOperationsPollingRemoteDataSource(
             return PagedResult(items = emptyList())
         }
         val reassignments = rpcCall("ListReassignments") {
-            grpcClient.operationControlService.ListReassignments(
+            grpcClient.operationControlService.listReassignments(
                 ListReassignmentsRequest {
                     this.eventId = scope.eventId
                     this.tenantId = scope.tenantId
@@ -174,10 +174,10 @@ open class GrpcOperationsPollingRemoteDataSource(
             }
             return emptyList()
         }
-        return listOf(Audience.AUDIENCE_STAFF, Audience.AUDIENCE_BOTH)
+        return listOf(Audience.STAFF, Audience.BOTH)
             .flatMap { audience ->
                 rpcCall("ListStaffMessages[$audience]") {
-                    grpcClient.staffCommunicationService.ListStaffMessages(
+                    grpcClient.staffCommunicationService.listStaffMessages(
                         ListStaffMessagesRequest {
                             this.eventId = scope.eventId
                             this.tenantId = scope.tenantId
@@ -214,10 +214,10 @@ internal fun Reassignment.toOperationAssignment(): OperationAssignment = Operati
     pointId = target.toPointId().orEmpty(),
     staffId = staffUserId,
     status = when (status) {
-        ReassignmentStatus.REASSIGNMENT_STATUS_DIRECTED -> OperationAssignmentStatus.PENDING
-        ReassignmentStatus.REASSIGNMENT_STATUS_ACKNOWLEDGED -> OperationAssignmentStatus.EN_ROUTE
-        ReassignmentStatus.REASSIGNMENT_STATUS_ARRIVED -> OperationAssignmentStatus.ACTIVE
-        ReassignmentStatus.REASSIGNMENT_STATUS_UNSPECIFIED,
+        ReassignmentStatus.DIRECTED -> OperationAssignmentStatus.PENDING
+        ReassignmentStatus.ACKNOWLEDGED -> OperationAssignmentStatus.EN_ROUTE
+        ReassignmentStatus.ARRIVED -> OperationAssignmentStatus.ACTIVE
+        ReassignmentStatus.UNSPECIFIED,
         is ReassignmentStatus.UNRECOGNIZED,
         -> OperationAssignmentStatus.PENDING
     },
@@ -276,10 +276,10 @@ internal fun Membership.toOperationStaffOrNull(): OperationStaff? {
 }
 
 private fun Membership.roleLabelOrNull(): String? = when (tenantRole) {
-    Role.ROLE_OWNER -> "オーナー"
-    Role.ROLE_STAFF -> "スタッフ"
-    Role.ROLE_ADMIN -> "管理者"
-    Role.ROLE_UNSPECIFIED,
+    Role.OWNER -> "オーナー"
+    Role.STAFF -> "スタッフ"
+    Role.ADMIN -> "管理者"
+    Role.UNSPECIFIED,
     is Role.UNRECOGNIZED,
     -> null
 }
@@ -359,7 +359,7 @@ internal fun StaffMessage.toOperationInstructionOrNull(
     staffNames: Map<String, String> = emptyMap(),
     senderDisplayName: String? = null,
 ): OperationInstruction? {
-    if (kind == StaffMessageKind.STAFF_MESSAGE_KIND_REPORT) {
+    if (kind == StaffMessageKind.REPORT) {
         return null
     }
     return toOperationInstruction(
@@ -410,7 +410,7 @@ internal fun StaffMessage.toOperationInstruction(
 internal fun StaffMessage.toOperationMessage(
     staffNames: Map<String, String> = emptyMap(),
 ): OperationMessage {
-    val isReport = kind == StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
+    val isReport = kind == StaffMessageKind.REPORT
     return OperationMessage(
         updatedAt = sentAt.toIsoString(),
         reason = "grpc.listStaffMessages",

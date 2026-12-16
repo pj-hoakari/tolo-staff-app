@@ -24,7 +24,11 @@ kotlin {
     
     androidLibrary {
        namespace = "dev.usbharu.tolo_staff.sharedLogic"
-       compileSdk = libs.versions.android.compileSdk.get().toInt()
+       compileSdk {
+           version = release(libs.versions.android.compileSdk.get().toInt()) {
+               minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+           }
+       }
        minSdk = libs.versions.android.minSdk.get().toInt()
     
        compilerOptions {
@@ -54,7 +58,7 @@ kotlin {
             // Required by the generated service interfaces and the kotlinx-rpc
             // compiler plugin. RPC calls themselves go through Connect instead.
             api(libs.kotlinx.rpc.grpc.core)
-            api(libs.kotlinx.rpc.protobuf.core)
+            api(libs.kotlinx.rpc.protobuf)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

@@ -37,10 +37,10 @@ class FirestoreTokenIssuerTest {
     private class FakeRealtime : RealtimeFetchService {
         val requestedEventIds = mutableListOf<String>()
 
-        override suspend fun FetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
+        override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
             error("not used")
 
-        override suspend fun IssueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse {
+        override suspend fun issueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse {
             requestedEventIds += message.eventId
             return IssueFirestoreTokenResponse {
                 firebaseCustomToken = "custom-token"
