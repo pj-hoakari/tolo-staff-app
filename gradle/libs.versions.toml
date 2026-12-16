@@ -23,7 +23,7 @@ material3 = "1.11.0-alpha07"
 navigationCompose = "2.10.2"
 skie = "0.10.16"
 kotlinx-rpc = "0.11.0-grpc-191"
-grpc = "1.79.0"
+grpc = "1.86.0"
 ktor = "3.5.3"
 
 [libraries]
