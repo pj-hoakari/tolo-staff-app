@@ -6,6 +6,7 @@ import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.readByteArray
 import kotlinx.io.readByteString
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import kotlinx.rpc.internal.utils.InternalRpcApi
@@ -41,11 +43,13 @@ import tolo.operation.v1.UpdateConnectionStateResponse
 import tolo.operation.v1.invoke
 import tolo.realtime.v1.Envelope
 import tolo.realtime.v1.FetchDeliveriesRequest
+import tolo.realtime.v1.FetchDeliveriesRequestInternal
 import tolo.realtime.v1.FetchDeliveriesResponse
 import tolo.realtime.v1.IssueFirestoreTokenRequest
 import tolo.realtime.v1.IssueFirestoreTokenResponse
 import tolo.realtime.v1.RealtimeFetchService
 import tolo.realtime.v1.invoke
+import tolo.realtime.v1.presence
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class RealtimeDeliveryFeedTest {
@@ -78,6 +82,40 @@ class RealtimeDeliveryFeedTest {
         assertEquals(listOf("", "d2"), realtime.cursors)
         assertEquals(listOf(true, false), coordination.requests.map { it.connected })
         assertTrue(coordination.requests.all { it.userId == "staff-user-1" && it.tenantId == scope.tenantId })
+    }
+
+    @Test
+    @OptIn(InternalRpcApi::class, ExperimentalRpcApi::class)
+    fun `omits resumeAfterDeliveryId on initial fetch and sends cursor on subsequent fetch`() = runTest {
+        val realtime = FakeRealtime(
+            pages = mapOf(
+                "" to page("d2", envelope("d1", "first"), envelope("d2", "second")),
+                "d2" to page("d3", envelope("d3", "third")),
+            )
+        )
+
+        val deliveries = feed(realtime, FakeCoordination(), flowOf("d2", "d3")).events().toList().deliveries()
+
+        assertEquals(listOf("d1", "d2", "d3"), deliveries.map { it.deliveryId })
+        assertEquals(2, realtime.requests.size)
+
+        val initial = realtime.requests[0]
+        assertEquals(scope.eventId, initial.eventId)
+        assertEquals("", initial.resumeAfterDeliveryId)
+        assertFalse(initial.presence.hasResumeAfterDeliveryId)
+        val initialBytes = FetchDeliveriesRequestInternal.MARSHALLER
+            .encode(initial, null)
+            .readByteArray()
+            .map { it.toInt() and 0xff }
+        assertFalse(
+            initialBytes.contains(0x12),
+            "initial request must not serialize resume_after_delivery_id (field 2)",
+        )
+
+        val followUp = realtime.requests[1]
+        assertEquals(scope.eventId, followUp.eventId)
+        assertEquals("d2", followUp.resumeAfterDeliveryId)
+        assertTrue(followUp.presence.hasResumeAfterDeliveryId)
     }
 
     @Test
@@ -317,10 +355,12 @@ class RealtimeDeliveryFeedTest {
     private class FakeRealtime(
         private val pages: Map<String, FetchDeliveriesResponse>,
     ) : RealtimeFetchService {
+        val requests = mutableListOf<FetchDeliveriesRequest>()
         val cursors = mutableListOf<String>()
         val longPollTimeouts = mutableListOf<UInt>()
 
         override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse {
+            requests += message
             cursors += message.resumeAfterDeliveryId
             longPollTimeouts += message.longPollTimeoutSeconds
             return pages[message.resumeAfterDeliveryId] ?: page(message.resumeAfterDeliveryId)

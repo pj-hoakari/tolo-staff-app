@@ -266,6 +266,7 @@ struct ContactThreadDetailView: View {
             .padding()
             .background(.thinMaterial)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("contact_thread_detail")
     }
 }
