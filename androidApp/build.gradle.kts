@@ -46,7 +46,11 @@ dependencies {
 
 android {
     namespace = "dev.usbharu.tolo_staff"
-    compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.android.compileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "dev.usbharu.tolo_staff"
