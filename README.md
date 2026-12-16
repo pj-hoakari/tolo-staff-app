@@ -30,6 +30,8 @@ TOLO_FIREBASE_AUTH_PORT=19199
 
 Xcode で `iosApp/iosApp.xcodeproj` を開いて実行する。`127.0.0.1` は iOS シミュレータ用。実機では Mac の LAN IP を指定する。
 
+iOS シミュレータ向けのビルドでは `CODE_SIGNING_ALLOWED=NO` を付けず、署名を有効のままにする。署名を無効にすると Keychain が使えずログインできない。
+
 ### Android
 
 `local.properties` に書く。
