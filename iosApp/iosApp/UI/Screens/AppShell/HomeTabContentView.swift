@@ -4,11 +4,22 @@ import SharedLogic
 struct HomeTabContentView: View {
     let overview: AppShellHomeOverview
     var errorMessage: String? = nil
+    var isLoading: Bool = false
     var onOpenInstruction: () -> Void = {}
     var onOpenReport: () -> Void = {}
     var onOpenContacts: () -> Void = {}
 
     var body: some View {
+        ZStack {
+            homeContent
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
+            }
+        }
+    }
+
+    private var homeContent: some View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 if let errorMessage {

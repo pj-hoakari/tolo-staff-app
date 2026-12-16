@@ -99,7 +99,7 @@ internal fun InstructionDetailScreen(
                     .fillMaxWidth()
                     .semantics { contentDescription = "instruction_detail_open_thread_button" }
             ) {
-                Text("関連スレッドを開く")
+                Text("スレッドを見る")
             }
         }
     }

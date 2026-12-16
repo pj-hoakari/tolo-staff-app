@@ -71,6 +71,7 @@ fun ToloStaffAndroidContent(
     onContactSendClicked: () -> Unit = {},
     onCurrentStaffSelected: (String) -> Unit = {},
     onLogout: () -> Unit = {},
+    onChangeTenant: () -> Unit = {},
 ) {
     MaterialTheme {
         val navController = rememberNavController()
@@ -155,6 +156,7 @@ fun ToloStaffAndroidContent(
                                 currentStaff = state.currentStaff,
                                 availableStaff = state.availableStaff,
                                 onCurrentStaffSelected = onCurrentStaffSelected,
+                                onChangeTenant = onChangeTenant,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         } else {

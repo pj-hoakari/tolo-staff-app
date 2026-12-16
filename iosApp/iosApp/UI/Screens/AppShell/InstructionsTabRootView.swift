@@ -7,6 +7,7 @@ struct InstructionsTabRootView: View {
     var onInstructionSelected: (String) -> Void = { _ in }
     var onThreadOpened: () -> Void = {}
     var onDetailClosed: () -> Void = {}
+    var onLogout: () -> Void = {}
 
     var body: some View {
         NavigationStack {
@@ -20,6 +21,10 @@ struct InstructionsTabRootView: View {
             .toolbar {
                 ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
                     CurrentStaffHeaderIconView(currentStaff: currentStaff)
+                }
+                ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
+                    Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
+                        .accessibilityIdentifier("auth_logout_button")
                 }
             }
             .navigationDestination(

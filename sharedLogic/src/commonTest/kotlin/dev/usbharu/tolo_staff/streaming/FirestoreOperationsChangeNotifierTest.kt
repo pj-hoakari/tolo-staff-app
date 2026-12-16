@@ -51,6 +51,24 @@ class FirestoreOperationsChangeNotifierTest {
     }
 
     @Test
+    fun `fallback refresh emits an unknown change each time`() = runTest {
+        val notifier = FirestoreOperationsChangeNotifier()
+        val received = mutableListOf<OperationsChangeHead>()
+        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            notifier.observeGlobal().collect { received += it }
+        }
+
+        notifier.onFallbackRefresh()
+        notifier.onFallbackRefresh()
+        runCurrent()
+
+        assertEquals(listOf("firestore.fallback", "firestore.fallback"), received.map { it.reason })
+        assertEquals(listOf(OperationEntityType.UNKNOWN, OperationEntityType.UNKNOWN), received.map { it.entityType })
+        assertEquals(listOf(1L, 2L), received.map { it.version })
+        collector.cancel()
+    }
+
+    @Test
     fun `disconnect resets deduplication`() = runTest {
         val notifier = FirestoreOperationsChangeNotifier()
         val received = mutableListOf<OperationsChangeHead>()

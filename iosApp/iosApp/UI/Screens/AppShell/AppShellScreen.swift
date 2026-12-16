@@ -128,6 +128,15 @@ struct AppShellContentView: View {
                 }
         } else {
             tabs
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if displayedSelectedTab != AppTab.contacts {
+                        PlacementBar(
+                            placementStatus: state.homeOverview.placementStatus,
+                            onPlacementChangeConfirmed: onPlacementChangeConfirmed,
+                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed
+                        )
+                    }
+                }
         }
     }
 
@@ -143,6 +152,7 @@ struct AppShellContentView: View {
                     HomeTabContentView(
                         overview: state.homeOverview,
                         errorMessage: nil,
+                        isLoading: state.isLoading,
                         onOpenInstruction: onHomeInstructionSelected,
                         onOpenReport: onOpenReportFromHome,
                         onOpenContacts: onOpenContactsFromHome
@@ -175,7 +185,8 @@ struct AppShellContentView: View {
                     currentStaff: state.currentStaff,
                     onInstructionSelected: onInstructionSelected,
                     onThreadOpened: onInstructionThreadOpened,
-                    onDetailClosed: onInstructionDetailClosed
+                    onDetailClosed: onInstructionDetailClosed,
+                    onLogout: onLogout
                 )
             }
 
@@ -192,7 +203,8 @@ struct AppShellContentView: View {
                     onImageToggleChanged: onReportImageToggleChanged,
                     onLocationToggleChanged: onReportLocationToggleChanged,
                     onSubmitted: onReportSubmitted,
-                    onBack: onReportBack
+                    onBack: onReportBack,
+                    onLogout: onLogout
                 )
             }
 
@@ -207,7 +219,8 @@ struct AppShellContentView: View {
                     onTargetTypeSelected: onContactTargetTypeSelected,
                     onTargetSelected: onContactTargetSelected,
                     onDraftChanged: onContactDraftChanged,
-                    onSendClicked: onContactSendClicked
+                    onSendClicked: onContactSendClicked,
+                    onLogout: onLogout
                 )
             }
         }
@@ -393,15 +406,29 @@ struct CurrentStaffHeaderIconView: View {
     let currentStaff: CurrentStaffUiModel
 
     var body: some View {
-        Image(systemName: "person.crop.circle")
-            .font(.title3)
-            .frame(width: 28, height: 28)
-            .foregroundStyle(Color.accentColor)
-            .contentTransition(.identity)
-            .transaction { transaction in
-                transaction.animation = nil
+        HStack(spacing: 8) {
+            Image(systemName: "person.crop.circle")
+                .font(.title3)
+                .frame(width: 28, height: 28)
+                .foregroundStyle(Color.accentColor)
+                .contentTransition(.identity)
+                .transaction { transaction in
+                    transaction.animation = nil
+                }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(currentStaff.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                if let roleLabel = currentStaff.roleLabel, !roleLabel.isEmpty {
+                    Text(roleLabel)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
             }
-            .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
-            .accessibilityLabel("current_staff_\(currentStaff.staffId)")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
+        .accessibilityLabel("current_staff_\(currentStaff.staffId)")
     }
 }

@@ -19,6 +19,7 @@ struct ReportsTabRootView: View {
     var onLocationToggleChanged: (Bool) -> Void = { _ in }
     var onSubmitted: () -> Void = {}
     var onBack: () -> Void = {}
+    var onLogout: () -> Void = {}
 
     var body: some View {
         NavigationStack(path: navigationPath) {
@@ -28,6 +29,10 @@ struct ReportsTabRootView: View {
                 .toolbar {
                     ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
                         CurrentStaffHeaderIconView(currentStaff: currentStaff)
+                    }
+                    ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
+                        Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
+                            .accessibilityIdentifier("auth_logout_button")
                     }
                 }
                 .navigationDestination(for: ReportRoute.self) { route in

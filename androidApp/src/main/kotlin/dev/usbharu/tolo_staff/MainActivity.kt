@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
 
     private fun firebaseConfig(environment: DeploymentEnvironment): OperationsStreamingConfig {
         val useEmulator = environment.isDebugOnly ||
-            BuildConfig.TOLO_FIREBASE_USE_EMULATOR.equals("true", ignoreCase = true)
+            parseBooleanFlag(BuildConfig.TOLO_FIREBASE_USE_EMULATOR)
         return OperationsStreamingConfig(
             enabled = useEmulator,
             host = BuildConfig.TOLO_FIREBASE_EMULATOR_HOST.ifBlank { "10.0.2.2" },
@@ -119,6 +119,12 @@ class MainActivity : ComponentActivity() {
             senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID.ifBlank { "1234567890" },
         )
     }
+
+    private fun parseBooleanFlag(value: String): Boolean =
+        when (value.trim().lowercase()) {
+            "true", "yes", "1" -> true
+            else -> false
+        }
 
     private companion object {
         const val DEVICE_PREFERENCES_NAME = "tolo_staff_device"

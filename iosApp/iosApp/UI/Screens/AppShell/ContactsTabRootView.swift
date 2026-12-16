@@ -12,6 +12,7 @@ struct ContactsTabRootView: View {
     var onTargetSelected: (String) -> Void = { _ in }
     var onDraftChanged: (String) -> Void = { _ in }
     var onSendClicked: () -> Void = {}
+    var onLogout: () -> Void = {}
 
     var body: some View {
         NavigationStack {
@@ -28,6 +29,10 @@ struct ContactsTabRootView: View {
                 ToolbarItem(id: "contact-new-thread", placement: .topBarTrailing) {
                     Button("新しい連絡", systemImage: "square.and.pencil", action: onNewThreadStarted)
                         .accessibilityIdentifier("contact_new_thread_button")
+                }
+                ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
+                    Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
+                        .accessibilityIdentifier("auth_logout_button")
                 }
             }
             .navigationDestination(
@@ -92,7 +97,7 @@ private struct ContactThreadListView: View {
                 }
             }
 
-            if !state.formerAssignments.isEmpty {
+            if !state.formerAssignments.isEmpty || state.threads.contains(where: \.isFormerAssignment) {
                 Section("旧担当") {
                     ForEach(state.threads.filter(\.isFormerAssignment), id: \.id) { thread in
                         contactThreadRow(thread)
@@ -246,6 +251,7 @@ struct ContactThreadDetailView: View {
                     RoundedRectangle(cornerRadius: 18)
                         .strokeBorder(.quaternary, lineWidth: 1)
                 )
+                .disabled(!thread.canReply)
                 .accessibilityIdentifier("contact_chat_message_input")
 
                 Button("Send", systemImage: "paperplane.fill", action: onSendClicked)
@@ -346,10 +352,22 @@ struct ThreadMessageBubble: View {
                     Text(message.body)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .foregroundStyle(message.isCurrentUser ? .white : .primary)
+                        .foregroundStyle(
+                            message.isCurrentUser
+                                ? AnyShapeStyle(.white)
+                                : message.isSystemEvent
+                                    ? AnyShapeStyle(.secondary)
+                                    : AnyShapeStyle(.primary)
+                        )
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(message.isCurrentUser ? Color.accentColor : Color.blue.opacity(0.10))
+                                .fill(
+                                    message.isSystemEvent
+                                        ? AnyShapeStyle(Color.secondary.opacity(0.12))
+                                        : message.isCurrentUser
+                                            ? AnyShapeStyle(Color.accentColor)
+                                            : AnyShapeStyle(Color.blue.opacity(0.10))
+                                )
                         )
                 }
 

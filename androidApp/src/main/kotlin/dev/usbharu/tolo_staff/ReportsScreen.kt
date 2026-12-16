@@ -169,7 +169,7 @@ internal fun ReportDraftInputScreen(
         if (state.isSubmittingReport) {
             item {
                 Row(
-                    modifier = Modifier.semantics { contentDescription = "report_draft_submitting" },
+                    modifier = Modifier.semantics { contentDescription = "report_submitting_indicator" },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -186,7 +186,7 @@ internal fun ReportDraftInputScreen(
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { contentDescription = "report_draft_error" }
+                    modifier = Modifier.semantics { contentDescription = "report_error_message" }
                 )
             }
         }
@@ -198,7 +198,7 @@ internal fun ReportDraftInputScreen(
                     .fillMaxWidth()
                     .semantics { contentDescription = "report_draft_submit_button" }
             ) {
-                Text("報告を送信")
+                Text("本部へ送信")
             }
         }
     }

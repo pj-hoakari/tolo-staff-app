@@ -22,6 +22,7 @@ final class FirestoreDeliveryWatcher {
     private static let defaultEventAccessLifetime: TimeInterval = 15 * 60
     private static let initialRetryDelay: TimeInterval = 1
     private static let maximumRetryDelay: TimeInterval = 30
+    private static let fallbackRefreshInterval: TimeInterval = 25
 
     private let tokenIssuer: FirestoreTokenIssuer
     private let notifier: FirestoreOperationsChangeNotifier
@@ -38,6 +39,7 @@ final class FirestoreDeliveryWatcher {
     }
 
     private var runTask: Task<Void, Never>?
+    private var fallbackTask: Task<Void, Never>?
     private var listener: ListenerRegistration?
     private var eventAccessExpiresAt: Date?
     private var activeEventId: String?
@@ -94,6 +96,7 @@ final class FirestoreDeliveryWatcher {
             eventEndsAtIso: currentScope.eventEndsAtIso
         )
         activeEventId = eventId
+        updateReportedConnectionState()
         runTask = Task { [weak self] in
             guard let self else { return }
             await self.runLoop(
@@ -101,6 +104,9 @@ final class FirestoreDeliveryWatcher {
                 tenantId: tenantId,
                 refreshEventAccess: refreshEventAccess
             )
+        }
+        fallbackTask = Task { [weak self] in
+            await self?.runFallbackLoop()
         }
         logger.info("Started Firestore delivery watcher: eventId=\(eventId, privacy: .public)")
     }
@@ -111,6 +117,8 @@ final class FirestoreDeliveryWatcher {
         }
         runTask?.cancel()
         runTask = nil
+        fallbackTask?.cancel()
+        fallbackTask = nil
         listener?.remove()
         listener = nil
         eventAccessExpiresAt = nil
@@ -125,7 +133,20 @@ final class FirestoreDeliveryWatcher {
 
     deinit {
         runTask?.cancel()
+        fallbackTask?.cancel()
         listener?.remove()
+    }
+
+    private func runFallbackLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(Self.fallbackRefreshInterval))
+            guard !Task.isCancelled else { return }
+            guard isAppActive, !isListenerConnected, let eventId = activeEventId else { continue }
+            notifier.onFallbackRefresh()
+            logger.info(
+                "Firestore listener unavailable; emitted fallback refresh: eventId=\(eventId, privacy: .public)"
+            )
+        }
     }
 
     private func runLoop(
@@ -283,7 +304,10 @@ final class FirestoreDeliveryWatcher {
 
     private func updateReportedConnectionState() {
         guard let scope = watchedScope, scope.isBound else { return }
-        let desired = isAppActive && isListenerConnected
+        // Android reports connected while the app is in the foreground with a
+        // bound event scope; fallback refreshes keep updates flowing when the
+        // Firestore listener itself is unavailable.
+        let desired = isAppActive && activeEventId != nil
         enqueueConnectionReport(connected: desired, scope: scope)
     }
 
