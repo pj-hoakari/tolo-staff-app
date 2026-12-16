@@ -13,3 +13,15 @@ fun interface GrpcMetadataProvider {
 object NoOpGrpcMetadataProvider : GrpcMetadataProvider {
     override suspend fun metadata(): Map<String, String> = emptyMap()
 }
+
+/**
+ * Supplies a DPoP proof for requests that carry a DPoP-bound access token.
+ * Returning null leaves the request untouched.
+ */
+fun interface GrpcDpopProofProvider {
+    suspend fun proof(method: String, url: String, accessToken: String): String?
+}
+
+object NoOpGrpcDpopProofProvider : GrpcDpopProofProvider {
+    override suspend fun proof(method: String, url: String, accessToken: String): String? = null
+}

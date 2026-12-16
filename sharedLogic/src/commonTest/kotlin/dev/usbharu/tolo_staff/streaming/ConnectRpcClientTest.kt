@@ -12,10 +12,13 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.Buffer
 import kotlinx.io.readByteArray
@@ -117,6 +120,233 @@ class ConnectRpcClientTest {
 
         val request = assertNotNull(captured)
         assertEquals("Bearer event-token", request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun `adds dpop header when the bearer token is bound and a proof provider is configured`() = runTest {
+        var captured: HttpRequestData? = null
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(
+                        ListReassignmentsResponseInternal.MARSHALLER.encode(
+                            ListReassignmentsResponse {},
+                            null,
+                        ).readByteArray(),
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val boundToken = jwt("""{"sub":"user-1","cnf":{"jkt":"thumbprint-1"}}""")
+        var proofMethod: String? = null
+        var proofUrl: String? = null
+        var proofToken: String? = null
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example/",
+            metadataProvider = GrpcMetadataProvider { mapOf("authorization" to "Bearer $boundToken") },
+            httpClient = httpClient,
+            dpopProofProvider = GrpcDpopProofProvider { method, url, accessToken ->
+                proofMethod = method
+                proofUrl = url
+                proofToken = accessToken
+                "generated-proof"
+            },
+        )
+
+        client.unary(
+            serviceFullName = "tolo.operation.v1.OperationControlService",
+            methodName = "ListReassignments",
+            request = ListReassignmentsRequest {},
+            requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+            responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+        val request = assertNotNull(captured)
+        assertEquals("generated-proof", request.headers["DPoP"])
+        assertEquals("Bearer $boundToken", request.headers[HttpHeaders.Authorization])
+        assertEquals("POST", proofMethod)
+        assertEquals(
+            "https://gateway.example/tolo.operation.v1.OperationControlService/ListReassignments",
+            proofUrl,
+        )
+        assertEquals(boundToken, proofToken)
+    }
+
+    @Test
+    fun `does not add dpop header when the bearer token is unbound`() = runTest {
+        var captured: HttpRequestData? = null
+        var providerCalls = 0
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(
+                        ListReassignmentsResponseInternal.MARSHALLER.encode(
+                            ListReassignmentsResponse {},
+                            null,
+                        ).readByteArray(),
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val unboundToken = jwt("""{"sub":"user-1","aud":"backend-api"}""")
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            metadataProvider = GrpcMetadataProvider { mapOf("authorization" to "Bearer $unboundToken") },
+            httpClient = httpClient,
+            dpopProofProvider = GrpcDpopProofProvider { _, _, _ ->
+                providerCalls += 1
+                "generated-proof"
+            },
+        )
+
+        client.unary(
+            serviceFullName = "tolo.operation.v1.OperationControlService",
+            methodName = "ListReassignments",
+            request = ListReassignmentsRequest {},
+            requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+            responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+        val request = assertNotNull(captured)
+        assertEquals(0, providerCalls)
+        assertNull(request.headers["DPoP"])
+        assertEquals("Bearer $unboundToken", request.headers[HttpHeaders.Authorization])
+    }
+
+    @Test
+    fun `does not add dpop header without authorization metadata`() = runTest {
+        var captured: HttpRequestData? = null
+        var providerCalls = 0
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(
+                        ListReassignmentsResponseInternal.MARSHALLER.encode(
+                            ListReassignmentsResponse {},
+                            null,
+                        ).readByteArray(),
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            httpClient = httpClient,
+            dpopProofProvider = GrpcDpopProofProvider { _, _, _ ->
+                providerCalls += 1
+                "generated-proof"
+            },
+        )
+
+        client.unary(
+            serviceFullName = "tolo.operation.v1.OperationControlService",
+            methodName = "ListReassignments",
+            request = ListReassignmentsRequest {},
+            requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+            responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+        val request = assertNotNull(captured)
+        assertEquals(0, providerCalls)
+        assertNull(request.headers["DPoP"])
+    }
+
+    @Test
+    fun `treats a malformed bearer token as unbound without failing the request`() = runTest {
+        var captured: HttpRequestData? = null
+        var providerCalls = 0
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(
+                        ListReassignmentsResponseInternal.MARSHALLER.encode(
+                            ListReassignmentsResponse {},
+                            null,
+                        ).readByteArray(),
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            metadataProvider = GrpcMetadataProvider { mapOf("authorization" to "Bearer not-a-jwt") },
+            httpClient = httpClient,
+            dpopProofProvider = GrpcDpopProofProvider { _, _, _ ->
+                providerCalls += 1
+                "generated-proof"
+            },
+        )
+
+        client.unary(
+            serviceFullName = "tolo.operation.v1.OperationControlService",
+            methodName = "ListReassignments",
+            request = ListReassignmentsRequest {},
+            requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+            responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+        val request = assertNotNull(captured)
+        assertEquals(0, providerCalls)
+        assertNull(request.headers["DPoP"])
+    }
+
+    @Test
+    fun `withMetadataProvider keeps the dpop proof provider`() = runTest {
+        var captured: HttpRequestData? = null
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                captured = request
+                respond(
+                    content = ByteReadChannel(
+                        ListReassignmentsResponseInternal.MARSHALLER.encode(
+                            ListReassignmentsResponse {},
+                            null,
+                        ).readByteArray(),
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val boundToken = jwt("""{"cnf":{"jkt":"thumbprint-1"}}""")
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            metadataProvider = GrpcMetadataProvider { mapOf("authorization" to "Bearer other") },
+            httpClient = httpClient,
+            dpopProofProvider = GrpcDpopProofProvider { _, _, _ -> "generated-proof" },
+        ).withMetadataProvider(
+            GrpcMetadataProvider { mapOf("authorization" to "Bearer $boundToken") },
+        )
+
+        client.unary(
+            serviceFullName = "tolo.operation.v1.OperationControlService",
+            methodName = "ListReassignments",
+            request = ListReassignmentsRequest {},
+            requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+            responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+        )
+
+        assertEquals("generated-proof", assertNotNull(captured).headers["DPoP"])
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    private fun jwt(payloadJson: String): String {
+        val encoder = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
+        val header = encoder.encode("""{"alg":"RS256","typ":"JWT"}""".encodeToByteArray())
+        val payload = encoder.encode(payloadJson.encodeToByteArray())
+        return "$header.$payload.signature"
     }
 
     @Test

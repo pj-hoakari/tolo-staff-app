@@ -18,10 +18,27 @@ class AuthRepository {
         nowEpochSeconds: Long = Clock.System.now().epochSeconds,
     ) {
         logger.info { "OIDC session restoration started: tokenPresent=${restoredTokens != null}" }
-        if (restoredTokens == null || restoredTokens.tenantExpiresAtEpochSeconds <= nowEpochSeconds) {
+        if (restoredTokens == null) {
             tokens = null
             _state.value = AuthUiState(phase = AuthPhase.SIGNED_OUT)
             logger.info { "OIDC session restoration completed: authenticated=false" }
+            return
+        }
+        if (restoredTokens.tenantExpiresAtEpochSeconds <= nowEpochSeconds) {
+            if (restoredTokens.refreshToken.isNullOrBlank()) {
+                tokens = null
+                _state.value = AuthUiState(phase = AuthPhase.SIGNED_OUT)
+                logger.info { "OIDC session restoration completed: authenticated=false, reason=expired" }
+                return
+            }
+            tokens = restoredTokens
+            _state.value = AuthUiState(
+                phase = AuthPhase.RESTORING,
+                subject = restoredTokens.subject,
+            )
+            logger.info {
+                "OIDC session restoration requires refresh: subject=${restoredTokens.subject}"
+            }
             return
         }
         tokens = restoredTokens
