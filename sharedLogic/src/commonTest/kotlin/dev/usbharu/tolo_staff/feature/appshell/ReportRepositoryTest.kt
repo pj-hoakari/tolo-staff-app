@@ -185,23 +185,23 @@ class ReportRepositoryTest {
             messageId = "report-1"
             senderUserId = "tanaka"
             body = "混雑報告\n南口が混雑しています"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
-            priority = ReportPriority.REPORT_PRIORITY_HIGH
+            kind = StaffMessageKind.REPORT
+            priority = ReportPriority.HIGH
             sentAt = Timestamp { seconds = 1_000L }
         }
         val newer = StaffMessage {
             messageId = "report-2"
             senderUserId = "sato"
             body = "設備報告"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_REPORT
-            priority = ReportPriority.REPORT_PRIORITY_CRITICAL
+            kind = StaffMessageKind.REPORT
+            priority = ReportPriority.CRITICAL
             sentAt = Timestamp { seconds = 2_000L }
         }
         val normal = StaffMessage {
             messageId = "message-1"
             senderUserId = "tanaka"
             body = "通常会話"
-            kind = StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL
+            kind = StaffMessageKind.NORMAL
             sentAt = Timestamp { seconds = 3_000L }
         }
 
@@ -222,20 +222,20 @@ class ReportRepositoryTest {
 
     @Test
     fun `maps all report priorities and parses japanese and enum labels`() {
-        assertEquals("", ReportPriority.REPORT_PRIORITY_UNSPECIFIED.toReportPriorityLabel())
-        assertEquals("低", ReportPriority.REPORT_PRIORITY_LOW.toReportPriorityLabel())
-        assertEquals("通常", ReportPriority.REPORT_PRIORITY_MEDIUM.toReportPriorityLabel())
-        assertEquals("高", ReportPriority.REPORT_PRIORITY_HIGH.toReportPriorityLabel())
-        assertEquals("緊急", ReportPriority.REPORT_PRIORITY_CRITICAL.toReportPriorityLabel())
+        assertEquals("", ReportPriority.UNSPECIFIED.toReportPriorityLabel())
+        assertEquals("低", ReportPriority.LOW.toReportPriorityLabel())
+        assertEquals("通常", ReportPriority.MEDIUM.toReportPriorityLabel())
+        assertEquals("高", ReportPriority.HIGH.toReportPriorityLabel())
+        assertEquals("緊急", ReportPriority.CRITICAL.toReportPriorityLabel())
 
-        assertEquals(ReportPriority.REPORT_PRIORITY_LOW, reportPriorityFromLabel("低"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel("通常"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_HIGH, reportPriorityFromLabel("高"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_CRITICAL, reportPriorityFromLabel("緊急"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_LOW, reportPriorityFromLabel("LOW"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_HIGH, reportPriorityFromLabel("REPORT_PRIORITY_HIGH"))
-        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel(""))
-        assertEquals(ReportPriority.REPORT_PRIORITY_MEDIUM, reportPriorityFromLabel("unknown"))
+        assertEquals(ReportPriority.LOW, reportPriorityFromLabel("低"))
+        assertEquals(ReportPriority.MEDIUM, reportPriorityFromLabel("通常"))
+        assertEquals(ReportPriority.HIGH, reportPriorityFromLabel("高"))
+        assertEquals(ReportPriority.CRITICAL, reportPriorityFromLabel("緊急"))
+        assertEquals(ReportPriority.LOW, reportPriorityFromLabel("LOW"))
+        assertEquals(ReportPriority.HIGH, reportPriorityFromLabel("REPORT_PRIORITY_HIGH"))
+        assertEquals(ReportPriority.MEDIUM, reportPriorityFromLabel(""))
+        assertEquals(ReportPriority.MEDIUM, reportPriorityFromLabel("unknown"))
         assertEquals("混雑報告\n南口が混雑", buildReportBody(" 混雑報告 ", " 南口が混雑 "))
         assertEquals("混雑報告", buildReportBody("混雑報告", "  "))
     }

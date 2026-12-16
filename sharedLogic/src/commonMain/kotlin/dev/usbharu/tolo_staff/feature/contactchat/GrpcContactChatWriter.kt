@@ -27,7 +27,7 @@ class GrpcContactChatWriter(
         session: OperationsSession,
     ) : this(
         scopeProvider = { session.current },
-        sendMessage = { request -> grpcClient.staffCommunicationService.SendStaffMessage(request) },
+        sendMessage = { request -> grpcClient.staffCommunicationService.sendStaffMessage(request) },
     )
 
     private val logger = AppLogger.withTag("GrpcContactChatWriter")
@@ -50,7 +50,7 @@ class GrpcContactChatWriter(
             SendStaffMessageRequest {
                 eventId = scope.eventId
                 tenantId = scope.tenantId
-                audience = Audience.AUDIENCE_STAFF
+                audience = Audience.STAFF
                 this.body = body
             }
         )

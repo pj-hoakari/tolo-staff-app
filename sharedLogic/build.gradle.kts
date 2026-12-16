@@ -58,7 +58,7 @@ kotlin {
             // Required by the generated service interfaces and the kotlinx-rpc
             // compiler plugin. RPC calls themselves go through Connect instead.
             api(libs.kotlinx.rpc.grpc.core)
-            api(libs.kotlinx.rpc.protobuf.core)
+            api(libs.kotlinx.rpc.protobuf)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

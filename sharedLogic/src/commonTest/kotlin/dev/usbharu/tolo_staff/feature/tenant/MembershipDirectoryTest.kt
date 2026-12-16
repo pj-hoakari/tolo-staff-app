@@ -13,16 +13,16 @@ class MembershipDirectoryTest {
         val membership = Membership {
             userId = "user-1"
             tenantId = "tenant-1"
-            tenantRole = Role.ROLE_STAFF
+            tenantRole = Role.STAFF
             displayName = "User One"
             eventRoles = listOf(
                 EventRole {
                     eventId = "event-1"
-                    role = Role.ROLE_STAFF
+                    role = Role.STAFF
                 },
                 EventRole {
                     eventId = ""
-                    role = Role.ROLE_STAFF
+                    role = Role.STAFF
                 },
             )
         }

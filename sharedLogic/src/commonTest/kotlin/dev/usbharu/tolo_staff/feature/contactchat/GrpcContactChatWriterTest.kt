@@ -38,7 +38,7 @@ class GrpcContactChatWriterTest {
         val request = requests.single()
         assertEquals("event-1", request.eventId)
         assertEquals("tenant-1", request.tenantId)
-        assertEquals(Audience.AUDIENCE_STAFF, request.audience)
+        assertEquals(Audience.STAFF, request.audience)
         assertEquals("配置につきました", request.body)
     }
 

@@ -27,7 +27,7 @@ class FirestoreLatestDeliveryIds(
 
     fun observe(eventId: String): Flow<String> = flow {
         while (currentCoroutineContext().isActive) {
-            val token = realtime.IssueFirestoreToken(IssueFirestoreTokenRequest { this.eventId = eventId })
+            val token = realtime.issueFirestoreToken(IssueFirestoreTokenRequest { this.eventId = eventId })
             auth().signInWithCustomToken(token.firebaseCustomToken)
             val validFor = Instant.fromEpochSeconds(token.expiresAt.seconds, token.expiresAt.nanos) - Clock.System.now()
             logger.info { "Signed in for delivery notifications: eventId=$eventId, validFor=$validFor" }

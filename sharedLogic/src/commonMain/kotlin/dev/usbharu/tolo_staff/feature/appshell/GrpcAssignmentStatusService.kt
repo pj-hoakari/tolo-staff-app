@@ -26,7 +26,7 @@ class GrpcAssignmentStatusService(
         }
         val service = grpcClient.operationControlService
         when (status) {
-            OperationAssignmentStatus.EN_ROUTE -> service.AcknowledgeReassignment(
+            OperationAssignmentStatus.EN_ROUTE -> service.acknowledgeReassignment(
                 AcknowledgeReassignmentRequest {
                     reassignmentId = assignId
                     this.eventId = scope.eventId
@@ -34,7 +34,7 @@ class GrpcAssignmentStatusService(
                 }
             )
 
-            OperationAssignmentStatus.ACTIVE -> service.ArriveReassignment(
+            OperationAssignmentStatus.ACTIVE -> service.arriveReassignment(
                 ArriveReassignmentRequest {
                     reassignmentId = assignId
                     this.eventId = scope.eventId

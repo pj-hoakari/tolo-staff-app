@@ -18,10 +18,10 @@ internal fun RealtimeFeedEvent.toChangeHead(): OperationsChangeHead? = when (thi
     is RealtimeFeedEvent.Delivered -> when (val kind = delivery.payload.kind) {
         is DeliveryPayload.Kind.StaffMessage -> OperationsChangeHead(
             entityType = when (kind.value.kind) {
-                StaffMessageKind.STAFF_MESSAGE_KIND_REPORT -> OperationEntityType.REPORT
-                StaffMessageKind.STAFF_MESSAGE_KIND_NORMAL,
-                StaffMessageKind.STAFF_MESSAGE_KIND_GUIDANCE_INFO,
-                StaffMessageKind.STAFF_MESSAGE_KIND_UNSPECIFIED,
+                StaffMessageKind.REPORT -> OperationEntityType.REPORT
+                StaffMessageKind.NORMAL,
+                StaffMessageKind.GUIDANCE_INFO,
+                StaffMessageKind.UNSPECIFIED,
                 is StaffMessageKind.UNRECOGNIZED,
                 -> OperationEntityType.INSTRUCTION
             },
