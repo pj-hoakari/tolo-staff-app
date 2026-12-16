@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             context = applicationContext,
             endpointProvider = KoinHelper().getStackEndpointProvider(),
             repository = authRepository,
+            dpopKeyStore = KoinHelper().getDpopKeyStore(),
         )
 
         setContent {

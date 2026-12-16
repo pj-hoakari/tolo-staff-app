@@ -1,5 +1,6 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.auth.DpopKeyStore
 import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthViewModel
@@ -26,6 +27,8 @@ class KoinHelper : KoinComponent {
     fun getAuthViewModel(): AuthViewModel = get()
 
     fun getAuthRepository(): AuthRepository = get()
+
+    fun getDpopKeyStore(): DpopKeyStore = get()
 
     fun getStackEndpointProvider(): StackEndpointProvider = get()
 

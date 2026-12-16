@@ -8,6 +8,7 @@ import UIKit
 final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContextProviding {
     private let repository: AuthRepository
     private let currentUrls: () -> DeploymentUrls?
+    private let dpopKeyStore: DpopKeyStore
     private let clientId = "tolo-staff-mobile"
     private let redirectUri = "dev.usbharu.tolostaff:/oauth2redirect"
     private let scopes = ["openid", "profile", "tenant.read", "events.read", "events.operate"]
@@ -17,17 +18,22 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
     private var discoveredConfiguration: OIDServiceConfiguration?
     private var discoveredConfigurationIssuer: String?
     private var authorizationIssuerUrl: String?
+    private var restoreTask: Task<Void, Never>?
 
     init(
         repository: AuthRepository = KoinHelper().getAuthRepository(),
-        currentUrls: @escaping () -> DeploymentUrls? = { KoinHelper().getCurrentStackUrls() }
+        currentUrls: @escaping () -> DeploymentUrls? = { KoinHelper().getCurrentStackUrls() },
+        dpopKeyStore: DpopKeyStore = KoinHelper().getDpopKeyStore()
     ) {
         self.repository = repository
         self.currentUrls = currentUrls
+        self.dpopKeyStore = dpopKeyStore
         super.init()
     }
 
     func restore() {
+        restoreTask?.cancel()
+        restoreTask = nil
         let now = Int64(Date().timeIntervalSince1970)
         guard let urls = currentUrls() else {
             repository.restore(restoredTokens: nil, nowEpochSeconds: now)
@@ -41,9 +47,30 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             restoredTokens: restored,
             nowEpochSeconds: now
         )
+        if let restored,
+           restored.tenantExpiresAtEpochSeconds <= now,
+           let refreshToken = restored.refreshToken,
+           !refreshToken.isEmpty {
+            restoreTask = Task { [weak self] in
+                await self?.refreshRestoredSession()
+            }
+        }
+    }
+
+    private func refreshRestoredSession() async {
+        do {
+            _ = try await ensureTenantToken()
+        } catch is CancellationError {
+            return
+        } catch {
+            if Task.isCancelled { return }
+            repository.fail(failure: .sessionExpired)
+        }
     }
 
     func login(tenantId: String) {
+        restoreTask?.cancel()
+        restoreTask = nil
         repository.startAuthorization()
         guard let redirect = URL(string: redirectUri) else {
             repository.fail(failure: .configuration)
@@ -79,9 +106,14 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
                     repository.fail(failure: .configuration)
                     return
                 }
-                authorizationFlow = OIDAuthState.authState(byPresenting: request, presenting: presenter) { [weak self] state, error in
+                authorizationFlow = OIDAuthorizationService.present(request, presenting: presenter) { [weak self] response, error in
+                    let fallbackCodeVerifier = request.codeVerifier
                     Task { @MainActor [weak self] in
-                        self?.completeAuthorization(state: state, error: error)
+                        self?.completeAuthorization(
+                            response: response,
+                            fallbackCodeVerifier: fallbackCodeVerifier,
+                            error: error
+                        )
                     }
                 }
             }
@@ -114,6 +146,8 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
     }
 
     func logout() {
+        restoreTask?.cancel()
+        restoreTask = nil
         vault.delete()
         repository.logout()
     }
@@ -122,10 +156,15 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         Self.presentingViewController()?.view.window ?? ASPresentationAnchor()
     }
 
-    private func completeAuthorization(state: OIDAuthState?, error: Error?) {
+    private func completeAuthorization(
+        response: OIDAuthorizationResponse?,
+        fallbackCodeVerifier: String?,
+        error: Error?
+    ) {
         guard error == nil,
-              let tokenResponse = state?.lastTokenResponse,
-              let tenantToken = tokenResponse.accessToken else {
+              let response,
+              let code = response.authorizationCode,
+              !code.isEmpty else {
             if let error, Self.isUserCanceled(error) {
                 repository.fail(failure: .cancelled)
             } else {
@@ -133,27 +172,57 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
             }
             return
         }
-        guard let subject = Self.subject(from: tokenResponse.idToken ?? tenantToken) else {
-            repository.fail(failure: .authorization)
+        guard let issuerUrl = authorizationIssuerUrl ?? currentUrls()?.issuerUrl else {
+            repository.fail(failure: .configuration)
             return
         }
-        let now = Int64(Date().timeIntervalSince1970)
-        let tokens = AuthTokens(
-            tenantAccessToken: tenantToken,
-            tenantExpiresAtEpochSeconds: Int64(tokenResponse.accessTokenExpirationDate?.timeIntervalSince1970 ?? Double(now + 900)),
-            refreshToken: tokenResponse.refreshToken,
-            idToken: tokenResponse.idToken,
-            subject: subject
-        )
-        do {
-            guard let issuerUrl = authorizationIssuerUrl ?? currentUrls()?.issuerUrl else {
-                repository.fail(failure: .configuration)
-                return
+        let codeVerifier = response.request.codeVerifier ?? fallbackCodeVerifier
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let configuration = try await discoverIfNeeded()
+                var parameters = [
+                    "grant_type": "authorization_code",
+                    "code": code,
+                    "redirect_uri": redirectUri,
+                    "client_id": clientId,
+                ]
+                if let codeVerifier, !codeVerifier.isEmpty {
+                    parameters["code_verifier"] = codeVerifier
+                }
+                let tokenResponse = try await postToken(
+                    configuration.tokenEndpoint,
+                    parameters: parameters
+                )
+                guard let tenantToken = tokenResponse["access_token"] as? String,
+                      !tenantToken.isEmpty else {
+                    repository.fail(failure: .authorization)
+                    return
+                }
+                guard let subject = Self.subject(from: tokenResponse["id_token"] as? String ?? tenantToken) else {
+                    repository.fail(failure: .authorization)
+                    return
+                }
+                let now = Int64(Date().timeIntervalSince1970)
+                let expiresIn = (tokenResponse["expires_in"] as? NSNumber)?.int64Value ?? 900
+                let tokens = AuthTokens(
+                    tenantAccessToken: tenantToken,
+                    tenantExpiresAtEpochSeconds: now + expiresIn,
+                    refreshToken: tokenResponse["refresh_token"] as? String,
+                    idToken: tokenResponse["id_token"] as? String,
+                    subject: subject
+                )
+                do {
+                    try vault.save(tokens, issuerUrl: issuerUrl)
+                } catch {
+                    repository.fail(failure: .sessionExpired)
+                    return
+                }
+                repository.authenticate(newTokens: tokens)
+            } catch {
+                if Task.isCancelled { return }
+                repository.fail(failure: .authorization)
             }
-            try vault.save(tokens, issuerUrl: issuerUrl)
-            repository.authenticate(newTokens: tokens)
-        } catch {
-            repository.fail(failure: .sessionExpired)
         }
     }
 
@@ -174,6 +243,9 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
                 "client_id": clientId,
             ])
         } catch {
+            if Task.isCancelled || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
             repository.fail(failure: .sessionExpired)
             throw error
         }
@@ -229,6 +301,10 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue(
+            dpopKeyStore.proof(method: "POST", url: endpoint.absoluteString, accessToken: nil),
+            forHTTPHeaderField: "DPoP"
+        )
         request.httpBody = parameters.map { key, value in
             "\(key.urlFormEncoded)=\(value.urlFormEncoded)"
         }.sorted().joined(separator: "&").data(using: .utf8)

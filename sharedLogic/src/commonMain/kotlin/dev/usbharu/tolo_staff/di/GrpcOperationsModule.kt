@@ -1,5 +1,6 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.auth.DpopKeyStore
 import dev.usbharu.tolo_staff.feature.appshell.AssignmentStatusService
 import dev.usbharu.tolo_staff.feature.appshell.EventRepository
 import dev.usbharu.tolo_staff.feature.appshell.GrpcAssignmentStatusService
@@ -20,6 +21,7 @@ import dev.usbharu.tolo_staff.runtime.StackUrlResolver
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
 import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
+import dev.usbharu.tolo_staff.streaming.GrpcDpopProofProvider
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
@@ -56,14 +58,21 @@ fun grpcOperationsModule(
     single {
         val endpoints = get<StackEndpointProvider>()
         val session = get<OperationsSession>()
-        fun client(metadataProvider: GrpcMetadataProvider) =
-            ConnectCommunicationClient(
-                gatewayUrlProvider = {
-                    endpoints.current?.gatewayUrl
-                        ?: error("The stack URL has not been resolved yet")
-                },
-                metadataProvider = metadataProvider,
-            )
+        val dpopKeyStore = get<DpopKeyStore>()
+        val dpopProofProvider = GrpcDpopProofProvider { method, url, accessToken ->
+            dpopKeyStore.proof(method = method, url = url, accessToken = accessToken)
+        }
+        fun client(
+            metadataProvider: GrpcMetadataProvider,
+            dpopProofProvider: GrpcDpopProofProvider? = null,
+        ) = ConnectCommunicationClient(
+            gatewayUrlProvider = {
+                endpoints.current?.gatewayUrl
+                    ?: error("The stack URL has not been resolved yet")
+            },
+            metadataProvider = metadataProvider,
+            dpopProofProvider = dpopProofProvider,
+        )
 
         ConnectClients(
             public = client(NoOpGrpcMetadataProvider),
@@ -72,12 +81,14 @@ fun grpcOperationsModule(
                     val token = session.current.tenantAccessToken
                     if (token.isBlank()) emptyMap() else mapOf("authorization" to "Bearer $token")
                 },
+                dpopProofProvider,
             ),
             event = client(
                 GrpcMetadataProvider {
                     val token = session.current.accessToken
                     if (token.isBlank()) emptyMap() else mapOf("authorization" to "Bearer $token")
                 },
+                dpopProofProvider,
             ),
         )
     }

@@ -1,5 +1,7 @@
 package dev.usbharu.tolo_staff.di
 
+import dev.usbharu.tolo_staff.auth.DpopKeyStore
+import dev.usbharu.tolo_staff.auth.createDpopKeyStore
 import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthViewModel
@@ -24,6 +26,7 @@ import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
 val coreModule = module {
+    single<DpopKeyStore> { createDpopKeyStore() }
     single<GrpcMetadataProvider> { get<OperationsScope>().grpcMetadataProvider() }
     single { AppForegroundState() }
     single<CurrentStaffSession> { AuthenticatedCurrentStaffSession() }

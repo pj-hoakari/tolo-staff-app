@@ -4,12 +4,22 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Base64
+import dev.usbharu.tolo_staff.auth.DpopKeyStore
 import dev.usbharu.tolo_staff.feature.auth.AuthFailure
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthTokens
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import java.io.Closeable
+import java.net.HttpURLConnection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import net.openid.appauth.AppAuthConfiguration
 import net.openid.appauth.AuthorizationException
@@ -40,14 +50,19 @@ internal class AndroidOidcCoordinator(
     ),
     private val audience: String = "backend-api",
     private val repository: AuthRepository,
+    private val dpopKeyStore: DpopKeyStore,
 ) : Closeable {
+    private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var restoreRefreshJob: Job? = null
     private val connectionBuilder = ConnectionBuilder { uri ->
-        val issuer = Uri.parse(currentUrls().issuerUrl)
-        if (issuer.scheme == "http") {
-            LocalDevelopmentConnectionBuilder(issuer).openConnection(uri)
-        } else {
-            DefaultConnectionBuilder.INSTANCE.openConnection(uri)
+        val connection = openConnection(uri)
+        if (isTokenEndpoint(uri)) {
+            connection.setRequestProperty(
+                DPOP_HEADER,
+                dpopKeyStore.proof(method = "POST", url = uri.toString()),
+            )
         }
+        connection
     }
     private val appAuthConfiguration = AppAuthConfiguration.Builder()
         .setConnectionBuilder(connectionBuilder)
@@ -64,6 +79,7 @@ internal class AndroidOidcCoordinator(
     }
 
     fun restore() {
+        restoreRefreshJob?.cancel()
         val urls = endpointProvider.current
         if (urls == null) {
             repository.restore(null)
@@ -73,10 +89,29 @@ internal class AndroidOidcCoordinator(
         if (restored == null) {
             vault.clear()
         }
-        repository.restore(restored)
+        val now = System.currentTimeMillis() / 1000
+        repository.restore(restored, now)
+        if (
+            restored != null &&
+            restored.tenantExpiresAtEpochSeconds <= now &&
+            !restored.refreshToken.isNullOrBlank()
+        ) {
+            restoreRefreshJob = coroutineScope.launch {
+                try {
+                    refresh(restored)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Throwable) {
+                    if (isActive) {
+                        repository.fail(AuthFailure.SESSION_EXPIRED)
+                    }
+                }
+            }
+        }
     }
 
     fun beginAuthorization(tenantId: String, launch: (Intent) -> Unit) {
+        restoreRefreshJob?.cancel()
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
         repository.startAuthorization()
         val urls = endpointProvider.current
@@ -189,12 +224,31 @@ internal class AndroidOidcCoordinator(
     }
 
     fun logout() {
+        restoreRefreshJob?.cancel()
         vault.clear()
         repository.logout()
     }
 
     override fun close() {
+        restoreRefreshJob?.cancel()
+        coroutineScope.cancel()
         service.dispose()
+    }
+
+    private fun openConnection(uri: Uri): HttpURLConnection {
+        val issuer = Uri.parse(currentUrls().issuerUrl)
+        return if (issuer.scheme == "http") {
+            LocalDevelopmentConnectionBuilder(issuer).openConnection(uri)
+        } else {
+            DefaultConnectionBuilder.INSTANCE.openConnection(uri)
+        }
+    }
+
+    private fun isTokenEndpoint(uri: Uri): Boolean {
+        val issuer = endpointProvider.current?.issuerUrl ?: return false
+        val tokenEndpoint = "${issuer.trimEnd('/')}/oauth2/token"
+        val normalized = uri.toString().substringBefore('?').substringBefore('#').trimEnd('/')
+        return normalized == tokenEndpoint
     }
 
     private fun currentUrls(): DeploymentUrls =
@@ -218,6 +272,9 @@ internal class AndroidOidcCoordinator(
                 .setRefreshToken(refreshToken)
                 .build()
             service.performTokenRequest(request) { response, error ->
+                if (!continuation.isActive) {
+                    return@performTokenRequest
+                }
                 if (response?.accessToken == null || error != null) {
                     repository.fail(AuthFailure.SESSION_EXPIRED)
                     continuation.resumeWithException(
@@ -278,5 +335,6 @@ internal class AndroidOidcCoordinator(
 
     private companion object {
         const val TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"
+        const val DPOP_HEADER = "DPoP"
     }
 }

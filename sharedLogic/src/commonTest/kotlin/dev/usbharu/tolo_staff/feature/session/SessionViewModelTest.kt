@@ -424,6 +424,80 @@ class SessionViewModelTest {
         viewModel.clear()
     }
 
+    @Test
+    fun `waits in restoring while an expired session is refreshed`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val authRepository = AuthRepository().apply {
+            restore(
+                AuthTokens(
+                    tenantAccessToken = "expired-token",
+                    tenantExpiresAtEpochSeconds = 1_000,
+                    refreshToken = "refresh-token",
+                    subject = "user-1",
+                ),
+                nowEpochSeconds = 2_000,
+            )
+        }
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.RESTORING, viewModel.uiState.value.phase)
+
+        authRepository.updateTokens(
+            AuthTokens(
+                tenantAccessToken = "tenant-token",
+                tenantExpiresAtEpochSeconds = Long.MAX_VALUE,
+                refreshToken = "refresh-token-2",
+                subject = "user-1",
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        assertEquals("tenant-token", operationsSession.current.tenantAccessToken)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `shows login when restoring the expired session fails`() = runTest {
+        val authRepository = AuthRepository().apply {
+            restore(
+                AuthTokens(
+                    tenantAccessToken = "expired-token",
+                    tenantExpiresAtEpochSeconds = 1_000,
+                    refreshToken = "refresh-token",
+                    subject = "user-1",
+                ),
+                nowEpochSeconds = 2_000,
+            )
+        }
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        assertEquals(SessionPhase.RESTORING, viewModel.uiState.value.phase)
+
+        authRepository.fail(dev.usbharu.tolo_staff.feature.auth.AuthFailure.SESSION_EXPIRED)
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
     private fun authenticatedRepository(): AuthRepository = AuthRepository().apply {
         authenticate(
             AuthTokens(

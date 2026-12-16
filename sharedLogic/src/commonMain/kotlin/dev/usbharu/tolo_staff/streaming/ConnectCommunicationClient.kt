@@ -28,11 +28,13 @@ open class ConnectCommunicationClient private constructor(
         gatewayUrlProvider: () -> String,
         metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
         timeout: Duration = DEFAULT_TIMEOUT,
+        dpopProofProvider: GrpcDpopProofProvider? = null,
     ) : this(
         ConnectRpcClient(
             gatewayUrlProvider = gatewayUrlProvider,
             metadataProvider = metadataProvider,
             timeout = timeout,
+            dpopProofProvider = dpopProofProvider,
         )
     )
 
@@ -40,7 +42,8 @@ open class ConnectCommunicationClient private constructor(
         gatewayUrl: String,
         metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
         timeout: Duration = DEFAULT_TIMEOUT,
-    ) : this({ gatewayUrl }, metadataProvider, timeout)
+        dpopProofProvider: GrpcDpopProofProvider? = null,
+    ) : this({ gatewayUrl }, metadataProvider, timeout, dpopProofProvider)
 
     private val logger = AppLogger.withTag("ConnectCommunicationClient")
 
