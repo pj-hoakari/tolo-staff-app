@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,6 +69,7 @@ internal fun CurrentStaffHeaderIcon(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
+                .widthIn(max = 132.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -81,7 +83,10 @@ internal fun CurrentStaffHeaderIcon(
                 modifier = Modifier.size(28.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.widthIn(max = 80.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = currentStaff.displayName,
                     style = MaterialTheme.typography.labelLarge,
