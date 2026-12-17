@@ -15,6 +15,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Lint workflows
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+
   unit-test-android:
     runs-on: ubuntu-latest
     steps:
@@ -137,3 +148,25 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/DerivedData
           build
+
+  ci-status:
+    name: CI Status
+    if: always()
+    needs: [actionlint, unit-test, android, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify all CI jobs succeeded
+        env:
+          ACTIONLINT_RESULT: ${{ needs.actionlint.result }}
+          UNIT_TEST_RESULT: ${{ needs.unit-test.result }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+          IOS_RESULT: ${{ needs.ios.result }}
+        run: |
+          echo "actionlint=${ACTIONLINT_RESULT}"
+          echo "unit-test=${UNIT_TEST_RESULT}"
+          echo "android=${ANDROID_RESULT}"
+          echo "ios=${IOS_RESULT}"
+          if [ "${ACTIONLINT_RESULT}" != "success" ] || [ "${UNIT_TEST_RESULT}" != "success" ] || [ "${ANDROID_RESULT}" != "success" ] || [ "${IOS_RESULT}" != "success" ]; then
+            echo "One or more CI jobs did not succeed." >&2
+            exit 1
+          fi
