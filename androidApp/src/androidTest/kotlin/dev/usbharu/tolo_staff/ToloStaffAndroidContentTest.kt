@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.usbharu.tolo_staff.feature.appshell.AppShellHomeOverview
@@ -44,13 +45,13 @@ class ToloStaffAndroidContentTest {
     fun bottomNavigationSwitchesTabs() {
         setTestContent()
 
-        composeRule.onNodeWithText("指示").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
         composeRule.onNodeWithText("その他の指示").assertExists()
 
-        composeRule.onNodeWithText("報告").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
         composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
 
-        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -58,7 +59,7 @@ class ToloStaffAndroidContentTest {
     fun instructionsDetailReturnsToListOnSystemBack() {
         setTestContent()
 
-        composeRule.onNodeWithText("指示").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
         composeRule.onNodeWithText("指示詳細").assertExists()
 
@@ -71,7 +72,7 @@ class ToloStaffAndroidContentTest {
     fun reportsSubmissionOpensContactThreadFromDraftAndBackReturnsToContactList() {
         setTestContent()
 
-        composeRule.onNodeWithText("報告").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
         composeRule.onNodeWithContentDescription("report_type_report-1").performClick()
         composeRule.onNodeWithText("緊急度").assertExists()
         listOf("低", "通常", "高", "緊急").forEach { label ->
@@ -91,7 +92,7 @@ class ToloStaffAndroidContentTest {
     fun relatedReportOpensDetailThenContactThreadAndBackReturnsToContactList() {
         setTestContent()
 
-        composeRule.onNodeWithText("報告").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
         composeRule.onNodeWithContentDescription("related_report_report-1").performClick()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
         composeRule.onNodeWithContentDescription("report_detail_title").assertExists()
@@ -126,11 +127,11 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
 
         composeRule.onNodeWithText("現在の配置").assertExists()
-        composeRule.onNodeWithText("報告").assertExists()
+        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").assertExists()
         composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
         composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
 
-        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
         composeRule.onAllNodesWithContentDescription("app_shell_placement_name").assertCountEquals(0)
     }
 
@@ -138,7 +139,7 @@ class ToloStaffAndroidContentTest {
     fun instructionDetailOpensThreadAndBackReturnsToContactList() {
         setTestContent()
 
-        composeRule.onNodeWithText("指示").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
         composeRule.onNodeWithText("指示詳細").assertExists()
         composeRule.onNodeWithText("スレッドを見る").performClick()
@@ -152,7 +153,7 @@ class ToloStaffAndroidContentTest {
     fun reportMessageInContactThreadOpensReportDetailAndBackReturnsToReportList() {
         setTestContent()
 
-        composeRule.onNodeWithText("報告").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
         composeRule.onNodeWithContentDescription("related_report_report-1").performClick()
         composeRule.onNodeWithContentDescription("report_detail_open_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_report_message_report-1").performClick()
@@ -166,7 +167,7 @@ class ToloStaffAndroidContentTest {
     fun contactsDetailAndTargetSelectionReturnOnSystemBack() {
         setTestContent()
 
-        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_thread-1").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
@@ -184,7 +185,7 @@ class ToloStaffAndroidContentTest {
     fun contactNewThreadFabOpensStaffConversationWhenNoTargetsAreAvailable() {
         setTestContent(availableContactTargets = emptyList())
 
-        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
@@ -194,7 +195,7 @@ class ToloStaffAndroidContentTest {
     fun contactNewThreadFabIsHiddenOutsideListScreen() {
         setTestContent()
 
-        composeRule.onNodeWithText("連絡").performClick()
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
 
