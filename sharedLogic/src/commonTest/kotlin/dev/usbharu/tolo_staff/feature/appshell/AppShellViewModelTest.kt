@@ -190,6 +190,26 @@ class AppShellViewModelTest {
     }
 
     @Test
+    fun `placement report action opens report type selection from draft`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onReportTypeSelected("crowding")
+        assertEquals(ReportFlowStep.DRAFT_INPUT, viewModel.uiState.value.reportsTab.step)
+
+        viewModel.onPlacementReportSelected()
+
+        assertEquals(AppTab.REPORTS, viewModel.uiState.value.selectedTab)
+        assertEquals(ReportFlowStep.TYPE_SELECTION, viewModel.uiState.value.reportsTab.step)
+        assertEquals(null, viewModel.uiState.value.reportsTab.selectedReport)
+        viewModel.clear()
+    }
+
+    @Test
     fun `placement confirmation advances local state to en route then active`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repository = FakeOperationsOverviewRepository(

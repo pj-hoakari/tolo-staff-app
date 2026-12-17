@@ -25,7 +25,7 @@ struct AppShellScreen: View {
             onHomeInstructionSelected: wrapper.onHomeInstructionSelected,
             onPlacementChangeConfirmed: wrapper.onPlacementChangeConfirmed,
             onPlacementArrivalConfirmed: wrapper.onPlacementArrivalConfirmed,
-            onPlacementReportRequested: { wrapper.onTabSelected(.reports) },
+            onPlacementReportRequested: { wrapper.onPlacementReportSelected() },
             onOpenReportFromHome: { wrapper.onTabSelected(.reports) },
             onOpenContactsFromHome: { wrapper.onTabSelected(.contacts) },
             onInstructionSelected: wrapper.onInstructionSelected,

@@ -63,6 +63,7 @@ fun ToloStaffAndroidContent(
     onReportBack: () -> Unit = {},
     onPlacementChangeConfirmed: () -> Unit = {},
     onPlacementArrivalConfirmed: () -> Unit = {},
+    onPlacementReportSelected: () -> Unit = {},
     onContactThreadSelected: (String) -> Unit = {},
     onContactReportMessageSelected: (String) -> Unit = {},
     onContactBackToList: () -> Unit = {},
@@ -205,7 +206,7 @@ fun ToloStaffAndroidContent(
                             placementStatus = placementStatus,
                             onPlacementChangeConfirmed = onPlacementChangeConfirmed,
                             onPlacementArrivalConfirmed = onPlacementArrivalConfirmed,
-                            onPlacementReportRequested = { onTabSelected(AppTab.REPORTS) },
+                            onPlacementReportRequested = onPlacementReportSelected,
                         )
                     }
                     NavigationBar {

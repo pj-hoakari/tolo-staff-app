@@ -38,6 +38,10 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onPlacementArrivalConfirmed()
     }
 
+    func onPlacementReportSelected() {
+        viewModel.onPlacementReportSelected()
+    }
+
     func onInstructionSelected(_ instructionId: String) {
         viewModel.onInstructionSelected(instructionId: instructionId)
     }

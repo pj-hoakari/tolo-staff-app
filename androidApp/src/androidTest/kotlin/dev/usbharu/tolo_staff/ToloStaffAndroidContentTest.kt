@@ -506,6 +506,15 @@ class ToloStaffAndroidContentTest {
                         )
                     )
                 },
+                onPlacementReportSelected = {
+                    state = state.copy(
+                        selectedTab = AppTab.REPORTS,
+                        reportsTab = state.reportsTab.copy(
+                            step = ReportFlowStep.TYPE_SELECTION,
+                            selectedReport = null,
+                        ),
+                    )
+                },
                 onContactThreadSelected = {
                     state = state.copy(
                         selectedTab = AppTab.CONTACTS,
