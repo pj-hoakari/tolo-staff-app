@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -119,20 +120,20 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithText("配置が変更されました").assertExists()
         composeRule.onNodeWithText("確認しました").assertExists()
-        composeRule.onNodeWithContentDescription("app_shell_placement_name").assertExists()
-        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+        composeRule.onNodeWithTag("app_shell_placement_name").assertExists()
+        composeRule.onNodeWithTag("app_shell_placement_action_button").performClick()
 
         composeRule.onNodeWithText("「南口」へ移動中").assertExists()
         composeRule.onNodeWithText("到着").assertExists()
-        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+        composeRule.onNodeWithTag("app_shell_placement_action_button").performClick()
 
         composeRule.onNodeWithText("現在の配置").assertExists()
-        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").assertExists()
-        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+        composeRule.onNodeWithTag("app_shell_placement_action_button").assertExists()
+        composeRule.onNodeWithTag("app_shell_placement_action_button").performClick()
         composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
 
         composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
-        composeRule.onAllNodesWithContentDescription("app_shell_placement_name").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("app_shell_placement_name").assertCountEquals(0)
     }
 
     @Test
