@@ -184,7 +184,43 @@ class AppShellViewModelTest {
 
         assertEquals(PlacementPhase.ACTIVE, viewModel.uiState.value.homeOverview.placementStatus.phase)
         assertEquals("現在の配置", viewModel.uiState.value.homeOverview.placementStatus.headline)
-        assertFalse(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
+        assertEquals("報告", viewModel.uiState.value.homeOverview.placementStatus.buttonLabel)
+        assertTrue(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `active placement exposes report action even without assignment`() = runTest {
+        val unassigned = placementStatusFor(
+            assignId = null,
+            placementName = "",
+            phase = PlacementPhase.ACTIVE,
+        )
+        val default = PlacementStatusUiModel()
+
+        assertEquals("報告", unassigned.buttonLabel)
+        assertTrue(unassigned.showsActionButton)
+        assertEquals("報告", default.buttonLabel)
+        assertTrue(default.showsActionButton)
+    }
+
+    @Test
+    fun `placement report action opens report type selection from draft`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onReportTypeSelected("crowding")
+        assertEquals(ReportFlowStep.DRAFT_INPUT, viewModel.uiState.value.reportsTab.step)
+
+        viewModel.onPlacementReportSelected()
+
+        assertEquals(AppTab.REPORTS, viewModel.uiState.value.selectedTab)
+        assertEquals(ReportFlowStep.TYPE_SELECTION, viewModel.uiState.value.reportsTab.step)
+        assertEquals(null, viewModel.uiState.value.reportsTab.selectedReport)
         viewModel.clear()
     }
 
@@ -217,7 +253,8 @@ class AppShellViewModelTest {
 
         viewModel.onPlacementArrivalConfirmed()
         assertEquals(PlacementPhase.ACTIVE, viewModel.uiState.value.homeOverview.placementStatus.phase)
-        assertFalse(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
+        assertEquals("報告", viewModel.uiState.value.homeOverview.placementStatus.buttonLabel)
+        assertTrue(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
 
         assertEquals(
             listOf(
