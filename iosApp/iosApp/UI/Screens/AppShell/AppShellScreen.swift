@@ -401,29 +401,15 @@ struct CurrentStaffHeaderIconView: View {
     let currentStaff: CurrentStaffUiModel
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "person.crop.circle")
-                .font(.title3)
-                .frame(width: 28, height: 28)
-                .foregroundStyle(Color.accentColor)
-                .contentTransition(.identity)
-                .transaction { transaction in
-                    transaction.animation = nil
-                }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(currentStaff.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                if let roleLabel = currentStaff.roleLabel, !roleLabel.isEmpty {
-                    Text(roleLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+        Image(systemName: "person.crop.circle")
+            .font(.title3)
+            .frame(width: 28, height: 28)
+            .foregroundStyle(Color.accentColor)
+            .contentTransition(.identity)
+            .transaction { transaction in
+                transaction.animation = nil
             }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
-        .accessibilityLabel("current_staff_\(currentStaff.staffId)")
+            .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
+            .accessibilityLabel("current_staff_\(currentStaff.staffId)")
     }
 }
