@@ -1,0 +1,47 @@
+name: Guard main PR source
+
+on:
+  pull_request:
+    branches: [main]
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+      - labeled
+      - unlabeled
+      - ready_for_review
+
+permissions:
+  contents: read
+
+jobs:
+  guard-main-pr-source:
+    name: guard-main-pr-source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch or hotfix label
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BASE_REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          if [ "$BASE_REF" != "main" ]; then
+            echo "Not targeting main; skipping."
+            exit 0
+          fi
+
+          if [ "$HEAD_REF" = "develop" ] && [ "$HEAD_REPO" = "$BASE_REPO" ]; then
+            echo "Allowed: develop -> main"
+            exit 0
+          fi
+
+          if printf '%s\n' "$LABELS" | tr ',' '\n' | grep -Fxq 'hotfix'; then
+            echo "Allowed: hotfix label is attached"
+            exit 0
+          fi
+
+          echo "::error::Only pull requests from develop or with the 'hotfix' label may be merged into main (source: ${HEAD_REPO}:${HEAD_REF})."
+          exit 1
