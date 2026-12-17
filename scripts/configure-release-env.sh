@@ -12,7 +12,8 @@ LOCAL_PROPERTIES_PATH="$REPO_ROOT/local.properties"
 IOS_CONFIG_PATH="$REPO_ROOT/iosApp/Configuration/Config.local.xcconfig"
 IOS_CONFIG_DIR="$(dirname -- "$IOS_CONFIG_PATH")"
 
-TOLO_ENVIRONMENT_ID="${TOLO_ENVIRONMENT_ID:-prod}"
+# Default only when unset; an explicitly empty value is rejected below.
+TOLO_ENVIRONMENT_ID="${TOLO_ENVIRONMENT_ID-prod}"
 TOLO_STACK_URL="${TOLO_STACK_URL:-}"
 TOLO_STACK_GATEWAY_URL="${TOLO_STACK_GATEWAY_URL:-}"
 TOLO_STACK_ISSUER_URL="${TOLO_STACK_ISSUER_URL:-}"
@@ -26,13 +27,22 @@ TOLO_FIREBASE_EMULATOR_HOST="${TOLO_FIREBASE_EMULATOR_HOST:-}"
 TOLO_FIREBASE_FIRESTORE_PORT="${TOLO_FIREBASE_FIRESTORE_PORT:-}"
 TOLO_FIREBASE_AUTH_PORT="${TOLO_FIREBASE_AUTH_PORT:-}"
 
-if [[ -z "$TOLO_ENVIRONMENT_ID" ]]; then
-  echo "error: TOLO_ENVIRONMENT_ID must not be empty" >&2
-  exit 1
-fi
-
-if [[ -z "$TOLO_STACK_URL" ]]; then
-  echo "error: missing required environment variable: TOLO_STACK_URL" >&2
+REQUIRED_VARS=(
+  TOLO_ENVIRONMENT_ID
+  TOLO_STACK_URL
+  TOLO_FIREBASE_PROJECT_ID
+  TOLO_FIREBASE_APP_ID
+  TOLO_FIREBASE_API_KEY
+  TOLO_FIREBASE_SENDER_ID
+)
+MISSING_VARS=()
+for var_name in "${REQUIRED_VARS[@]}"; do
+  if [[ -z "${!var_name:-}" ]]; then
+    MISSING_VARS+=("$var_name")
+  fi
+done
+if (( ${#MISSING_VARS[@]} > 0 )); then
+  echo "error: missing required environment variables: ${MISSING_VARS[*]}" >&2
   exit 1
 fi
 
@@ -68,19 +78,35 @@ escape_properties() {
   printf '%s' "$value"
 }
 
-# xcconfig uses // for comments. Emit // as /$()/ so Xcode expands it back to //.
+# xcconfig uses // for comments. Insert $() between any adjacent slashes so
+# runs like https:// or https:/// expand back correctly without emitting //.
 escape_xcconfig() {
   local value="$1"
   local out=""
-  local rest="$value"
-  while [[ "$rest" == *"//"* ]]; do
-    out+="${rest%%//*}"
-    out+='/$()/'
-    rest="${rest#*//}"
+  local prev=""
+  local i char
+  local length=${#value}
+  for (( i = 0; i < length; i++ )); do
+    char="${value:$i:1}"
+    if [[ "$char" == "/" && "$prev" == "/" ]]; then
+      out+='$()'
+    fi
+    out+="$char"
+    prev="$char"
   done
-  out+="$rest"
   printf '%s' "$out"
 }
+
+SDK_DIR_LINE=""
+if [[ -f "$LOCAL_PROPERTIES_PATH" && -r "$LOCAL_PROPERTIES_PATH" ]]; then
+  while IFS= read -r existing_line || [[ -n "$existing_line" ]]; do
+    existing_line="${existing_line%$'\r'}"
+    if [[ "$existing_line" == "sdk.dir="* ]]; then
+      SDK_DIR_LINE="$existing_line"
+      break
+    fi
+  done < "$LOCAL_PROPERTIES_PATH"
+fi
 
 umask 077
 mkdir -p -- "$IOS_CONFIG_DIR"
@@ -103,6 +129,9 @@ LOCAL_TMP="$(mktemp "$REPO_ROOT/local.properties.tmp.XXXXXX")"
 IOS_TMP="$(mktemp "$IOS_CONFIG_DIR/Config.local.xcconfig.tmp.XXXXXX")"
 
 {
+  if [[ -n "$SDK_DIR_LINE" ]]; then
+    printf '%s\n' "$SDK_DIR_LINE"
+  fi
   printf 'tolo.environmentId=%s\n' "$(escape_properties "$TOLO_ENVIRONMENT_ID")"
   printf 'tolo.stack.url=%s\n' "$(escape_properties "$TOLO_STACK_URL")"
   printf 'tolo.stack.gatewayUrl=%s\n' "$(escape_properties "$TOLO_STACK_GATEWAY_URL")"

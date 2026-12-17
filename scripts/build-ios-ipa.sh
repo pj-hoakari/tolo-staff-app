@@ -82,6 +82,12 @@ validate_single_line IOS_PROVISIONING_PROFILE_NAME "$IOS_PROVISIONING_PROFILE_NA
 validate_single_line TOLO_RELEASE_MARKETING_VERSION "$TOLO_RELEASE_MARKETING_VERSION"
 validate_single_line TOLO_RELEASE_BUILD_NUMBER "$TOLO_RELEASE_BUILD_NUMBER"
 
+IOS_CONFIG_PATH="$REPO_ROOT/iosApp/Configuration/Config.local.xcconfig"
+if [[ ! -f "$IOS_CONFIG_PATH" || ! -r "$IOS_CONFIG_PATH" || ! -s "$IOS_CONFIG_PATH" ]]; then
+  echo "error: iosApp/Configuration/Config.local.xcconfig is missing, unreadable, or empty; run scripts/configure-release-env.sh first" >&2
+  exit 1
+fi
+
 for tool in base64 plutil python3 security xcodebuild; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "error: required tool not found in PATH: $tool" >&2
@@ -283,7 +289,6 @@ options = {
     "provisioningProfiles": {
         "dev.usbharu.tolostaff.ToloStaff": os.environ["PROFILE_NAME"],
     },
-    "compileBitcode": False,
     "manageAppVersionAndBuildNumber": False,
     "stripSwiftSymbols": True,
 }
