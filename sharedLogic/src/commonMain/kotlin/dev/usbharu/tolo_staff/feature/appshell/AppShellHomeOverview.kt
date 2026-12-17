@@ -17,8 +17,7 @@ data class AppShellHomeOverview(
     val currentInstructionUnreadCount: Int = 0,
     val mapState: AppShellMapState = AppShellMapState(),
     val currentInstructionId: String? = null,
-    val unreadContactCount: Int = 0,
-    val pendingReportLabel: String = "",
+    val relatedContacts: List<ContactThreadSummaryUiModel> = emptyList(),
     val placementStatus: PlacementStatusUiModel = PlacementStatusUiModel(),
 )
 

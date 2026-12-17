@@ -113,6 +113,20 @@ class ToloStaffAndroidContentTest {
     }
 
     @Test
+    fun homeRelatedContactsShowsThreadPreviewAndOpensThread() {
+        setTestContent()
+
+        composeRule.onNodeWithContentDescription("app_shell_home_related_contacts").assertExists()
+        composeRule.onNodeWithText("あなたに関連する連絡").assertExists()
+        composeRule.onNodeWithText("本部連絡").assertExists()
+        composeRule.onNodeWithText("状況を共有してください").assertExists()
+
+        composeRule.onNodeWithContentDescription("app_shell_home_contact_thread-1").performClick()
+
+        composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
+    }
+
+    @Test
     fun placementFooterActionAdvancesReassignmentStatus() {
         setTestContent(initialPlacementPhase = PlacementPhase.PENDING_CHANGE)
 
@@ -286,7 +300,7 @@ class ToloStaffAndroidContentTest {
                         currentInstructionTargetName = featuredInstruction.targetName,
                         currentInstructionPriorityLabel = featuredInstruction.priorityLabel,
                         currentInstructionStatusLabel = featuredInstruction.statusLabel,
-                        pendingReportLabel = "次の定時報告まで 12 分",
+                        relatedContacts = listOf(summaryThread),
                         mapState = AppShellMapState(
                             venueName = "会場 南口",
                             latitude = 35.0,
