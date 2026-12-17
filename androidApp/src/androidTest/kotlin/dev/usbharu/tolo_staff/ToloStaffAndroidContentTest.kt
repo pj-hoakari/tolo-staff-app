@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import dev.usbharu.tolo_staff.feature.appshell.AppShellHomeOverview
 import dev.usbharu.tolo_staff.feature.appshell.AppShellMapState
 import dev.usbharu.tolo_staff.feature.appshell.AppShellUiState
@@ -82,6 +84,8 @@ class ToloStaffAndroidContentTest {
         }
         composeRule.onNodeWithText("高").performClick()
         composeRule.onAllNodesWithText("対象場所を選ぶ").assertCountEquals(0)
+        composeRule.onNodeWithTag("report_draft_list")
+            .performScrollToNode(hasContentDescription("report_draft_submit_button"))
         composeRule.onNodeWithContentDescription("report_draft_submit_button").performClick()
 
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
@@ -119,11 +123,15 @@ class ToloStaffAndroidContentTest {
     fun homeRelatedContactsShowsThreadPreviewAndOpensThread() {
         setTestContent()
 
+        composeRule.onNodeWithTag("app_shell_home_list")
+            .performScrollToNode(hasContentDescription("app_shell_home_related_contacts"))
         composeRule.onNodeWithContentDescription("app_shell_home_related_contacts").assertExists()
         composeRule.onNodeWithText("あなたに関連する連絡").assertExists()
         composeRule.onNodeWithText("本部連絡").assertExists()
         composeRule.onNodeWithText("状況を共有してください").assertExists()
 
+        composeRule.onNodeWithTag("app_shell_home_list")
+            .performScrollToNode(hasContentDescription("app_shell_home_contact_thread-1"))
         composeRule.onNodeWithContentDescription("app_shell_home_contact_thread-1").performClick()
 
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
