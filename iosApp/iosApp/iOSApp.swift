@@ -4,6 +4,9 @@ import SharedLogic
 @main
 struct iOSApp: App {
     init() {
+        guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else {
+            return
+        }
         FirebaseBootstrap.configure()
         let authRepository = AuthRepository()
         authRepository.restoreWithoutSession()

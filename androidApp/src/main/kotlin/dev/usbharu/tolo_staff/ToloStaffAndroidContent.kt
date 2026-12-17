@@ -91,7 +91,10 @@ fun ToloStaffAndroidContent(
         var previousRoute by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(targetRoute, currentRoute) {
-            if (currentRoute != null && currentRoute == targetRoute) {
+            if (currentRoute == null) {
+                return@LaunchedEffect
+            }
+            if (currentRoute == targetRoute) {
                 return@LaunchedEffect
             }
             val targetTab = routeToTab(targetRoute)

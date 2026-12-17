@@ -3,6 +3,7 @@ package dev.usbharu.tolo_staff
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -60,9 +61,9 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithText("指示").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
-        composeRule.onNodeWithText("指示詳細").assertExists()
+        composeRule.onNodeWithContentDescription("instruction_detail_open_thread_button").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
 
         composeRule.onNodeWithText("その他の指示").assertExists()
     }
@@ -83,7 +84,7 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -100,7 +101,7 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("report_detail_open_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -138,11 +139,11 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithText("指示").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
-        composeRule.onNodeWithText("指示詳細").assertExists()
+        composeRule.onNodeWithContentDescription("instruction_detail_open_thread_button").assertExists()
         composeRule.onNodeWithText("スレッドを見る").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -156,7 +157,7 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_report_message_report-1").performClick()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithContentDescription("report_type_queue").assertExists()
     }
 
@@ -168,13 +169,13 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_thread_thread-1").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
 
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_target_selection").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -196,9 +197,16 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithContentDescription("contact_thread_thread-1").performClick()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
+    }
+
+    private fun pressBack() {
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
     }
 
     private fun setTestContent(
@@ -273,7 +281,7 @@ class ToloStaffAndroidContentTest {
         )
 
         composeRule.setContent {
-            var state by mutableStateOf(
+            var state by remember { mutableStateOf(
                 AppShellUiState(
                     homeOverview = AppShellHomeOverview(
                         eventName = "夏祭り",
@@ -326,7 +334,7 @@ class ToloStaffAndroidContentTest {
                     ),
                     isLoading = false,
                 )
-            )
+            ) }
 
             ToloStaffAndroidContent(
                 state = state,

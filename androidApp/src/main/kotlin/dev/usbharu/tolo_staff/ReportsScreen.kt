@@ -35,7 +35,9 @@ internal fun ReportTypeSelectionScreen(
     onReportSelected: (String) -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { contentDescription = "report_type_queue" },
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -52,7 +54,7 @@ internal fun ReportTypeSelectionScreen(
                 }
             }
         } else {
-            items(state.reportTypes, key = { it.id }) { reportType ->
+            items(state.reportTypes, key = { "report_type_${it.id}" }) { reportType ->
                 SectionCard(
                     onClick = { onTypeSelected(reportType.id) },
                     contentDescription = "report_type_${reportType.id}",
@@ -88,7 +90,7 @@ internal fun ReportTypeSelectionScreen(
                 }
             }
 
-            else -> items(state.relatedReports, key = { it.reportId }) { report ->
+            else -> items(state.relatedReports, key = { "related_report_${it.reportId}" }) { report ->
                 SectionCard(
                     onClick = { onReportSelected(report.reportId) },
                     contentDescription = "related_report_${report.reportId}",

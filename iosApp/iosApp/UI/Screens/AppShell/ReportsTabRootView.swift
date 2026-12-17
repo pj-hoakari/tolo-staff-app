@@ -174,6 +174,7 @@ struct ReportsTabRootView: View {
                 }
             }
         }
+        .accessibilityIdentifier("report_type_queue")
     }
 
     private var reportDraftInput: some View {
