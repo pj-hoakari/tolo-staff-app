@@ -47,7 +47,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
+          # shellcheck disable=SC2329
+          # Functions below are invoked via the EXIT trap.
           OUT_DIR="$GITHUB_WORKSPACE/build/test-video/ios"
           RESULT_DIR="$GITHUB_WORKSPACE/build/test-video/ios-results"
           VIDEO="$OUT_DIR/ios-ui-test-video.mp4"
@@ -223,9 +224,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
+          # shellcheck disable=SC2016,SC2329
+          # Single-quoted commands run on the device; cleanup is invoked via the EXIT trap.
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          export ANDROID_USER_HOME="${RUNNER_TEMP:-/tmp}/android-user-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           SDK_ROOT="$ANDROID_HOME"
           resolve_sdk_tool() {
             local name="$1"
@@ -266,13 +271,20 @@ jobs:
             --force \
             --name "$AVD_NAME" \
             --package "system-images;android-36;google_apis;x86_64" \
-            --device "pixel"; then
+            --device "pixel" > "$OUT_DIR/avdmanager.log" 2>&1; then
             echo "no" | "$AVDMANAGER" create avd \
               --force \
               --name "$AVD_NAME" \
-              --package "system-images;android-36;google_apis;x86_64"
+              --package "system-images;android-36;google_apis;x86_64" >> "$OUT_DIR/avdmanager.log" 2>&1
+          fi
+          if ! "$AVDMANAGER" list avd 2>/dev/null | grep -q "Name: $AVD_NAME"; then
+            echo "::error::Failed to create Android AVD $AVD_NAME"
+            cat "$OUT_DIR/avdmanager.log" >&2 || true
+            "$AVDMANAGER" list avd >&2 2>&1 || true
+            exit 1
           fi
 
+          echo "Starting Android emulator $AVD_NAME"
           "$EMULATOR" -avd "$AVD_NAME" \
             -no-window \
             -no-audio \
@@ -299,7 +311,26 @@ jobs:
           }
           trap cleanup EXIT
 
-          "$ADB" wait-for-device
+          echo "Waiting for Android emulator to appear"
+          ADB_READY=0
+          for _ in $(seq 1 60); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "::error::Android emulator exited before adb connected"
+              cat "$OUT_DIR/emulator.log" >&2 || true
+              exit 1
+            fi
+            if [ "$("$ADB" get-state 2>/dev/null || true)" = "device" ]; then
+              ADB_READY=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ADB_READY" != "1" ]; then
+            echo "::error::Android emulator did not appear in adb within 2 minutes"
+            cat "$OUT_DIR/emulator.log" >&2 || true
+            exit 1
+          fi
+
           BOOTED=0
           for _ in $(seq 1 120); do
             BOOT="$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
@@ -319,6 +350,7 @@ jobs:
             cat "$OUT_DIR/emulator.log" >&2 || true
             exit 1
           fi
+          echo "Android emulator boot completed"
 
           "$ADB" shell input keyevent 82 >/dev/null 2>&1 || true
           "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
@@ -327,6 +359,7 @@ jobs:
           "$ADB" shell settings put global animator_duration_scale 0 || true
 
           "$ADB" shell rm -f /sdcard/test-video-android.mp4
+          echo "Starting screenrecord"
           "$ADB" shell "screenrecord --verbose --size 720x1280 --bit-rate 4000000 --time-limit 180 /sdcard/test-video-android.mp4" \
             > "$OUT_DIR/screenrecord.log" 2>&1 &
           SCREENRECORD_HOST_PID=$!
@@ -349,9 +382,11 @@ jobs:
           fi
 
           set +e
+          echo "Running connectedDebugAndroidTest"
           ./gradlew :androidApp:connectedDebugAndroidTest --stacktrace
           TEST_STATUS=$?
           set -e
+          echo "connectedDebugAndroidTest exited with $TEST_STATUS"
 
           "$ADB" shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -INT $pid; fi' || true
           for _ in $(seq 1 60); do
