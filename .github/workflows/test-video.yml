@@ -46,8 +46,6 @@ jobs:
       - name: Record iOS UI test video
         shell: bash
         run: |
-          # shellcheck disable=SC2329
-          # Functions below are invoked via the EXIT trap.
           set -euo pipefail
           OUT_DIR="$GITHUB_WORKSPACE/build/test-video/ios"
           RESULT_DIR="$GITHUB_WORKSPACE/build/test-video/ios-results"
@@ -97,27 +95,19 @@ jobs:
 
           RECORDER_PID=""
           TEST_STATUS=0
-
-          stop_recording() {
-            if [ -n "$RECORDER_PID" ] && kill -0 "$RECORDER_PID" 2>/dev/null; then
-              kill -INT "$RECORDER_PID" 2>/dev/null || true
-              for _ in $(seq 1 60); do
-                kill -0 "$RECORDER_PID" 2>/dev/null || break
-                sleep 0.5
-              done
-              if kill -0 "$RECORDER_PID" 2>/dev/null; then
-                kill -TERM "$RECORDER_PID" 2>/dev/null || true
-              fi
-              wait "$RECORDER_PID" 2>/dev/null || true
+          trap 'if [ -n "$RECORDER_PID" ] && kill -0 "$RECORDER_PID" 2>/dev/null; then
+            kill -INT "$RECORDER_PID" 2>/dev/null || true
+            for _ in $(seq 1 60); do
+              kill -0 "$RECORDER_PID" 2>/dev/null || break
+              sleep 0.5
+            done
+            if kill -0 "$RECORDER_PID" 2>/dev/null; then
+              kill -TERM "$RECORDER_PID" 2>/dev/null || true
             fi
-          }
-
-          cleanup() {
-            stop_recording
-            xcrun simctl status_bar "$UDID" clear 2>/dev/null || true
-            xcrun simctl shutdown "$UDID" 2>/dev/null || true
-          }
-          trap cleanup EXIT
+            wait "$RECORDER_PID" 2>/dev/null || true
+          fi
+          xcrun simctl status_bar "$UDID" clear 2>/dev/null || true
+          xcrun simctl shutdown "$UDID" 2>/dev/null || true' EXIT
 
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO" \
             > "$OUT_DIR/record-video.log" 2>&1 &
@@ -148,7 +138,17 @@ jobs:
           TEST_STATUS=$?
           set -e
 
-          stop_recording
+          if [ -n "$RECORDER_PID" ] && kill -0 "$RECORDER_PID" 2>/dev/null; then
+            kill -INT "$RECORDER_PID" 2>/dev/null || true
+            for _ in $(seq 1 60); do
+              kill -0 "$RECORDER_PID" 2>/dev/null || break
+              sleep 0.5
+            done
+            if kill -0 "$RECORDER_PID" 2>/dev/null; then
+              kill -TERM "$RECORDER_PID" 2>/dev/null || true
+            fi
+            wait "$RECORDER_PID" 2>/dev/null || true
+          fi
           RECORDER_PID=""
 
           if [ ! -s "$VIDEO" ]; then
@@ -231,8 +231,6 @@ jobs:
       - name: Record Android instrumentation test video
         shell: bash
         run: |
-          # shellcheck disable=SC2016,SC2329
-          # Single-quoted commands run on the device; cleanup is invoked via the EXIT trap.
           set -euo pipefail
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
@@ -292,6 +290,19 @@ jobs:
             exit 1
           fi
 
+          EMULATOR_PID=""
+          trap '"$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -INT \$pid; fi" >/dev/null 2>&1 || true
+          "$ADB" emu kill >/dev/null 2>&1 || true
+          if [ -n "$EMULATOR_PID" ] && kill -0 "$EMULATOR_PID" 2>/dev/null; then
+            for _ in $(seq 1 20); do
+              kill -0 "$EMULATOR_PID" 2>/dev/null || break
+              sleep 0.5
+            done
+            if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              kill "$EMULATOR_PID" 2>/dev/null || true
+            fi
+          fi' EXIT
+
           echo "Starting Android emulator $AVD_NAME"
           "$EMULATOR" -avd "$AVD_NAME" \
             -no-window \
@@ -303,21 +314,6 @@ jobs:
             -accel on \
             -memory 4096 > "$OUT_DIR/emulator.log" 2>&1 &
           EMULATOR_PID=$!
-
-          cleanup() {
-            "$ADB" shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -INT $pid; fi' >/dev/null 2>&1 || true
-            "$ADB" emu kill >/dev/null 2>&1 || true
-            if [ -n "${EMULATOR_PID:-}" ] && kill -0 "$EMULATOR_PID" 2>/dev/null; then
-              for _ in $(seq 1 20); do
-                kill -0 "$EMULATOR_PID" 2>/dev/null || break
-                sleep 0.5
-              done
-              if kill -0 "$EMULATOR_PID" 2>/dev/null; then
-                kill "$EMULATOR_PID" 2>/dev/null || true
-              fi
-            fi
-          }
-          trap cleanup EXIT
 
           echo "Waiting for Android emulator to appear"
           ADB_READY=0
@@ -366,9 +362,9 @@ jobs:
           "$ADB" shell settings put global transition_animation_scale 0 || true
           "$ADB" shell settings put global animator_duration_scale 0 || true
 
-          "$ADB" shell rm -f /sdcard/test-video-android.mp4
+          "$ADB" shell rm -f /data/local/tmp/test-video-android.mp4
           echo "Starting screenrecord"
-          "$ADB" shell "screenrecord --verbose --size 720x1280 --bit-rate 4000000 --time-limit 180 /sdcard/test-video-android.mp4" \
+          "$ADB" shell "screenrecord --verbose --size 720x1280 --bit-rate 4000000 --time-limit 180 /data/local/tmp/test-video-android.mp4" \
             > "$OUT_DIR/screenrecord.log" 2>&1 &
           SCREENRECORD_HOST_PID=$!
 
@@ -395,19 +391,22 @@ jobs:
           TEST_STATUS=$?
           set -e
           echo "connectedDebugAndroidTest exited with $TEST_STATUS"
+          if [ "$TEST_STATUS" != "0" ]; then
+            find androidApp/build/outputs/androidTest-results/connected -name '*.xml' -print -exec cat {} \; 2>/dev/null || true
+          fi
 
-          "$ADB" shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -INT $pid; fi' || true
+          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -INT \$pid; fi" || true
           for _ in $(seq 1 60); do
             if [ -z "$("$ADB" shell pidof screenrecord 2>/dev/null | tr -d '\r' || true)" ]; then
               break
             fi
             sleep 0.5
           done
-          "$ADB" shell 'pid="$(pidof screenrecord 2>/dev/null || true)"; if [ -n "$pid" ]; then kill -TERM $pid; fi' \
+          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -TERM \$pid; fi" \
             >/dev/null 2>&1 || true
           wait "$SCREENRECORD_HOST_PID" 2>/dev/null || true
 
-          if "$ADB" pull /sdcard/test-video-android.mp4 "$VIDEO" >/dev/null 2>&1 && [ -s "$VIDEO" ]; then
+          if "$ADB" pull /data/local/tmp/test-video-android.mp4 "$VIDEO" >/dev/null 2>&1 && [ -s "$VIDEO" ]; then
             ls -lh "$VIDEO"
           else
             echo "::error::Android test video was not recorded: $VIDEO"
@@ -422,5 +421,8 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-test-video
-          path: build/test-video/android/
+          path: |
+            build/test-video/android/
+            androidApp/build/outputs/androidTest-results/
+            androidApp/build/reports/androidTests/
           if-no-files-found: error
