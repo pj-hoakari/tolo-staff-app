@@ -190,6 +190,21 @@ class AppShellViewModelTest {
     }
 
     @Test
+    fun `active placement exposes report action even without assignment`() = runTest {
+        val unassigned = placementStatusFor(
+            assignId = null,
+            placementName = "",
+            phase = PlacementPhase.ACTIVE,
+        )
+        val default = PlacementStatusUiModel()
+
+        assertEquals("報告", unassigned.buttonLabel)
+        assertTrue(unassigned.showsActionButton)
+        assertEquals("報告", default.buttonLabel)
+        assertTrue(default.showsActionButton)
+    }
+
+    @Test
     fun `placement report action opens report type selection from draft`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val viewModel = AppShellViewModel(

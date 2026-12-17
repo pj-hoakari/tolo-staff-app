@@ -33,8 +33,8 @@ data class PlacementStatusUiModel(
     val placementName: String = "",
     val phase: PlacementPhase = PlacementPhase.ACTIVE,
     val headline: String = "現在の配置",
-    val buttonLabel: String? = null,
-    val showsActionButton: Boolean = false,
+    val buttonLabel: String? = "報告",
+    val showsActionButton: Boolean = true,
 )
 
 fun placementStatusFor(
