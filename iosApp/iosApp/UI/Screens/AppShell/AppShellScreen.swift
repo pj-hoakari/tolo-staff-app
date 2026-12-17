@@ -405,48 +405,16 @@ private struct PlacementActionButtonStyle: ButtonStyle {
 struct CurrentStaffHeaderIconView: View {
     let currentStaff: CurrentStaffUiModel
 
-    private var displayName: String {
-        currentStaff.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var roleLabel: String? {
-        let trimmed = currentStaff.roleLabel?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private var hasStaffText: Bool {
-        !displayName.isEmpty || roleLabel != nil
-    }
-
     var body: some View {
-        HStack(spacing: hasStaffText ? 8 : 0) {
-            Image(systemName: "person.crop.circle")
-                .font(.title3)
-                .frame(width: 28, height: 28)
-                .foregroundStyle(Color.accentColor)
-                .contentTransition(.identity)
-                .transaction { transaction in
-                    transaction.animation = nil
-                }
-            if hasStaffText {
-                VStack(alignment: .leading, spacing: 2) {
-                    if !displayName.isEmpty {
-                        Text(displayName)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                    }
-                    if let roleLabel {
-                        Text(roleLabel)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+        Image(systemName: "person.crop.circle")
+            .font(.title3)
+            .frame(width: 28, height: 28)
+            .foregroundStyle(Color.accentColor)
+            .contentTransition(.identity)
+            .transaction { transaction in
+                transaction.animation = nil
             }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
-        .accessibilityLabel("current_staff_\(currentStaff.staffId)")
+            .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
+            .accessibilityLabel("current_staff_\(currentStaff.staffId)")
     }
 }
