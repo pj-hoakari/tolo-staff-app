@@ -126,7 +126,9 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
 
         composeRule.onNodeWithText("現在の配置").assertExists()
-        composeRule.onAllNodesWithContentDescription("app_shell_placement_action_button").assertCountEquals(0)
+        composeRule.onNodeWithText("報告").assertExists()
+        composeRule.onNodeWithContentDescription("app_shell_placement_action_button").performClick()
+        composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
 
         composeRule.onNodeWithText("連絡").performClick()
         composeRule.onAllNodesWithContentDescription("app_shell_placement_name").assertCountEquals(0)

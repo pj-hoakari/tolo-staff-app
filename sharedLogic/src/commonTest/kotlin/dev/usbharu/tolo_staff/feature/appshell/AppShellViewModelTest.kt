@@ -184,7 +184,8 @@ class AppShellViewModelTest {
 
         assertEquals(PlacementPhase.ACTIVE, viewModel.uiState.value.homeOverview.placementStatus.phase)
         assertEquals("現在の配置", viewModel.uiState.value.homeOverview.placementStatus.headline)
-        assertFalse(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
+        assertEquals("報告", viewModel.uiState.value.homeOverview.placementStatus.buttonLabel)
+        assertTrue(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
         viewModel.clear()
     }
 
@@ -217,7 +218,8 @@ class AppShellViewModelTest {
 
         viewModel.onPlacementArrivalConfirmed()
         assertEquals(PlacementPhase.ACTIVE, viewModel.uiState.value.homeOverview.placementStatus.phase)
-        assertFalse(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
+        assertEquals("報告", viewModel.uiState.value.homeOverview.placementStatus.buttonLabel)
+        assertTrue(viewModel.uiState.value.homeOverview.placementStatus.showsActionButton)
 
         assertEquals(
             listOf(

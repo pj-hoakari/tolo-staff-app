@@ -66,8 +66,8 @@ fun placementStatusFor(
             placementName = placementName,
             phase = phase,
             headline = "現在の配置",
-            buttonLabel = null,
-            showsActionButton = false,
+            buttonLabel = "報告",
+            showsActionButton = true,
         )
     }
 

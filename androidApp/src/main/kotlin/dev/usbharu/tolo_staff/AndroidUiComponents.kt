@@ -146,6 +146,7 @@ internal fun PlacementFooter(
     placementStatus: PlacementStatusUiModel,
     onPlacementChangeConfirmed: () -> Unit = {},
     onPlacementArrivalConfirmed: () -> Unit = {},
+    onPlacementReportRequested: () -> Unit = {},
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -181,7 +182,7 @@ internal fun PlacementFooter(
                             when (placementStatus.phase) {
                                 PlacementPhase.PENDING_CHANGE -> onPlacementChangeConfirmed()
                                 PlacementPhase.EN_ROUTE -> onPlacementArrivalConfirmed()
-                                PlacementPhase.ACTIVE -> Unit
+                                PlacementPhase.ACTIVE -> onPlacementReportRequested()
                             }
                         },
                         modifier = Modifier.semantics {

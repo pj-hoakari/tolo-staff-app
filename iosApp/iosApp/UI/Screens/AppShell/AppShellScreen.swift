@@ -25,6 +25,7 @@ struct AppShellScreen: View {
             onHomeInstructionSelected: wrapper.onHomeInstructionSelected,
             onPlacementChangeConfirmed: wrapper.onPlacementChangeConfirmed,
             onPlacementArrivalConfirmed: wrapper.onPlacementArrivalConfirmed,
+            onPlacementReportRequested: { wrapper.onTabSelected(.reports) },
             onOpenReportFromHome: { wrapper.onTabSelected(.reports) },
             onOpenContactsFromHome: { wrapper.onTabSelected(.contacts) },
             onInstructionSelected: wrapper.onInstructionSelected,
@@ -60,6 +61,7 @@ struct AppShellContentView: View {
     var onHomeInstructionSelected: () -> Void = {}
     var onPlacementChangeConfirmed: () -> Void = {}
     var onPlacementArrivalConfirmed: () -> Void = {}
+    var onPlacementReportRequested: () -> Void = {}
     var onOpenReportFromHome: () -> Void = {}
     var onOpenContactsFromHome: () -> Void = {}
     var onInstructionSelected: (String) -> Void = { _ in }
@@ -112,7 +114,8 @@ struct AppShellContentView: View {
                     PlacementBar(
                         placementStatus: state.homeOverview.placementStatus,
                         onPlacementChangeConfirmed: onPlacementChangeConfirmed,
-                        onPlacementArrivalConfirmed: onPlacementArrivalConfirmed
+                        onPlacementArrivalConfirmed: onPlacementArrivalConfirmed,
+                        onPlacementReportRequested: onPlacementReportRequested
                     )
                 }
         } else if #available(iOS 26.0, *) {
@@ -122,7 +125,8 @@ struct AppShellContentView: View {
                         PlacementBar(
                             placementStatus: state.homeOverview.placementStatus,
                             onPlacementChangeConfirmed: onPlacementChangeConfirmed,
-                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed
+                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed,
+                            onPlacementReportRequested: onPlacementReportRequested
                         )
                     }
                 }
@@ -133,7 +137,8 @@ struct AppShellContentView: View {
                         PlacementBar(
                             placementStatus: state.homeOverview.placementStatus,
                             onPlacementChangeConfirmed: onPlacementChangeConfirmed,
-                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed
+                            onPlacementArrivalConfirmed: onPlacementArrivalConfirmed,
+                            onPlacementReportRequested: onPlacementReportRequested
                         )
                     }
                 }
@@ -231,6 +236,7 @@ struct PlacementBar: View {
     let placementStatus: PlacementStatusUiModel
     var onPlacementChangeConfirmed: () -> Void = {}
     var onPlacementArrivalConfirmed: () -> Void = {}
+    var onPlacementReportRequested: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
@@ -312,7 +318,7 @@ struct PlacementBar: View {
         case .enRoute:
             return "flag.checkered.circle.fill"
         case .active:
-            return "checkmark.circle.fill"
+            return "doc.badge.plus"
         default:
             return "checkmark.circle.fill"
         }
@@ -364,7 +370,7 @@ struct PlacementBar: View {
         case .enRoute:
             onPlacementArrivalConfirmed()
         case .active:
-            break
+            onPlacementReportRequested()
         default:
             break
         }

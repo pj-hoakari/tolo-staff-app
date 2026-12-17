@@ -204,6 +204,7 @@ fun ToloStaffAndroidContent(
                             placementStatus = placementStatus,
                             onPlacementChangeConfirmed = onPlacementChangeConfirmed,
                             onPlacementArrivalConfirmed = onPlacementArrivalConfirmed,
+                            onPlacementReportRequested = { onTabSelected(AppTab.REPORTS) },
                         )
                     }
                     NavigationBar {

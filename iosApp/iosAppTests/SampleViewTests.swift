@@ -324,8 +324,8 @@ final class SampleViewTests: XCTestCase {
                 placementName: placementName,
                 phase: phase,
                 headline: "現在の配置",
-                buttonLabel: nil,
-                showsActionButton: false
+                buttonLabel: "報告",
+                showsActionButton: true
             )
         default:
             return PlacementStatusUiModel(
@@ -333,8 +333,8 @@ final class SampleViewTests: XCTestCase {
                 placementName: placementName,
                 phase: .active,
                 headline: "現在の配置",
-                buttonLabel: nil,
-                showsActionButton: false
+                buttonLabel: "報告",
+                showsActionButton: true
             )
         }
     }
