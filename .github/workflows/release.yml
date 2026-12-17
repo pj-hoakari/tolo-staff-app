@@ -17,21 +17,27 @@
 #     APPLE_TEAM_ID, IOS_SIGNING_CERTIFICATE_P12_BASE64,
 #     IOS_SIGNING_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64,
 #     IOS_PROVISIONING_PROFILE_NAME
+#
+# Optional repository variables:
+#   IOS_EXPORT_METHOD      (default in scripts/build-ios-ipa.sh: release-testing)
+#   IOS_CODE_SIGN_IDENTITY (default in scripts/build-ios-ipa.sh: Apple Distribution)
 
 name: Release
 
 on:
   pull_request:
     types: [closed]
+    branches: [main]
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
 
-# Serialize release runs for merged PRs so concurrent merges cannot pick the
-# same date serial. Non-merged PR close events use a separate group so they
-# cannot displace a queued release run.
+# Serialize merged release runs per base branch so concurrent merges cannot
+# pick the same date serial. Non-merged PR close events use a separate group so
+# they cannot displace a queued release run.
 concurrency:
-  group: release-${{ github.repository }}-main-${{ github.event.pull_request.merged }}
+  group: release-${{ github.repository }}-${{ github.event.pull_request.base.ref }}-${{ github.event.pull_request.merged }}
   cancel-in-progress: false
 
 jobs:
@@ -45,11 +51,25 @@ jobs:
       marketing_version: ${{ steps.version.outputs.marketing_version }}
       build_number: ${{ steps.version.outputs.build_number }}
       version_code: ${{ steps.version.outputs.version_code }}
+      commit_sha: ${{ github.event.pull_request.merge_commit_sha }}
     steps:
-      - name: Checkout
+      - name: Validate merge commit
+        env:
+          MERGE_COMMIT_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MERGE_COMMIT_SHA:-}" ]; then
+            echo "::error::pull_request.merge_commit_sha is empty; cannot determine the merge commit to build and tag"
+            exit 1
+          fi
+
+      - name: Checkout merge commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Compute date-based version and serial
         id: version
@@ -107,8 +127,48 @@ jobs:
     needs: version
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout merge commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - name: Preflight required secrets
+        env:
+          TOLO_ENVIRONMENT_ID: ${{ secrets.TOLO_ENVIRONMENT_ID }}
+          TOLO_STACK_URL: ${{ secrets.TOLO_STACK_URL }}
+          TOLO_FIREBASE_PROJECT_ID: ${{ secrets.TOLO_FIREBASE_PROJECT_ID }}
+          TOLO_FIREBASE_SENDER_ID: ${{ secrets.TOLO_FIREBASE_SENDER_ID }}
+          ANDROID_FIREBASE_APP_ID: ${{ secrets.ANDROID_FIREBASE_APP_ID }}
+          ANDROID_FIREBASE_API_KEY: ${{ secrets.ANDROID_FIREBASE_API_KEY }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in \
+            TOLO_ENVIRONMENT_ID \
+            TOLO_STACK_URL \
+            TOLO_FIREBASE_PROJECT_ID \
+            TOLO_FIREBASE_SENDER_ID \
+            ANDROID_FIREBASE_APP_ID \
+            ANDROID_FIREBASE_API_KEY \
+            ANDROID_KEYSTORE_BASE64 \
+            ANDROID_KEYSTORE_PASSWORD \
+            ANDROID_KEY_ALIAS \
+            ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Android release secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "All required Android release secrets are present"
 
       - name: Set up Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -118,6 +178,21 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Ensure Android SDK platform
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "::error::Could not locate sdkmanager"
+            exit 1
+          fi
+          (yes || true) | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" "platforms;android-37.1"
 
       - name: Configure release environment
         env:
@@ -193,8 +268,50 @@ jobs:
     needs: version
     runs-on: macos-latest
     steps:
-      - name: Checkout
+      - name: Checkout merge commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          persist-credentials: false
+
+      - name: Preflight required secrets
+        env:
+          TOLO_ENVIRONMENT_ID: ${{ secrets.TOLO_ENVIRONMENT_ID }}
+          TOLO_STACK_URL: ${{ secrets.TOLO_STACK_URL }}
+          TOLO_FIREBASE_PROJECT_ID: ${{ secrets.TOLO_FIREBASE_PROJECT_ID }}
+          TOLO_FIREBASE_SENDER_ID: ${{ secrets.TOLO_FIREBASE_SENDER_ID }}
+          IOS_FIREBASE_APP_ID: ${{ secrets.IOS_FIREBASE_APP_ID }}
+          IOS_FIREBASE_API_KEY: ${{ secrets.IOS_FIREBASE_API_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_SIGNING_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_SIGNING_CERTIFICATE_P12_BASE64 }}
+          IOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.IOS_SIGNING_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in \
+            TOLO_ENVIRONMENT_ID \
+            TOLO_STACK_URL \
+            TOLO_FIREBASE_PROJECT_ID \
+            TOLO_FIREBASE_SENDER_ID \
+            IOS_FIREBASE_APP_ID \
+            IOS_FIREBASE_API_KEY \
+            APPLE_TEAM_ID \
+            IOS_SIGNING_CERTIFICATE_P12_BASE64 \
+            IOS_SIGNING_CERTIFICATE_PASSWORD \
+            IOS_PROVISIONING_PROFILE_BASE64 \
+            IOS_PROVISIONING_PROFILE_NAME; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required iOS release secrets: ${missing[*]}"
+            exit 1
+          fi
+          echo "All required iOS release secrets are present"
 
       - name: Set up Java 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -228,6 +345,8 @@ jobs:
           IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
           TOLO_RELEASE_MARKETING_VERSION: ${{ needs.version.outputs.marketing_version }}
           TOLO_RELEASE_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+          IOS_EXPORT_METHOD: ${{ vars.IOS_EXPORT_METHOD }}
+          IOS_CODE_SIGN_IDENTITY: ${{ vars.IOS_CODE_SIGN_IDENTITY }}
           VERSION: ${{ needs.version.outputs.version }}
         shell: bash
         run: |
@@ -253,6 +372,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     steps:
       - name: Download build artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -264,9 +384,11 @@ jobs:
       - name: Verify artifacts and publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPO: ${{ github.repository }}
           TAG: v${{ needs.version.outputs.version }}
           VERSION: ${{ needs.version.outputs.version }}
-          TARGET_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          TARGET_SHA: ${{ needs.version.outputs.commit_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -282,17 +404,43 @@ jobs:
             echo "::error::Unexpected artifact filenames: ${apks[0]}, ${ipas[0]}"
             exit 1
           fi
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::GitHub Release ${TAG} already exists"
+          if [ -z "${TARGET_SHA:-}" ]; then
+            echo "::error::merge_commit_sha is empty; refusing to create release"
             exit 1
           fi
-          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
-            echo "::error::Tag ${TAG} already exists on the remote repository"
+
+          # Deliberately distinguish "not found" from other gh/API errors so
+          # auth, permission or network failures cannot be mistaken for absence.
+          set +e
+          release_out="$(gh release view "$TAG" --repo "$REPO" --json tagName 2>&1)"
+          release_rc=$?
+          set -e
+          if [ "$release_rc" -eq 0 ]; then
+            echo "::error::GitHub Release ${TAG} already exists; refusing to overwrite"
+            exit 1
+          fi
+          if [[ "$release_out" != *"release not found"* && "$release_out" != *"HTTP 404"* ]]; then
+            echo "::error::Failed to check whether GitHub Release ${TAG} exists (gh release view exited ${release_rc})"
+            printf '%s\n' "$release_out" | sed -n '1,20p'
+            exit 1
+          fi
+
+          set +e
+          tag_out="$(gh api "repos/${REPO}/git/ref/tags/${TAG}" 2>&1)"
+          tag_rc=$?
+          set -e
+          if [ "$tag_rc" -eq 0 ]; then
+            echo "::error::Tag ${TAG} already exists on the remote repository; refusing to reuse it"
+            exit 1
+          fi
+          if [[ "$tag_out" != *"HTTP 404"* && "$tag_out" != *'"status":"404"'* ]]; then
+            echo "::error::Failed to check whether tag ${TAG} exists (gh api exited ${tag_rc})"
+            printf '%s\n' "$tag_out" | sed -n '1,20p'
             exit 1
           fi
 
           gh release create "$TAG" "${apks[@]}" "${ipas[@]}" \
+            --repo "$REPO" \
             --title "$TAG" \
             --generate-notes \
             --target "$TARGET_SHA"
