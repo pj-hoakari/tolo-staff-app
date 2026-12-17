@@ -485,8 +485,7 @@ private enum UITestFixture {
             longitudeDelta: 0.01
         ),
         currentInstructionId: featuredInstruction.id,
-        unreadContactCount: 1,
-        pendingReportLabel: "次の定時報告まで 12 分",
+        relatedContacts: [contactThreadSummary],
         placementStatus: PlacementStatusUiModel(
             assignId: "assign-1",
             placementName: "南口",

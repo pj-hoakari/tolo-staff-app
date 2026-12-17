@@ -93,6 +93,8 @@ jobs:
             --wifiBars 3 \
             --cellularBars 4 2>/dev/null || true
 
+          DERIVED_DATA="$GITHUB_WORKSPACE/build/DerivedData-test-video"
+
           RECORDER_PID=""
           TEST_STATUS=0
           trap 'if [ -n "$RECORDER_PID" ] && kill -0 "$RECORDER_PID" 2>/dev/null; then
@@ -108,6 +110,14 @@ jobs:
           fi
           xcrun simctl status_bar "$UDID" clear 2>/dev/null || true
           xcrun simctl shutdown "$UDID" 2>/dev/null || true' EXIT
+
+          echo "Building iOS UI tests before recording starts"
+          xcodebuild build-for-testing \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath "$DERIVED_DATA"
 
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$VIDEO" \
             > "$OUT_DIR/record-video.log" 2>&1 &
@@ -127,12 +137,12 @@ jobs:
           sleep 1
 
           set +e
-          xcodebuild test \
+          xcodebuild test-without-building \
             -project iosApp/iosApp.xcodeproj \
             -scheme iosApp \
             -configuration Debug \
             -destination "platform=iOS Simulator,id=$UDID" \
-            -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData-test-video" \
+            -derivedDataPath "$DERIVED_DATA" \
             -resultBundlePath "$RESULT_DIR/TestVideo.xcresult" \
             -only-testing:iosAppUITests
           TEST_STATUS=$?

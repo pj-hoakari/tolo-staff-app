@@ -28,7 +28,7 @@
 
 | プラットフォーム | ランナー | 実行内容 | Artifact 名 | 動画ファイル |
 | --- | --- | --- | --- | --- |
-| iOS | `macos-latest` | 利用可能な iPhone シミュレータを選んで起動し、`xcrun simctl io <udid> recordVideo --codec=h264` で録画しながら `xcodebuild test ... -only-testing:iosAppUITests` を実行 | `ios-test-video` | `build/test-video/ios/ios-ui-test-video.mp4` |
+| iOS | `macos-latest` | 利用可能な iPhone シミュレータを選んで起動し、`xcodebuild build-for-testing` でビルドを済ませてから `xcrun simctl io <udid> recordVideo --codec=h264` で録画を開始し、`xcodebuild test-without-building ... -only-testing:iosAppUITests` を実行 | `ios-test-video` | `build/test-video/ios/ios-ui-test-video.mp4` |
 | Android | `ubuntu-latest` | Android SDK platform 37.1 と API 36 の `google_apis` x86_64 システムイメージを導入し、ヘッドレスエミュレータで `adb shell screenrecord` しながら `./gradlew :androidApp:connectedDebugAndroidTest --stacktrace` を実行 | `android-test-video` | `build/test-video/android/android-instrumentation-test-video.mp4` |
 
 Artifact には動画に加えて録画ログやエミュレータログも含まれます。Artifact 名はプラットフォームごとに固定なので、同じワークフロー実行内でも取り違えません。
