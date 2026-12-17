@@ -1,0 +1,298 @@
+# Release workflow: runs only when a pull request is merged into `main`.
+# Produces Android APK and iOS IPA, then publishes a GitHub Release tagged
+# vYYYY.MM.DD.N (Asia/Tokyo date, N = next serial for that date).
+#
+# Required repository secrets:
+#   Common:
+#     TOLO_ENVIRONMENT_ID, TOLO_STACK_URL, TOLO_FIREBASE_PROJECT_ID,
+#     TOLO_FIREBASE_SENDER_ID
+#     Optional: TOLO_STACK_GATEWAY_URL, TOLO_STACK_ISSUER_URL,
+#               TOLO_STACK_RESOURCE_BASE_URL
+#   Android:
+#     ANDROID_FIREBASE_APP_ID, ANDROID_FIREBASE_API_KEY,
+#     ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#     ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+#   iOS:
+#     IOS_FIREBASE_APP_ID, IOS_FIREBASE_API_KEY,
+#     APPLE_TEAM_ID, IOS_SIGNING_CERTIFICATE_P12_BASE64,
+#     IOS_SIGNING_CERTIFICATE_PASSWORD, IOS_PROVISIONING_PROFILE_BASE64,
+#     IOS_PROVISIONING_PROFILE_NAME
+
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: write
+
+# Serialize release runs for merged PRs so concurrent merges cannot pick the
+# same date serial. Non-merged PR close events use a separate group so they
+# cannot displace a queued release run.
+concurrency:
+  group: release-${{ github.repository }}-main-${{ github.event.pull_request.merged }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Compute release version
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      marketing_version: ${{ steps.version.outputs.marketing_version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+      version_code: ${{ steps.version.outputs.version_code }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Compute date-based version and serial
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DATE="$(TZ=Asia/Tokyo date +%Y.%m.%d)"
+          ESCAPED_DATE="${DATE//./\\.}"
+
+          MAX=0
+          TAGS="$(git ls-remote --tags origin "refs/tags/v${DATE}.*")"
+          while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            ref="${line#*$'\t'}"
+            ref="${ref#refs/tags/}"
+            ref="${ref%'^{}'}"
+            if [[ "$ref" =~ ^v${ESCAPED_DATE}\.([0-9]+)$ ]]; then
+              n=$((10#${BASH_REMATCH[1]}))
+              if (( n > MAX )); then
+                MAX=$n
+              fi
+            fi
+          done <<< "$TAGS"
+
+          N=$((MAX + 1))
+          if (( N > 99 )); then
+            echo "::error::Too many releases on ${DATE} (serial ${N} would overflow the versionCode encoding)"
+            exit 1
+          fi
+
+          YYYYMMDD="${DATE//./}"
+          VERSION_CODE=$(( 10#${YYYYMMDD} * 100 + N ))
+          if (( VERSION_CODE <= 0 || VERSION_CODE >= 2147483647 )); then
+            echo "::error::Computed versionCode ${VERSION_CODE} does not fit in a signed 32-bit Android integer"
+            exit 1
+          fi
+
+          VERSION="${DATE}.${N}"
+          TAG="v${VERSION}"
+
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "marketing_version=${DATE}"
+            echo "build_number=${N}"
+            echo "version_code=${VERSION_CODE}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Release version: ${VERSION} (versionCode ${VERSION_CODE})"
+
+  android:
+    name: Build Android release APK
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Configure release environment
+        env:
+          TOLO_ENVIRONMENT_ID: ${{ secrets.TOLO_ENVIRONMENT_ID }}
+          TOLO_STACK_URL: ${{ secrets.TOLO_STACK_URL }}
+          TOLO_STACK_GATEWAY_URL: ${{ secrets.TOLO_STACK_GATEWAY_URL }}
+          TOLO_STACK_ISSUER_URL: ${{ secrets.TOLO_STACK_ISSUER_URL }}
+          TOLO_STACK_RESOURCE_BASE_URL: ${{ secrets.TOLO_STACK_RESOURCE_BASE_URL }}
+          TOLO_FIREBASE_PROJECT_ID: ${{ secrets.TOLO_FIREBASE_PROJECT_ID }}
+          TOLO_FIREBASE_APP_ID: ${{ secrets.ANDROID_FIREBASE_APP_ID }}
+          TOLO_FIREBASE_API_KEY: ${{ secrets.ANDROID_FIREBASE_API_KEY }}
+          TOLO_FIREBASE_SENDER_ID: ${{ secrets.TOLO_FIREBASE_SENDER_ID }}
+          TOLO_FIREBASE_USE_EMULATOR: NO
+        run: bash scripts/configure-release-env.sh
+
+      - name: Decode Android release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is not set or empty"
+            exit 1
+          fi
+          KEYSTORE_PATH="${RUNNER_TEMP}/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "::error::Decoded Android keystore is empty; check ANDROID_KEYSTORE_BASE64"
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+
+      - name: Build release APK
+        env:
+          TOLO_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          TOLO_VERSION_CODE: ${{ needs.version.outputs.version_code }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: ./gradlew :androidApp:assembleRelease --stacktrace
+
+      - name: Collect APK artifact
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_DIR="androidApp/build/outputs/apk/release"
+          shopt -s nullglob
+          apks=("$APK_DIR"/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one APK in ${APK_DIR}, found ${#apks[@]}"
+            ls -la "$APK_DIR" || true
+            exit 1
+          fi
+          mkdir -p dist
+          cp "${apks[0]}" "dist/ToloStaff-${VERSION}.apk"
+          test -s "dist/ToloStaff-${VERSION}.apk"
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: dist/ToloStaff-${{ needs.version.outputs.version }}.apk
+          if-no-files-found: error
+
+  ios:
+    name: Build iOS release IPA
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6
+
+      - name: Configure release environment
+        env:
+          TOLO_ENVIRONMENT_ID: ${{ secrets.TOLO_ENVIRONMENT_ID }}
+          TOLO_STACK_URL: ${{ secrets.TOLO_STACK_URL }}
+          TOLO_STACK_GATEWAY_URL: ${{ secrets.TOLO_STACK_GATEWAY_URL }}
+          TOLO_STACK_ISSUER_URL: ${{ secrets.TOLO_STACK_ISSUER_URL }}
+          TOLO_STACK_RESOURCE_BASE_URL: ${{ secrets.TOLO_STACK_RESOURCE_BASE_URL }}
+          TOLO_FIREBASE_PROJECT_ID: ${{ secrets.TOLO_FIREBASE_PROJECT_ID }}
+          TOLO_FIREBASE_APP_ID: ${{ secrets.IOS_FIREBASE_APP_ID }}
+          TOLO_FIREBASE_API_KEY: ${{ secrets.IOS_FIREBASE_API_KEY }}
+          TOLO_FIREBASE_SENDER_ID: ${{ secrets.TOLO_FIREBASE_SENDER_ID }}
+          TOLO_FIREBASE_USE_EMULATOR: NO
+        run: bash scripts/configure-release-env.sh
+
+      - name: Build and export signed IPA
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          IOS_SIGNING_CERTIFICATE_P12_BASE64: ${{ secrets.IOS_SIGNING_CERTIFICATE_P12_BASE64 }}
+          IOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.IOS_SIGNING_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          IOS_PROVISIONING_PROFILE_NAME: ${{ secrets.IOS_PROVISIONING_PROFILE_NAME }}
+          TOLO_RELEASE_MARKETING_VERSION: ${{ needs.version.outputs.marketing_version }}
+          TOLO_RELEASE_BUILD_NUMBER: ${{ needs.version.outputs.build_number }}
+          VERSION: ${{ needs.version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          bash scripts/build-ios-ipa.sh "dist/ToloStaff-${VERSION}.ipa"
+          if [ ! -s "dist/ToloStaff-${VERSION}.ipa" ]; then
+            echo "::error::Expected IPA at dist/ToloStaff-${VERSION}.ipa was not produced"
+            exit 1
+          fi
+
+      - name: Upload iOS IPA
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-ipa
+          path: dist/ToloStaff-${{ needs.version.outputs.version }}.ipa
+          if-no-files-found: error
+
+  release:
+    name: Create GitHub Release
+    if: github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main'
+    needs: [version, android, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: '*'
+          path: dist
+          merge-multiple: true
+
+      - name: Verify artifacts and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
+          TARGET_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          apks=(dist/*.apk)
+          ipas=(dist/*.ipa)
+          if [ "${#apks[@]}" -ne 1 ] || [ "${#ipas[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one .apk and one .ipa in dist/ (found ${#apks[@]} apk, ${#ipas[@]} ipa)"
+            ls -la dist || true
+            exit 1
+          fi
+          if [ "${apks[0]}" != "dist/ToloStaff-${VERSION}.apk" ] || [ "${ipas[0]}" != "dist/ToloStaff-${VERSION}.ipa" ]; then
+            echo "::error::Unexpected artifact filenames: ${apks[0]}, ${ipas[0]}"
+            exit 1
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::GitHub Release ${TAG} already exists"
+            exit 1
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "::error::Tag ${TAG} already exists on the remote repository"
+            exit 1
+          fi
+
+          gh release create "$TAG" "${apks[@]}" "${ipas[@]}" \
+            --title "$TAG" \
+            --generate-notes \
+            --target "$TARGET_SHA"
