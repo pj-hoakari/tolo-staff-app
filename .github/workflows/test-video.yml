@@ -46,9 +46,9 @@ jobs:
       - name: Record iOS UI test video
         shell: bash
         run: |
-          set -euo pipefail
           # shellcheck disable=SC2329
           # Functions below are invoked via the EXIT trap.
+          set -euo pipefail
           OUT_DIR="$GITHUB_WORKSPACE/build/test-video/ios"
           RESULT_DIR="$GITHUB_WORKSPACE/build/test-video/ios-results"
           VIDEO="$OUT_DIR/ios-ui-test-video.mp4"
@@ -220,12 +220,20 @@ jobs:
             "system-images;android-36;google_apis;x86_64" \
             "emulator"
 
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo chmod 666 /dev/kvm || true
+          ls -l /dev/kvm || true
+
       - name: Record Android instrumentation test video
         shell: bash
         run: |
-          set -euo pipefail
           # shellcheck disable=SC2016,SC2329
           # Single-quoted commands run on the device; cleanup is invoked via the EXIT trap.
+          set -euo pipefail
           export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export ANDROID_SDK_ROOT="$ANDROID_HOME"
           export ANDROID_USER_HOME="${RUNNER_TEMP:-/tmp}/android-user-home"
