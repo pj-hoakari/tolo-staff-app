@@ -59,5 +59,7 @@ semver は使わず、Asia/Tokyo の日付とその日の連番で付ける。
 | `IOS_PROVISIONING_PROFILE_NAME` | provisioning profile 名 |
 
 - iOS の provisioning profile は `dev.usbharu.tolostaff.ToloStaff` 用のものを用意する。
-- `.ipa` のエクスポート方法は `scripts/build-ios-ipa.sh` の `IOS_EXPORT_METHOD` で変更できる（既定は `release-testing`）。署名 identity は `IOS_CODE_SIGN_IDENTITY`（既定は `Apple Distribution`）。
+- `.ipa` のエクスポート方法は任意のリポジトリ変数 `IOS_EXPORT_METHOD` で変更できる（既定は `release-testing`）。署名 identity は任意のリポジトリ変数 `IOS_CODE_SIGN_IDENTITY`（既定は `Apple Distribution`）。
 - base64 値は改行を含まない形で Secret に登録する。
+- ビルドに必要な Secret が不足している場合は、ビルド開始前の事前チェックで欠けている Secret 名を列挙して失敗する。
+- リリース作成が途中で失敗してタグや下書きリリースだけが残った場合は、既存のタグ・リリースを再利用せずエラーになる。残ったタグ・リリースを削除するか、再実行して次の連番で作成する。
