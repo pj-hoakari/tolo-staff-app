@@ -3,6 +3,7 @@ package dev.usbharu.tolo_staff
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -277,8 +278,9 @@ class ToloStaffAndroidContentTest {
         )
 
         composeRule.setContent {
-            var state by mutableStateOf(
-                AppShellUiState(
+            var state by remember {
+                mutableStateOf(
+                    AppShellUiState(
                     homeOverview = AppShellHomeOverview(
                         eventName = "夏祭り",
                         eventTime = "10:00 - 18:00",
@@ -330,7 +332,8 @@ class ToloStaffAndroidContentTest {
                     ),
                     isLoading = false,
                 )
-            )
+                )
+            }
 
             ToloStaffAndroidContent(
                 state = state,
