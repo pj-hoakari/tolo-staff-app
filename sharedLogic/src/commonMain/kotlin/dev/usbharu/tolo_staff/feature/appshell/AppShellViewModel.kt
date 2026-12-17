@@ -173,6 +173,18 @@ class AppShellViewModel(
         advancePlacementPhase(PlacementPhase.ACTIVE)
     }
 
+    fun onPlacementReportSelected() {
+        updateState { state ->
+            state.copy(
+                selectedTab = AppTab.REPORTS,
+                reportsTab = state.reportsTab.copy(
+                    step = ReportFlowStep.TYPE_SELECTION,
+                    selectedReport = null,
+                ),
+            )
+        }
+    }
+
     fun onInstructionSelected(instructionId: String) {
         val detail = instructionDetailsById[instructionId] ?: return
         updateState {
