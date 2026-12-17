@@ -17,7 +17,7 @@ final class SampleScenarioTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_event_card"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_placement_map_card"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_instruction_card"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_quick_actions"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_related_contacts"].waitForExistence(timeout: 3))
 
         let tabBarButtons = app.tabBars.buttons
         XCTAssertGreaterThanOrEqual(tabBarButtons.count, 4)

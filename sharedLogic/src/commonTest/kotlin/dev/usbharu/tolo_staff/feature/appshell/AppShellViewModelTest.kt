@@ -1426,6 +1426,10 @@ class AppShellViewModelTest {
         assertEquals("staff", threadSummary.id)
         assertEquals("スタッフ連絡", threadSummary.title)
         assertEquals("確認しました", threadSummary.lastMessagePreview)
+        val homeRelatedContact = viewModel.uiState.value.homeOverview.relatedContacts.single()
+        assertEquals("staff", homeRelatedContact.id)
+        assertEquals("スタッフ連絡", homeRelatedContact.title)
+        assertEquals("確認しました", homeRelatedContact.lastMessagePreview)
 
         viewModel.onContactThreadSelected("staff")
 

@@ -48,8 +48,7 @@ final class SampleViewTests: XCTestCase {
                     longitudeDelta: 0.01
                 ),
                 currentInstructionId: featuredInstruction.id,
-                unreadContactCount: 0,
-                pendingReportLabel: "",
+                relatedContacts: [],
                 placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
             ),
             instructionsTab: InstructionsTabUiState(
@@ -285,8 +284,7 @@ final class SampleViewTests: XCTestCase {
                 longitudeDelta: 0.01
             ),
             currentInstructionId: "instruction-gate-a",
-            unreadContactCount: 0,
-            pendingReportLabel: "",
+            relatedContacts: [],
             placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
         )
 

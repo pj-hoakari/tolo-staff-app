@@ -371,9 +371,6 @@ class AppShellViewModel(
                             isChoosingTargetType = false,
                             selectedTargetType = null,
                         ),
-                        homeOverview = state.homeOverview.copy(
-                            pendingReportLabel = "最新報告: ${selectedType.title}"
-                        ),
                         errorMessage = null,
                     )
                 }
@@ -852,7 +849,7 @@ class AppShellViewModel(
         val homeOverview = projection.homeOverview.copy(
             placementStatus = resolvePlacementStatus(projection),
             currentInstructionUnreadCount = 0,
-            unreadContactCount = contactModels.contactsTab.threads.sumOf { it.unreadCount },
+            relatedContacts = contactModels.contactsTab.threads,
         )
         val instructionSummaries = instructionModels.instructionsTab.instructions.ifEmpty {
             homeOverview.toFallbackInstructionSummary()?.let(::listOf).orEmpty()
