@@ -54,7 +54,7 @@ internal fun ReportTypeSelectionScreen(
                 }
             }
         } else {
-            items(state.reportTypes, key = { "report_type_${it.id}" }) { reportType ->
+            items(state.reportTypes, key = { "report_type:${it.id}" }) { reportType ->
                 SectionCard(
                     onClick = { onTypeSelected(reportType.id) },
                     contentDescription = "report_type_${reportType.id}",
@@ -90,7 +90,7 @@ internal fun ReportTypeSelectionScreen(
                 }
             }
 
-            else -> items(state.relatedReports, key = { "related_report_${it.reportId}" }) { report ->
+            else -> items(state.relatedReports, key = { "related_report:${it.reportId}" }) { report ->
                 SectionCard(
                     onClick = { onReportSelected(report.reportId) },
                     contentDescription = "related_report_${report.reportId}",

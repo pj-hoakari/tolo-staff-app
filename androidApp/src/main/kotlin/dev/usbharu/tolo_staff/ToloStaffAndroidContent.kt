@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +63,7 @@ fun ToloStaffAndroidContent(
     onReportBack: () -> Unit = {},
     onPlacementChangeConfirmed: () -> Unit = {},
     onPlacementArrivalConfirmed: () -> Unit = {},
+    onPlacementReportSelected: () -> Unit = {},
     onContactThreadSelected: (String) -> Unit = {},
     onContactReportMessageSelected: (String) -> Unit = {},
     onContactBackToList: () -> Unit = {},
@@ -91,10 +93,10 @@ fun ToloStaffAndroidContent(
         var previousRoute by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(targetRoute, currentRoute) {
-            if (currentRoute == null) {
+            if (navController.currentDestination == null) {
                 return@LaunchedEffect
             }
-            if (currentRoute == targetRoute) {
+            if (currentRoute != null && currentRoute == targetRoute) {
                 return@LaunchedEffect
             }
             val targetTab = routeToTab(targetRoute)
@@ -207,6 +209,7 @@ fun ToloStaffAndroidContent(
                             placementStatus = placementStatus,
                             onPlacementChangeConfirmed = onPlacementChangeConfirmed,
                             onPlacementArrivalConfirmed = onPlacementArrivalConfirmed,
+                            onPlacementReportRequested = onPlacementReportSelected,
                         )
                     }
                     NavigationBar {
@@ -214,6 +217,7 @@ fun ToloStaffAndroidContent(
                             NavigationBarItem(
                                 selected = displayedSelectedTab == item.tab,
                                 onClick = { onTabSelected(item.tab) },
+                                modifier = Modifier.testTag("app_shell_tab_${item.tab.name.lowercase()}"),
                                 icon = { Icon(item.icon, contentDescription = null) },
                                 label = { Text(item.label) }
                             )
