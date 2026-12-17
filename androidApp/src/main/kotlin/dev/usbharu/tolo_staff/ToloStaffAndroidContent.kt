@@ -93,6 +93,9 @@ fun ToloStaffAndroidContent(
         var previousRoute by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(targetRoute, currentRoute) {
+            if (navController.currentDestination == null) {
+                return@LaunchedEffect
+            }
             if (currentRoute != null && currentRoute == targetRoute) {
                 return@LaunchedEffect
             }
