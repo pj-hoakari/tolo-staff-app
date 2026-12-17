@@ -26,8 +26,6 @@ struct AppShellScreen: View {
             onPlacementChangeConfirmed: wrapper.onPlacementChangeConfirmed,
             onPlacementArrivalConfirmed: wrapper.onPlacementArrivalConfirmed,
             onPlacementReportRequested: { wrapper.onPlacementReportSelected() },
-            onOpenReportFromHome: { wrapper.onTabSelected(.reports) },
-            onOpenContactsFromHome: { wrapper.onTabSelected(.contacts) },
             onInstructionSelected: wrapper.onInstructionSelected,
             onInstructionThreadOpened: wrapper.onInstructionThreadOpened,
             onInstructionDetailClosed: wrapper.onInstructionDetailClosed,
@@ -62,8 +60,6 @@ struct AppShellContentView: View {
     var onPlacementChangeConfirmed: () -> Void = {}
     var onPlacementArrivalConfirmed: () -> Void = {}
     var onPlacementReportRequested: () -> Void = {}
-    var onOpenReportFromHome: () -> Void = {}
-    var onOpenContactsFromHome: () -> Void = {}
     var onInstructionSelected: (String) -> Void = { _ in }
     var onInstructionThreadOpened: () -> Void = {}
     var onInstructionDetailClosed: () -> Void = {}
@@ -159,8 +155,7 @@ struct AppShellContentView: View {
                         errorMessage: nil,
                         isLoading: state.isLoading,
                         onOpenInstruction: onHomeInstructionSelected,
-                        onOpenReport: onOpenReportFromHome,
-                        onOpenContacts: onOpenContactsFromHome
+                        onOpenContactThread: onContactThreadSelected
                     )
                     .navigationTitle("app_shell_home_title")
                     .navigationBarTitleDisplayMode(.inline)

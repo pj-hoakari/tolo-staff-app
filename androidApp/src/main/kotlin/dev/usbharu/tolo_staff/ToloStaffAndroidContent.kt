@@ -258,8 +258,7 @@ fun ToloStaffAndroidContent(
                                 errorMessage = null,
                                 isLoading = state.isLoading,
                                 onOpenInstruction = onHomeInstructionSelected,
-                                onOpenReport = { onTabSelected(AppTab.REPORTS) },
-                                onOpenContacts = { onTabSelected(AppTab.CONTACTS) },
+                                onOpenContactThread = onContactThreadSelected,
                             )
                         }
                     composable(AppShellRoutes.INSTRUCTIONS_LIST) {
