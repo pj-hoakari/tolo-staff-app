@@ -46,17 +46,28 @@ dependencies {
 }
 
 val releaseVersionName = System.getenv("TOLO_RELEASE_VERSION")?.takeIf { it.isNotBlank() } ?: "1.0"
-val releaseVersionCode = System.getenv("TOLO_VERSION_CODE")?.takeIf { it.isNotBlank() }?.toIntOrNull() ?: 1
-val releaseKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-val releaseKeystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
-val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-val hasReleaseSigning = listOf(
-    releaseKeystorePath,
-    releaseKeystorePassword,
-    releaseKeyAlias,
-    releaseKeyPassword,
-).all { !it.isNullOrBlank() }
+val releaseVersionCode = System.getenv("TOLO_VERSION_CODE")?.takeIf { it.isNotBlank() }?.let { raw ->
+    raw.toIntOrNull()?.takeIf { it > 0 }
+        ?: throw GradleException("TOLO_VERSION_CODE must be a positive integer, but was '$raw'")
+} ?: 1
+val releaseSigningEnv = mapOf(
+    "ANDROID_KEYSTORE_PATH" to System.getenv("ANDROID_KEYSTORE_PATH"),
+    "ANDROID_KEYSTORE_PASSWORD" to System.getenv("ANDROID_KEYSTORE_PASSWORD"),
+    "ANDROID_KEY_ALIAS" to System.getenv("ANDROID_KEY_ALIAS"),
+    "ANDROID_KEY_PASSWORD" to System.getenv("ANDROID_KEY_PASSWORD"),
+)
+val missingReleaseSigningEnv = releaseSigningEnv.filterValues { it.isNullOrBlank() }.keys
+if (missingReleaseSigningEnv.isNotEmpty() && missingReleaseSigningEnv.size < releaseSigningEnv.size) {
+    throw GradleException(
+        "Release signing is partially configured; missing environment variable(s): " +
+            missingReleaseSigningEnv.joinToString(", ")
+    )
+}
+val hasReleaseSigning = missingReleaseSigningEnv.isEmpty()
+val releaseKeystorePath = releaseSigningEnv.getValue("ANDROID_KEYSTORE_PATH")
+val releaseKeystorePassword = releaseSigningEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
+val releaseKeyAlias = releaseSigningEnv.getValue("ANDROID_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningEnv.getValue("ANDROID_KEY_PASSWORD")
 
 android {
     namespace = "dev.usbharu.tolo_staff"
