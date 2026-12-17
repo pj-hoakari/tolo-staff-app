@@ -270,6 +270,7 @@ struct PlacementBar: View {
                         .font(.footnote.weight(.semibold))
                 }
                 .buttonStyle(PlacementActionButtonStyle(phase: placementStatus.phase))
+                .accessibilityIdentifier("app_shell_placement_action_button")
                 .transition(
                     .asymmetric(
                         insertion: .move(edge: .bottom).combined(with: .opacity),
@@ -363,7 +364,7 @@ struct PlacementBar: View {
         }
     }
 
-    private func handleButtonTap() {
+    func handleButtonTap() {
         switch placementStatus.phase {
         case .pendingChange:
             onPlacementChangeConfirmed()
