@@ -63,9 +63,9 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
-        composeRule.onNodeWithText("指示詳細").assertExists()
+        composeRule.onNodeWithText("概要を確認して、必要なら関連スレッドに移動できます。").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
 
         composeRule.onNodeWithText("その他の指示").assertExists()
     }
@@ -86,7 +86,7 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -103,7 +103,7 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("report_detail_open_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -143,11 +143,11 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
-        composeRule.onNodeWithText("指示詳細").assertExists()
+        composeRule.onNodeWithText("概要を確認して、必要なら関連スレッドに移動できます。").assertExists()
         composeRule.onNodeWithText("スレッドを見る").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -161,8 +161,8 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_report_message_report-1").performClick()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        composeRule.onNodeWithContentDescription("report_type_queue").assertExists()
+        pressBack()
+        composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
     }
 
     @Test
@@ -173,13 +173,13 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_thread_thread-1").performClick()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
 
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onNodeWithContentDescription("contact_target_selection").assertExists()
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
     }
 
@@ -201,9 +201,16 @@ class ToloStaffAndroidContentTest {
         composeRule.onNodeWithContentDescription("contact_new_thread_button").performClick()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
 
-        composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        pressBack()
         composeRule.onNodeWithContentDescription("contact_thread_thread-1").performClick()
         composeRule.onAllNodesWithContentDescription("contact_new_thread_button").assertCountEquals(0)
+    }
+
+    private fun pressBack() {
+        composeRule.runOnUiThread {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
     }
 
     private fun setTestContent(
