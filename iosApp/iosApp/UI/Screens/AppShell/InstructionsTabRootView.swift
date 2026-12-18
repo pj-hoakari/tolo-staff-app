@@ -79,6 +79,7 @@ private struct InstructionListView: View {
                         Text("その他の指示")
                             .font(.headline)
                             .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("instruction_other_list")
 
                         VStack(spacing: 10) {
                             ForEach(otherInstructions, id: \.id) { instruction in
@@ -87,7 +88,6 @@ private struct InstructionListView: View {
                         }
                     }
                     .padding(.horizontal, 16)
-                    .accessibilityIdentifier("instruction_other_list")
                 }
             }
             .padding(.vertical, 16)

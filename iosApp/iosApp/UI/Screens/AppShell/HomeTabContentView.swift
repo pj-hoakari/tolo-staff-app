@@ -6,8 +6,7 @@ struct HomeTabContentView: View {
     var errorMessage: String? = nil
     var isLoading: Bool = false
     var onOpenInstruction: () -> Void = {}
-    var onOpenReport: () -> Void = {}
-    var onOpenContacts: () -> Void = {}
+    var onOpenContactThread: (String) -> Void = { _ in }
 
     var body: some View {
         ZStack {
@@ -46,13 +45,11 @@ struct HomeTabContentView: View {
                 )
                 .accessibilityIdentifier("app_shell_home_instruction_card")
 
-                HomeQuickActionsCard(
-                    unreadContactCount: Int(overview.unreadContactCount),
-                    pendingReportLabel: overview.pendingReportLabel,
-                    onOpenReport: onOpenReport,
-                    onOpenContacts: onOpenContacts
+                HomeRelatedContactsCard(
+                    relatedContacts: overview.relatedContacts,
+                    onOpenContactThread: onOpenContactThread
                 )
-                .accessibilityIdentifier("app_shell_home_quick_actions")
+                .accessibilityIdentifier("app_shell_home_related_contacts")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
@@ -90,53 +87,57 @@ private extension AppShellHomeOverview {
     }
 }
 
-private struct HomeQuickActionsCard: View {
-    let unreadContactCount: Int
-    let pendingReportLabel: String
-    let onOpenReport: () -> Void
-    let onOpenContacts: () -> Void
+private struct HomeRelatedContactsCard: View {
+    let relatedContacts: [ContactThreadSummaryUiModel]
+    let onOpenContactThread: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                quickActionButton(
-                    title: "報告する",
-                    systemImage: "doc.badge.plus",
-                    action: onOpenReport
-                )
-                quickActionButton(
-                    title: unreadContactCount > 0 ? "未読 \(unreadContactCount)" : "連絡を見る",
-                    systemImage: "message.badge",
-                    action: onOpenContacts
-                )
-            }
-
-            Text(pendingReportLabel)
-                .font(.footnote)
+            Label("あなたに関連する連絡", systemImage: "message")
+                .font(.headline)
                 .foregroundStyle(.secondary)
+
+            if relatedContacts.isEmpty {
+                Text("表示できる連絡はありません")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(relatedContacts, id: \.id) { thread in
+                    Button {
+                        onOpenContactThread(thread.id)
+                    } label: {
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(thread.title)
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                if !thread.lastMessagePreview.isEmpty {
+                                    Text(thread.lastMessagePreview)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2)
+                                }
+                            }
+                            Spacer(minLength: 8)
+                            if thread.unreadCount > 0 {
+                                Text("\(thread.unreadCount)")
+                                    .font(.caption)
+                                    .foregroundStyle(.white)
+                                    .padding(6)
+                                    .background(.blue, in: Circle())
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(minHeight: 44, alignment: .center)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("app_shell_home_contact_\(thread.id)")
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func quickActionButton(
-        title: String,
-        systemImage: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(spacing: 8) {
-                Image(systemName: systemImage)
-                    .font(.title3)
-                Text(title)
-                    .font(.caption)
-                    .multilineTextAlignment(.center)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-        }
-        .buttonStyle(.bordered)
     }
 }
 

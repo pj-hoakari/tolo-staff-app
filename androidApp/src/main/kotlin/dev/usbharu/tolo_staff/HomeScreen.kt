@@ -1,6 +1,7 @@
 package dev.usbharu.tolo_staff
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,16 +9,13 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Message
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -27,12 +25,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.feature.appshell.AppShellHomeOverview
+import dev.usbharu.tolo_staff.feature.appshell.ContactThreadSummaryUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionSummaryUiModel
 
 @Composable
@@ -41,12 +43,13 @@ internal fun HomeOverviewContent(
     errorMessage: String?,
     isLoading: Boolean,
     onOpenInstruction: () -> Unit,
-    onOpenReport: () -> Unit,
-    onOpenContacts: () -> Unit,
+    onOpenContactThread: (String) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("app_shell_home_list"),
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -74,11 +77,9 @@ internal fun HomeOverviewContent(
                 )
             }
             item {
-                QuickActionsCard(
-                    unreadContactCount = overview.unreadContactCount,
-                    pendingReportLabel = overview.pendingReportLabel,
-                    onOpenReport = onOpenReport,
-                    onOpenContacts = onOpenContacts,
+                RelatedContactsCard(
+                    relatedContacts = overview.relatedContacts,
+                    onOpenContactThread = onOpenContactThread,
                 )
             }
         }
@@ -170,48 +171,69 @@ private fun PlacementSummaryCard(overview: AppShellHomeOverview) {
 }
 
 @Composable
-private fun QuickActionsCard(
-    unreadContactCount: Int,
-    pendingReportLabel: String,
-    onOpenReport: () -> Unit,
-    onOpenContacts: () -> Unit,
+private fun RelatedContactsCard(
+    relatedContacts: List<ContactThreadSummaryUiModel>,
+    onOpenContactThread: (String) -> Unit,
 ) {
-    SectionCard(contentDescription = "app_shell_home_quick_actions") {
-        Text("主要アクション", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionButton(
-                title = "報告する",
-                icon = Icons.Default.Description,
-                onClick = onOpenReport,
-                modifier = Modifier.weight(1f)
+    SectionCard(contentDescription = "app_shell_home_related_contacts") {
+        Text(
+            text = "あなたに関連する連絡",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+        )
+        if (relatedContacts.isEmpty()) {
+            Text(
+                text = "表示できる連絡はありません",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            ActionButton(
-                title = if (unreadContactCount > 0) "未読 $unreadContactCount" else "連絡を見る",
-                icon = Icons.Default.Message,
-                onClick = onOpenContacts,
-                modifier = Modifier.weight(1f)
-            )
+        } else {
+            relatedContacts.forEach { thread ->
+                RelatedContactRow(
+                    thread = thread,
+                    onClick = { onOpenContactThread(thread.id) },
+                )
+            }
         }
-        Text(pendingReportLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun ActionButton(
-    title: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun RelatedContactRow(
+    thread: ContactThreadSummaryUiModel,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.height(52.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = "app_shell_home_contact_${thread.id}" }
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
     ) {
-        Icon(icon, contentDescription = null)
-        Text(
-            text = title,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(thread.title, fontWeight = FontWeight.SemiBold)
+            if (thread.lastMessagePreview.isNotBlank()) {
+                Text(
+                    text = thread.lastMessagePreview,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (thread.unreadCount > 0) {
+            Text(
+                text = thread.unreadCount.toString(),
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
 

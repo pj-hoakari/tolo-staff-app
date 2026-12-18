@@ -48,8 +48,7 @@ final class SampleViewTests: XCTestCase {
                     longitudeDelta: 0.01
                 ),
                 currentInstructionId: featuredInstruction.id,
-                unreadContactCount: 0,
-                pendingReportLabel: "",
+                relatedContacts: [],
                 placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
             ),
             instructionsTab: InstructionsTabUiState(
@@ -123,6 +122,51 @@ final class SampleViewTests: XCTestCase {
         XCTAssertNotNil(pending)
         XCTAssertNotNil(enRoute)
         XCTAssertNotNil(active)
+    }
+
+    func testActivePlacementStatusShowsReportButton() {
+        let status = AppShellHomeOverviewKt.placementStatusFor(
+            assignId: "assign-gate-a",
+            placementName: "Gate A",
+            phase: .active
+        )
+
+        XCTAssertEqual(status.buttonLabel, "報告")
+        XCTAssertTrue(status.showsActionButton)
+    }
+
+    func testPlacementBarDispatchesActionByPhase() {
+        var changeConfirmedCount = 0
+        var arrivalConfirmedCount = 0
+        var reportRequestedCount = 0
+
+        let pending = PlacementBar(
+            placementStatus: makePlacementStatus(placementName: "Gate A", phase: .pendingChange),
+            onPlacementChangeConfirmed: { changeConfirmedCount += 1 }
+        )
+        let enRoute = PlacementBar(
+            placementStatus: makePlacementStatus(placementName: "Gate B", phase: .enRoute),
+            onPlacementArrivalConfirmed: { arrivalConfirmedCount += 1 }
+        )
+        let active = PlacementBar(
+            placementStatus: makePlacementStatus(placementName: "Gate C", phase: .active),
+            onPlacementReportRequested: { reportRequestedCount += 1 }
+        )
+
+        pending.handleButtonTap()
+        XCTAssertEqual(changeConfirmedCount, 1)
+        XCTAssertEqual(arrivalConfirmedCount, 0)
+        XCTAssertEqual(reportRequestedCount, 0)
+
+        enRoute.handleButtonTap()
+        XCTAssertEqual(changeConfirmedCount, 1)
+        XCTAssertEqual(arrivalConfirmedCount, 1)
+        XCTAssertEqual(reportRequestedCount, 0)
+
+        active.handleButtonTap()
+        XCTAssertEqual(changeConfirmedCount, 1)
+        XCTAssertEqual(arrivalConfirmedCount, 1)
+        XCTAssertEqual(reportRequestedCount, 1)
     }
 
     func testContactsThreadWithRichReportMessageCanBeCreated() {
@@ -240,8 +284,7 @@ final class SampleViewTests: XCTestCase {
                 longitudeDelta: 0.01
             ),
             currentInstructionId: "instruction-gate-a",
-            unreadContactCount: 0,
-            pendingReportLabel: "",
+            relatedContacts: [],
             placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
         )
 
@@ -299,43 +342,10 @@ final class SampleViewTests: XCTestCase {
         placementName: String,
         phase: PlacementPhase
     ) -> PlacementStatusUiModel {
-        switch phase {
-        case .pendingChange:
-            return PlacementStatusUiModel(
-                assignId: "assign-\(placementName)",
-                placementName: placementName,
-                phase: phase,
-                headline: "配置が変更されました",
-                buttonLabel: "確認しました",
-                showsActionButton: true
-            )
-        case .enRoute:
-            return PlacementStatusUiModel(
-                assignId: "assign-\(placementName)",
-                placementName: placementName,
-                phase: phase,
-                headline: "「\(placementName)」へ移動中",
-                buttonLabel: "到着",
-                showsActionButton: true
-            )
-        case .active:
-            return PlacementStatusUiModel(
-                assignId: "assign-\(placementName)",
-                placementName: placementName,
-                phase: phase,
-                headline: "現在の配置",
-                buttonLabel: nil,
-                showsActionButton: false
-            )
-        default:
-            return PlacementStatusUiModel(
-                assignId: "assign-\(placementName)",
-                placementName: placementName,
-                phase: .active,
-                headline: "現在の配置",
-                buttonLabel: nil,
-                showsActionButton: false
-            )
-        }
+        AppShellHomeOverviewKt.placementStatusFor(
+            assignId: "assign-\(placementName)",
+            placementName: placementName,
+            phase: phase
+        )
     }
 }
