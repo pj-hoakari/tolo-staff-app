@@ -466,7 +466,7 @@ jobs:
           APK_DIR="$GITHUB_WORKSPACE/androidApp/build/outputs/apk"
           "$ADB" install -r -t "$APK_DIR/debug/androidApp-debug.apk"
           "$ADB" install -r -t "$APK_DIR/androidTest/debug/androidApp-debug-androidTest.apk"
-          "$ADB" shell run-as dev.usbharu.tolo_staff rm -f files/recording-launched files/recording-started
+          "$ADB" shell run-as dev.usbharu.tolo_staff rm -f files/recording-launched files/recording-started files/recording-finished
 
           echo "Starting Android UI test app before recording"
           set +e
@@ -520,6 +520,27 @@ jobs:
           sleep 0.2
           "$ADB" shell run-as dev.usbharu.tolo_staff touch files/recording-started
 
+          TEST_FINISHED=0
+          while kill -0 "$INSTRUMENTATION_PID" 2>/dev/null; do
+            if "$ADB" shell run-as dev.usbharu.tolo_staff ls files/recording-finished >/dev/null 2>&1; then
+              TEST_FINISHED=1
+              break
+            fi
+            sleep 0.25
+          done
+          echo "Android UI test finished marker: $TEST_FINISHED"
+
+          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -INT \$pid; fi" || true
+          for _ in $(seq 1 60); do
+            if [ -z "$("$ADB" shell pidof screenrecord 2>/dev/null | tr -d '\r' || true)" ]; then
+              break
+            fi
+            sleep 0.5
+          done
+          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -TERM \$pid; fi" \
+            >/dev/null 2>&1 || true
+          wait "$SCREENRECORD_HOST_PID" 2>/dev/null || true
+
           set +e
           wait "$INSTRUMENTATION_PID"
           INSTRUMENTATION_EXIT=$?
@@ -533,17 +554,6 @@ jobs:
           if [ "$TEST_STATUS" != "0" ]; then
             cat "$OUT_DIR/instrumentation.log" >&2 || true
           fi
-
-          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -INT \$pid; fi" || true
-          for _ in $(seq 1 60); do
-            if [ -z "$("$ADB" shell pidof screenrecord 2>/dev/null | tr -d '\r' || true)" ]; then
-              break
-            fi
-            sleep 0.5
-          done
-          "$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -TERM \$pid; fi" \
-            >/dev/null 2>&1 || true
-          wait "$SCREENRECORD_HOST_PID" 2>/dev/null || true
 
           if "$ADB" pull /data/local/tmp/test-video-android.mp4 "$VIDEO" >/dev/null 2>&1 && [ -s "$VIDEO" ]; then
             ls -lh "$VIDEO"

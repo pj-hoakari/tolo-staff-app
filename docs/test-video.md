@@ -76,7 +76,7 @@ Android の `screenrecord` は `--time-limit 180` を指定しています。テ
 - テスト用の状態とコールバックは `ToloStaffTestState.kt` にまとめ、既存の `ToloStaffAndroidContentTest.kt` からも利用します。
 - 既存テストを実行するため、`ToloStaffAndroidContent` の初回ナビゲーションを NavController の準備完了後に実行するよう修正し、`ReportsScreen` に `report_type_queue` の semantics と LazyColumn の一意なキーを追加しています。これらはテスト用の識別子とクラッシュ防止で、表示内容は変えていません。
 - テスト側も、状態を再コンポーズ後も保持する `remember`、システム戻る操作の UI スレッド実行、重複する「指示詳細」文言に依存しない一意な識別子での確認に修正しています。
-- 録画モード（instrumentation 引数 `toloRecordingMode=true`）ではアプリが `files/recording-launched` を書いて `files/recording-started` を待ちます。ワークフローは `adb shell run-as` でファイルを確認・作成し、`screenrecord` の開始と操作の開始を同期します。各操作後は Compose とシステム UI が落ち着くまで待ってから約 300ms の間隔で次へ進み、操作が速すぎず遅すぎないテンポにしています。
+- 録画モード（instrumentation 引数 `toloRecordingMode=true`）ではアプリが `files/recording-launched` を書いて `files/recording-started` を待ちます。ワークフローは `adb shell run-as` でファイルを確認・作成し、`screenrecord` の開始と操作の開始を同期します。操作完了時は `files/recording-finished` を書いて録画をすぐ停止するため、最後の画面が長く残りません。各操作後は Compose とシステム UI が落ち着くまで待ってから約 300ms の間隔で次へ進み、操作が速すぎず遅すぎないテンポにしています。
 
 ## ローカルでの確認
 

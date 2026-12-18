@@ -42,6 +42,8 @@ class ToloStaffAndroidRecordingTest {
         assertRelatedReportFlow()
         assertHomeRelatedContactFlow()
         assertNoTargetContactFlow(testState)
+        settle(300)
+        finishRecordingGate()
     }
 
     private fun assertHomeAndPlacementFlow() {
@@ -233,6 +235,7 @@ class ToloStaffAndroidRecordingTest {
         val filesDir = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
         val launched = File(filesDir, "recording-launched")
         val started = File(filesDir, "recording-started")
+        File(filesDir, "recording-finished").delete()
         started.delete()
         launched.writeText("ready")
 
@@ -243,5 +246,14 @@ class ToloStaffAndroidRecordingTest {
         if (!started.exists()) {
             throw AssertionError("Timed out waiting for test video recording to start")
         }
+    }
+
+    private fun finishRecordingGate() {
+        val arguments = InstrumentationRegistry.getArguments()
+        if (arguments.getString("toloRecordingMode") != "true") {
+            return
+        }
+        val filesDir = InstrumentationRegistry.getInstrumentation().targetContext.filesDir
+        File(filesDir, "recording-finished").writeText("done")
     }
 }
