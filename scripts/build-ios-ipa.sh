@@ -19,6 +19,7 @@ set -euo pipefail
 #   IOS_PROVISIONING_PROFILE_NAME    (derived from the decoded profile if unset)
 #   IOS_EXPORT_METHOD                (default: release-testing)
 #   IOS_CODE_SIGN_IDENTITY           (default: Apple Distribution)
+#   IOS_SIGNING_STYLE                (default: automatic for debugging + Apple Development, otherwise manual)
 #   OUTPUT_IPA                       (used when no positional argument is given)
 #   JAVA_HOME                        (JDK 21 recommended; detected via java_home if unset)
 
@@ -47,6 +48,13 @@ fi
 IOS_EXPORT_METHOD="${IOS_EXPORT_METHOD:-release-testing}"
 IOS_CODE_SIGN_IDENTITY="${IOS_CODE_SIGN_IDENTITY:-Apple Distribution}"
 IOS_PROVISIONING_PROFILE_NAME="${IOS_PROVISIONING_PROFILE_NAME:-}"
+if [[ -z "${IOS_SIGNING_STYLE:-}" ]]; then
+  if [[ "$IOS_EXPORT_METHOD" == "debugging" && "$IOS_CODE_SIGN_IDENTITY" == "Apple Development" ]]; then
+    IOS_SIGNING_STYLE="automatic"
+  else
+    IOS_SIGNING_STYLE="manual"
+  fi
+fi
 
 missing=()
 for var_name in \
@@ -78,9 +86,18 @@ validate_single_line() {
 validate_single_line APPLE_TEAM_ID "$APPLE_TEAM_ID"
 validate_single_line IOS_EXPORT_METHOD "$IOS_EXPORT_METHOD"
 validate_single_line IOS_CODE_SIGN_IDENTITY "$IOS_CODE_SIGN_IDENTITY"
+validate_single_line IOS_SIGNING_STYLE "$IOS_SIGNING_STYLE"
 validate_single_line IOS_PROVISIONING_PROFILE_NAME "$IOS_PROVISIONING_PROFILE_NAME"
 validate_single_line TOLO_RELEASE_MARKETING_VERSION "$TOLO_RELEASE_MARKETING_VERSION"
 validate_single_line TOLO_RELEASE_BUILD_NUMBER "$TOLO_RELEASE_BUILD_NUMBER"
+
+case "$IOS_SIGNING_STYLE" in
+  automatic|manual) ;;
+  *)
+    echo "error: IOS_SIGNING_STYLE must be 'automatic' or 'manual'" >&2
+    exit 1
+    ;;
+esac
 
 IOS_CONFIG_PATH="$REPO_ROOT/iosApp/Configuration/Config.local.xcconfig"
 if [[ ! -f "$IOS_CONFIG_PATH" || ! -r "$IOS_CONFIG_PATH" || ! -s "$IOS_CONFIG_PATH" ]]; then
@@ -128,9 +145,9 @@ KEYCHAIN_PASSWORD=""
 KEYCHAIN_CREATED=0
 KEYCHAIN_ADDED=0
 ORIGINAL_KEYCHAINS=()
-PROFILE_INSTALLED_PATH=""
-PROFILE_BACKUP_PATH=""
-PROFILE_EXISTED=0
+PROFILE_INSTALLED_PATHS=()
+PROFILE_BACKUP_PATHS=()
+PROFILE_EXISTED_FLAGS=()
 
 cleanup() {
   local status=$?
@@ -154,16 +171,21 @@ cleanup() {
     fi
   fi
 
-  if [[ -n "$PROFILE_INSTALLED_PATH" ]]; then
-    if [[ "$PROFILE_EXISTED" == "1" && -n "$PROFILE_BACKUP_PATH" && -f "$PROFILE_BACKUP_PATH" ]]; then
-      if ! cp -p "$PROFILE_BACKUP_PATH" "$PROFILE_INSTALLED_PATH"; then
-        echo "warning: failed to restore existing provisioning profile" >&2
+  if (( ${#PROFILE_INSTALLED_PATHS[@]} > 0 )); then
+    local profile_index
+    for (( profile_index = 0; profile_index < ${#PROFILE_INSTALLED_PATHS[@]}; profile_index++ )); do
+      local installed_path="${PROFILE_INSTALLED_PATHS[$profile_index]}"
+      local backup_path="${PROFILE_BACKUP_PATHS[$profile_index]}"
+      if [[ "${PROFILE_EXISTED_FLAGS[$profile_index]}" == "1" && -n "$backup_path" && -f "$backup_path" ]]; then
+        if ! cp -p "$backup_path" "$installed_path"; then
+          echo "warning: failed to restore existing provisioning profile at $installed_path" >&2
+        fi
+      else
+        if ! rm -f "$installed_path"; then
+          echo "warning: failed to remove installed provisioning profile at $installed_path" >&2
+        fi
       fi
-    else
-      if ! rm -f "$PROFILE_INSTALLED_PATH"; then
-        echo "warning: failed to remove installed provisioning profile" >&2
-      fi
-    fi
+    done
   fi
 
   if [[ -n "$WORK_DIR" && -d "$WORK_DIR" ]]; then
@@ -224,17 +246,28 @@ if [[ -z "$PROFILE_NAME" ]]; then
 fi
 validate_single_line IOS_PROVISIONING_PROFILE_NAME "$PROFILE_NAME"
 
-PROFILE_INSTALL_DIR="$HOME/Library/MobileDevice/Provisioning Profiles"
-mkdir -p -- "$PROFILE_INSTALL_DIR"
-PROFILE_INSTALL_TARGET="$PROFILE_INSTALL_DIR/$PROFILE_UUID.mobileprovision"
-if [[ -e "$PROFILE_INSTALL_TARGET" ]]; then
-  PROFILE_BACKUP_PATH="$WORK_DIR/existing-$PROFILE_UUID.mobileprovision"
-  cp -p "$PROFILE_INSTALL_TARGET" "$PROFILE_BACKUP_PATH"
-  PROFILE_EXISTED=1
-fi
-PROFILE_INSTALLED_PATH="$PROFILE_INSTALL_TARGET"
-cp "$PROFILE_PATH" "$PROFILE_INSTALLED_PATH"
-chmod 600 "$PROFILE_INSTALLED_PATH"
+PROFILE_INSTALL_DIRS=(
+  "$HOME/Library/MobileDevice/Provisioning Profiles"
+  "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+)
+profile_install_index=0
+for PROFILE_INSTALL_DIR in "${PROFILE_INSTALL_DIRS[@]}"; do
+  mkdir -p -- "$PROFILE_INSTALL_DIR"
+  PROFILE_INSTALL_TARGET="$PROFILE_INSTALL_DIR/$PROFILE_UUID.mobileprovision"
+  PROFILE_BACKUP_PATH=""
+  PROFILE_EXISTED=0
+  if [[ -e "$PROFILE_INSTALL_TARGET" ]]; then
+    PROFILE_BACKUP_PATH="$WORK_DIR/existing-$profile_install_index-$PROFILE_UUID.mobileprovision"
+    cp -p "$PROFILE_INSTALL_TARGET" "$PROFILE_BACKUP_PATH"
+    PROFILE_EXISTED=1
+  fi
+  cp "$PROFILE_PATH" "$PROFILE_INSTALL_TARGET"
+  chmod 600 "$PROFILE_INSTALL_TARGET"
+  PROFILE_INSTALLED_PATHS+=("$PROFILE_INSTALL_TARGET")
+  PROFILE_BACKUP_PATHS+=("$PROFILE_BACKUP_PATH")
+  PROFILE_EXISTED_FLAGS+=("$PROFILE_EXISTED")
+  profile_install_index=$((profile_install_index + 1))
+done
 
 ORIGINAL_KEYCHAINS_RAW="$(security list-keychains -d user 2>/dev/null || true)"
 while IFS= read -r keychain_line; do
@@ -275,6 +308,7 @@ security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 
 EXPORT_OPTIONS_PLIST="$WORK_DIR/ExportOptions.plist"
 IOS_EXPORT_METHOD="$IOS_EXPORT_METHOD" \
+IOS_SIGNING_STYLE="$IOS_SIGNING_STYLE" \
 APPLE_TEAM_ID="$APPLE_TEAM_ID" \
 PROFILE_NAME="$PROFILE_NAME" \
 python3 - "$EXPORT_OPTIONS_PLIST" <<'PY'
@@ -285,13 +319,14 @@ import sys
 options = {
     "method": os.environ["IOS_EXPORT_METHOD"],
     "teamID": os.environ["APPLE_TEAM_ID"],
-    "signingStyle": "manual",
-    "provisioningProfiles": {
-        "dev.usbharu.tolostaff.ToloStaff": os.environ["PROFILE_NAME"],
-    },
+    "signingStyle": os.environ["IOS_SIGNING_STYLE"],
     "manageAppVersionAndBuildNumber": False,
     "stripSwiftSymbols": True,
 }
+if os.environ["IOS_SIGNING_STYLE"] == "manual":
+    options["provisioningProfiles"] = {
+        "dev.usbharu.tolostaff.ToloStaff": os.environ["PROFILE_NAME"],
+    }
 with open(sys.argv[1], "wb") as output_file:
     plistlib.dump(options, output_file, fmt=plistlib.FMT_XML)
 PY
@@ -303,6 +338,20 @@ mkdir -p -- "$(dirname -- "$ARCHIVE_PATH")" "$EXPORT_PATH"
 
 cd "$REPO_ROOT"
 
+ARCHIVE_SIGNING_ARGS=(
+  "DEVELOPMENT_TEAM=$APPLE_TEAM_ID"
+  "CODE_SIGN_STYLE=Manual"
+  "CODE_SIGN_IDENTITY=$IOS_CODE_SIGN_IDENTITY"
+  "PROVISIONING_PROFILE_SPECIFIER=$PROFILE_NAME"
+)
+if [[ "$IOS_SIGNING_STYLE" == "automatic" ]]; then
+  ARCHIVE_SIGNING_ARGS=(
+    "DEVELOPMENT_TEAM=$APPLE_TEAM_ID"
+    "CODE_SIGN_STYLE=Automatic"
+    "CODE_SIGN_IDENTITY=$IOS_CODE_SIGN_IDENTITY"
+  )
+fi
+
 security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
 xcodebuild \
   -project "iosApp/iosApp.xcodeproj" \
@@ -311,10 +360,7 @@ xcodebuild \
   -destination 'generic/platform=iOS' \
   -archivePath "$ARCHIVE_PATH" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
-  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-  CODE_SIGN_STYLE=Manual \
-  CODE_SIGN_IDENTITY="$IOS_CODE_SIGN_IDENTITY" \
-  PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+  "${ARCHIVE_SIGNING_ARGS[@]}" \
   MARKETING_VERSION="$TOLO_RELEASE_MARKETING_VERSION" \
   CURRENT_PROJECT_VERSION="$TOLO_RELEASE_BUILD_NUMBER" \
   archive
