@@ -37,7 +37,7 @@ Artifact には動画に加えて録画ログ、iOS のテストログ、Android
 
 iOS ジョブは Kotlin Multiplatform のフレームワークをビルドするため JDK 21 と Gradle をセットアップします。シミュレータ向けビルドでは `CODE_SIGNING_ALLOWED=NO` を指定しません（Keychain が使えなくなるため）。
 
-Android ジョブでは録画前に `./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest` で APK をビルドします。エミュレータは描画負荷を抑えて滑らかに録画するため 720x1280 / 320dpi のコンパクトな画面に設定します。アニメーションは有効のまま（`*_animation_scale` を `1`）にし、録画テスト側で Compose のアニメーション完了を待ってから短い間隔（約 300ms）だけ画面を見せて次の操作へ進みます。固定の長い待機は入れません。
+Android ジョブでは録画前に `./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest` で APK をビルドします。エミュレータは描画負荷を抑えて滑らかに録画するため 720x1280 / 320dpi のコンパクトな画面に設定します。Compose テストのクロックは描画フレームごとに進むため、ソフトウェア描画でフレームレートが落ちる CI 上でもアニメーションがスローに見えないよう `animator_duration_scale` を `0.5` にしています。録画テスト側では Compose のアニメーション完了を待ってから短い間隔（約 300ms）だけ画面を見せて次の操作へ進みます。固定の長い待機は入れません。
 
 ## 動画のダウンロード
 

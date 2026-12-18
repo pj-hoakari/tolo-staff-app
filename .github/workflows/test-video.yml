@@ -461,7 +461,7 @@ jobs:
           "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
           "$ADB" shell settings put global window_animation_scale 1 || true
           "$ADB" shell settings put global transition_animation_scale 1 || true
-          "$ADB" shell settings put global animator_duration_scale 1 || true
+          "$ADB" shell settings put global animator_duration_scale 0.5 || true
 
           APK_DIR="$GITHUB_WORKSPACE/androidApp/build/outputs/apk"
           "$ADB" install -r -t "$APK_DIR/debug/androidApp-debug.apk"
