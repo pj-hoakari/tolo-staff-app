@@ -10,103 +10,136 @@ final class SampleScenarioTests: XCTestCase {
         app.launch()
     }
 
-    func testTabNavigationShowsPlacementAndSelectedContent() throws {
-        let placement = app.descendants(matching: .any)["app_shell_placement_name"]
+    func testFullOperationFlow() throws {
+        let placement = element("app_shell_placement_name")
         XCTAssertTrue(placement.waitForExistence(timeout: 10))
 
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_event_card"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_placement_map_card"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_instruction_card"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_related_contacts"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element("app_shell_home_event_card").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("app_shell_home_placement_map_card").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("app_shell_home_instruction_card").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("app_shell_home_related_contacts").waitForExistence(timeout: 10))
 
         let tabBarButtons = app.tabBars.buttons
         XCTAssertGreaterThanOrEqual(tabBarButtons.count, 4)
 
+        // Home: scroll to the related contacts card.
+        app.swipeUp()
+        settle()
+        XCTAssertTrue(element("app_shell_home_related_contacts").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["本部連絡"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["状況を共有してください"].waitForExistence(timeout: 10))
+
+        // Instructions: list -> detail -> back, then detail -> thread -> back to contacts.
         tabBarButtons.element(boundBy: 1).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["featured_instruction_card"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["instruction_other_list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(element("featured_instruction_card").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("instruction_other_list").waitForExistence(timeout: 10))
         attachScreenshot(name: "instructions-tab")
 
-        tabBarButtons.element(boundBy: 2).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["report_type_queue"].waitForExistence(timeout: 10))
-
-        tabBarButtons.element(boundBy: 3).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["contact_thread_list"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["contact_new_thread_button"].waitForExistence(timeout: 10))
-
-        tabBarButtons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.descendants(matching: .any)["app_shell_home_event_card"].waitForExistence(timeout: 10))
-    }
-
-    func testReportDetailOpensThreadWhenRelatedReportIsAvailable() throws {
-        let tabBarButtons = app.tabBars.buttons
-        XCTAssertGreaterThanOrEqual(tabBarButtons.count, 4)
-
-        tabBarButtons.element(boundBy: 2).tap()
-        let relatedReport = app.descendants(matching: .any)["related_report_report-1"]
-        try XCTSkipUnless(
-            relatedReport.waitForExistence(timeout: 10),
-            "関連報告の固定データがない環境ではこのシナリオをスキップする"
-        )
-
-        relatedReport.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["report_detail_screen"].waitForExistence(timeout: 10))
-
-        let openThreadButton = app.descendants(matching: .any)["report_detail_open_thread_button"]
-        XCTAssertTrue(openThreadButton.waitForExistence(timeout: 10))
-        openThreadButton.tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["contact_thread_detail"].waitForExistence(timeout: 10))
-
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["contact_thread_list"].waitForExistence(timeout: 10))
-    }
-
-    func testInstructionThreadBackReturnsToContactList() throws {
-        let tabBarButtons = app.tabBars.buttons
-        XCTAssertGreaterThanOrEqual(tabBarButtons.count, 4)
-
-        tabBarButtons.element(boundBy: 1).tap()
-        let instruction = app.descendants(matching: .any)["instruction_row_instruction-2"]
-        try XCTSkipUnless(
-            instruction.waitForExistence(timeout: 10),
-            "指示の固定データがない環境ではこのシナリオをスキップする"
-        )
+        let instruction = element("instruction_row_instruction-2")
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        instruction.tap()
+        settle()
+        XCTAssertTrue(element("instruction_detail").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("instruction_other_list").waitForExistence(timeout: 10))
 
         instruction.tap()
-        let openThreadButton = app.buttons["スレッドを見る"]
-        XCTAssertTrue(openThreadButton.waitForExistence(timeout: 10))
-        openThreadButton.tap()
+        settle()
+        let openInstructionThread = app.buttons["スレッドを見る"]
+        XCTAssertTrue(openInstructionThread.waitForExistence(timeout: 10))
+        openInstructionThread.tap()
+        settle()
+        XCTAssertTrue(element("contact_thread_detail").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("contact_thread_list").waitForExistence(timeout: 10))
 
-        XCTAssertTrue(app.descendants(matching: .any)["contact_thread_detail"].waitForExistence(timeout: 10))
-
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["contact_thread_list"].waitForExistence(timeout: 10))
-    }
-
-    func testReportMessageInContactThreadOpensReportDetailAndBackReturnsToReportList() throws {
-        let tabBarButtons = app.tabBars.buttons
-        XCTAssertGreaterThanOrEqual(tabBarButtons.count, 4)
-
+        // Reports: related report detail -> thread -> report message -> detail -> back to reports.
         tabBarButtons.element(boundBy: 2).tap()
-        let relatedReport = app.descendants(matching: .any)["related_report_report-1"]
-        try XCTSkipUnless(
-            relatedReport.waitForExistence(timeout: 10),
-            "関連報告の固定データがない環境ではこのシナリオをスキップする"
-        )
+        XCTAssertTrue(element("report_type_queue").waitForExistence(timeout: 10))
 
+        let relatedReport = element("related_report_report-1")
+        XCTAssertTrue(relatedReport.waitForExistence(timeout: 10))
         relatedReport.tap()
-        let openThreadButton = app.descendants(matching: .any)["report_detail_open_thread_button"]
-        XCTAssertTrue(openThreadButton.waitForExistence(timeout: 10))
-        openThreadButton.tap()
+        settle()
+        XCTAssertTrue(element("report_detail_screen").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("report_detail_title").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("report_detail_summary").waitForExistence(timeout: 10))
+        XCTAssertFalse(element("report_detail_placeholder").exists)
 
-        let reportMessage = app.descendants(matching: .any)["contact_report_message_report-1"]
+        let openReportThread = element("report_detail_open_thread_button")
+        XCTAssertTrue(openReportThread.waitForExistence(timeout: 10))
+        openReportThread.tap()
+        settle()
+        XCTAssertTrue(element("contact_thread_detail").waitForExistence(timeout: 10))
+
+        let reportMessage = element("contact_report_message_report-1")
         XCTAssertTrue(reportMessage.waitForExistence(timeout: 10))
         reportMessage.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["report_detail_screen"].waitForExistence(timeout: 10))
+        settle()
+        XCTAssertTrue(element("report_detail_screen").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("report_type_queue").waitForExistence(timeout: 10))
 
-        app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["report_type_queue"].waitForExistence(timeout: 10))
+        // Reports: type -> draft -> submit -> contact thread -> back to contacts.
+        let reportType = element("report_type_report-1")
+        XCTAssertTrue(reportType.waitForExistence(timeout: 10))
+        reportType.tap()
+        settle()
+        XCTAssertTrue(element("report_draft_input").waitForExistence(timeout: 10))
+        let highUrgency = app.segmentedControls.buttons["高"]
+        XCTAssertTrue(highUrgency.waitForExistence(timeout: 10))
+        highUrgency.tap()
+        settle()
+        let imageToggle = app.switches["画像を添付"]
+        XCTAssertTrue(imageToggle.waitForExistence(timeout: 10))
+        imageToggle.tap()
+        settle()
+
+        let submitReport = element("report_draft_submit_button")
+        XCTAssertTrue(submitReport.waitForExistence(timeout: 10))
+        submitReport.tap()
+        settle()
+        XCTAssertTrue(element("contact_thread_detail").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("contact_thread_list").waitForExistence(timeout: 10))
+
+        // Contacts: list -> new thread target selection -> back, then thread detail -> back.
+        tabBarButtons.element(boundBy: 3).tap()
+        XCTAssertTrue(element("contact_thread_list").waitForExistence(timeout: 10))
+        let newThread = element("contact_new_thread_button")
+        XCTAssertTrue(newThread.waitForExistence(timeout: 10))
+        newThread.tap()
+        settle()
+        XCTAssertTrue(element("contact_target_selection").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("contact_thread_list").waitForExistence(timeout: 10))
+
+        let contactThread = element("contact_thread_thread-1")
+        XCTAssertTrue(contactThread.waitForExistence(timeout: 10))
+        contactThread.tap()
+        settle()
+        XCTAssertTrue(element("contact_thread_detail").waitForExistence(timeout: 10))
+        tapBack()
+        XCTAssertTrue(element("contact_thread_list").waitForExistence(timeout: 10))
+
+        // Back to home tab.
+        tabBarButtons.element(boundBy: 0).tap()
+        XCTAssertTrue(element("app_shell_home_event_card").waitForExistence(timeout: 10))
+    }
+
+    private func element(_ identifier: String) -> XCUIElement {
+        app.descendants(matching: .any)[identifier]
+    }
+
+    private func tapBack() {
+        let backButton = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 10))
+        backButton.tap()
+        settle()
+    }
+
+    private func settle() {
+        Thread.sleep(forTimeInterval: 0.5)
     }
 
     private func attachScreenshot(name: String) {

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SharedLogic
 
@@ -6,8 +7,24 @@ import SharedLogic
 /// `SampleScenarioTests`, without connecting to Firebase or the Koin backend.
 struct UITestAppShellView: View {
     @State private var state: AppShellUiState = UITestFixture.makeState(selectedTab: .home)
+    @State private var gateStarted = false
+    @State private var isWaitingForRecording = false
 
     var body: some View {
+        Group {
+            if isWaitingForRecording {
+                Color(.systemBackground)
+                    .ignoresSafeArea()
+            } else {
+                content
+            }
+        }
+        .onAppear {
+            startRecordingGateIfNeeded()
+        }
+    }
+
+    private var content: some View {
         AppShellContentView(
             state: state,
             onTabSelected: { tab in
@@ -225,6 +242,34 @@ struct UITestAppShellView: View {
                 )
             }
         )
+    }
+
+    private func startRecordingGateIfNeeded() {
+        guard !gateStarted else { return }
+        gateStarted = true
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let syncFile = documents.appendingPathComponent("recording-sync")
+        guard FileManager.default.fileExists(atPath: syncFile.path) else {
+            return
+        }
+        try? FileManager.default.removeItem(at: syncFile)
+        let launchedFile = documents.appendingPathComponent("recording-launched")
+        let startedFile = documents.appendingPathComponent("recording-started")
+        try? Data().write(to: launchedFile)
+        isWaitingForRecording = true
+        Task {
+            for _ in 0..<600 {
+                if FileManager.default.fileExists(atPath: startedFile.path) {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            await MainActor.run {
+                isWaitingForRecording = false
+            }
+        }
     }
 
     private func updateDraft(
