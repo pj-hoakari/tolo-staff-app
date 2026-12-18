@@ -8,15 +8,25 @@ import SharedLogic
 struct UITestAppShellView: View {
     @State private var state: AppShellUiState = UITestFixture.makeState(selectedTab: .home)
     @State private var gateStarted = false
-    @State private var isWaitingForRecording = false
+    @State private var isWaitingForRecording: Bool
+
+    init() {
+        let syncPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("recording-sync").path
+        let hasSyncRequest = syncPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        _isWaitingForRecording = State(initialValue: hasSyncRequest)
+    }
 
     var body: some View {
-        Group {
-            if isWaitingForRecording {
-                Color(.systemBackground)
-                    .ignoresSafeArea()
-            } else {
-                content
+        ZStack {
+            content
+            if !isWaitingForRecording {
+                Text("recording-ready")
+                    .font(.system(size: 1))
+                    .foregroundStyle(.clear)
+                    .frame(width: 1, height: 1)
+                    .accessibilityIdentifier("recording_ready_indicator")
+                    .allowsHitTesting(false)
             }
         }
         .onAppear {

@@ -10,6 +10,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.usbharu.tolo_staff.feature.appshell.PlacementPhase
@@ -31,7 +33,7 @@ class ToloStaffAndroidRecordingTest {
         }
         settle()
         startRecordingGate()
-        settle(400)
+        settle(250)
 
         assertHomeAndPlacementFlow()
         assertReportsDraftFlow()
@@ -78,7 +80,7 @@ class ToloStaffAndroidRecordingTest {
             composeRule.onNodeWithText(label).assertExists()
         }
         composeRule.onNodeWithText("高").performClick()
-        settle(400)
+        settle(200)
 
         composeRule.onAllNodesWithText("対象場所を選ぶ").assertCountEquals(0)
         composeRule.onNodeWithTag("report_draft_list")
@@ -125,7 +127,7 @@ class ToloStaffAndroidRecordingTest {
 
         composeRule.onNodeWithContentDescription("instruction_row_instruction-2").performClick()
         settle()
-        composeRule.onNodeWithText("スレッドを見る").performClick()
+        composeRule.onNodeWithText("スレッドを見る").performScrollTo().performClick()
         settle()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
         pressBack()
@@ -136,17 +138,24 @@ class ToloStaffAndroidRecordingTest {
     private fun assertRelatedReportFlow() {
         composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
         settle()
+        waitForDescription("report_type_queue")
+        composeRule.onNodeWithContentDescription("report_type_queue").performScrollToIndex(3)
+        settle()
         composeRule.onNodeWithContentDescription("related_report_report-1").performClick()
         settle()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
         composeRule.onNodeWithContentDescription("report_detail_title").assertExists()
         composeRule.onNodeWithContentDescription("report_detail_summary").assertExists()
         composeRule.onAllNodesWithContentDescription("report_detail_placeholder").assertCountEquals(0)
-        composeRule.onNodeWithContentDescription("report_detail_open_thread_button").performClick()
+        composeRule.onNodeWithContentDescription("report_detail_open_thread_button")
+            .performScrollTo()
+            .performClick()
         settle()
         composeRule.onNodeWithContentDescription("contact_thread_detail").assertExists()
 
-        composeRule.onNodeWithContentDescription("contact_report_message_report-1").performClick()
+        composeRule.onNodeWithContentDescription("contact_report_message_report-1")
+            .performScrollTo()
+            .performClick()
         settle()
         composeRule.onNodeWithContentDescription("report_detail_screen").assertExists()
         pressBack()
@@ -188,7 +197,28 @@ class ToloStaffAndroidRecordingTest {
         composeRule.waitForIdle()
     }
 
-    private fun settle(pauseMillis: Long = 800) {
+    private fun waitForDescription(description: String, timeoutMillis: Long = 5000) {
+        waitFor(timeoutMillis) {
+            composeRule.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitFor(timeoutMillis: Long, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            composeRule.waitForIdle()
+            if (condition()) {
+                return
+            }
+            Thread.sleep(50)
+        }
+        composeRule.waitForIdle()
+        if (!condition()) {
+            throw AssertionError("Timed out waiting for UI condition")
+        }
+    }
+
+    private fun settle(pauseMillis: Long = 300) {
         composeRule.waitForIdle()
         InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         Thread.sleep(pauseMillis)

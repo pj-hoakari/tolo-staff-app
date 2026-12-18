@@ -193,7 +193,7 @@ jobs:
             cat "$OUT_DIR/record-video.log" >&2 || true
             exit 1
           fi
-          sleep 1
+          sleep 0.2
           touch "$APP_DATA/Documents/recording-started"
 
           set +e
@@ -365,6 +365,32 @@ jobs:
             exit 1
           fi
 
+          AVD_CONFIG="$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
+          if [ ! -f "$AVD_CONFIG" ]; then
+            echo "::error::AVD config not found: $AVD_CONFIG"
+            exit 1
+          fi
+          python3 - "$AVD_CONFIG" <<'PY'
+          import pathlib
+          import re
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          text = path.read_text()
+          for key, value in {
+              "hw.lcd.width": "720",
+              "hw.lcd.height": "1280",
+              "hw.lcd.density": "320",
+          }.items():
+              pattern = rf"^{re.escape(key)}=.*$"
+              if re.search(pattern, text, flags=re.M):
+                  text = re.sub(pattern, f"{key}={value}", text, flags=re.M)
+              else:
+                  text += f"{key}={value}\n"
+          text = re.sub(r"^skin\.(?:name|path)=.*\n?", "", text, flags=re.M)
+          path.write_text(text)
+          PY
+
           EMULATOR_PID=""
           trap '"$ADB" shell "pid=\"\$(pidof screenrecord 2>/dev/null || true)\"; if [ -n \"\$pid\" ]; then kill -INT \$pid; fi" >/dev/null 2>&1 || true
           "$ADB" emu kill >/dev/null 2>&1 || true
@@ -471,7 +497,7 @@ jobs:
 
           "$ADB" shell rm -f /data/local/tmp/test-video-android.mp4
           echo "Starting screenrecord"
-          "$ADB" shell "screenrecord --verbose --size 720x1280 --bit-rate 4000000 --time-limit 180 /data/local/tmp/test-video-android.mp4" \
+          "$ADB" shell "screenrecord --verbose --size 720x1280 --bit-rate 6000000 --time-limit 180 /data/local/tmp/test-video-android.mp4" \
             > "$OUT_DIR/screenrecord.log" 2>&1 &
           SCREENRECORD_HOST_PID=$!
 
@@ -491,7 +517,7 @@ jobs:
             cat "$OUT_DIR/screenrecord.log" >&2 || true
             exit 1
           fi
-          sleep 1
+          sleep 0.2
           "$ADB" shell run-as dev.usbharu.tolo_staff touch files/recording-started
 
           set +e
