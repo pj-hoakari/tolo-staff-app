@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import SharedLogic
 
@@ -6,8 +7,34 @@ import SharedLogic
 /// `SampleScenarioTests`, without connecting to Firebase or the Koin backend.
 struct UITestAppShellView: View {
     @State private var state: AppShellUiState = UITestFixture.makeState(selectedTab: .home)
+    @State private var gateStarted = false
+    @State private var isWaitingForRecording: Bool
+
+    init() {
+        let syncPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("recording-sync").path
+        let hasSyncRequest = syncPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
+        _isWaitingForRecording = State(initialValue: hasSyncRequest)
+    }
 
     var body: some View {
+        ZStack {
+            content
+            if !isWaitingForRecording {
+                Text("recording-ready")
+                    .font(.system(size: 1))
+                    .foregroundStyle(.clear)
+                    .frame(width: 1, height: 1)
+                    .accessibilityIdentifier("recording_ready_indicator")
+                    .allowsHitTesting(false)
+            }
+        }
+        .onAppear {
+            startRecordingGateIfNeeded()
+        }
+    }
+
+    private var content: some View {
         AppShellContentView(
             state: state,
             onTabSelected: { tab in
@@ -225,6 +252,34 @@ struct UITestAppShellView: View {
                 )
             }
         )
+    }
+
+    private func startRecordingGateIfNeeded() {
+        guard !gateStarted else { return }
+        gateStarted = true
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return
+        }
+        let syncFile = documents.appendingPathComponent("recording-sync")
+        guard FileManager.default.fileExists(atPath: syncFile.path) else {
+            return
+        }
+        try? FileManager.default.removeItem(at: syncFile)
+        let launchedFile = documents.appendingPathComponent("recording-launched")
+        let startedFile = documents.appendingPathComponent("recording-started")
+        try? Data().write(to: launchedFile)
+        isWaitingForRecording = true
+        Task {
+            for _ in 0..<600 {
+                if FileManager.default.fileExists(atPath: startedFile.path) {
+                    break
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            await MainActor.run {
+                isWaitingForRecording = false
+            }
+        }
     }
 
     private func updateDraft(

@@ -26,14 +26,18 @@
 
 各ジョブは録画とテストを同時に行い、テスト終了後に動画を Artifact としてアップロードします。
 
+録画は OS のホーム画面を映さないよう、アプリを起動して画面を準備できてから開始します。各プラットフォームとも、1 回のアプリ起動・1 本のテストフローで操作を最後まで通し、録画中に OS のホーム画面へ戻りません。
+
 | プラットフォーム | ランナー | 実行内容 | Artifact 名 | 動画ファイル |
 | --- | --- | --- | --- | --- |
-| iOS | `macos-latest` | 利用可能な iPhone シミュレータを選んで起動し、`xcodebuild build-for-testing` でビルドを済ませてから `xcrun simctl io <udid> recordVideo --codec=h264` で録画を開始し、`xcodebuild test-without-building ... -only-testing:iosAppUITests` を実行 | `ios-test-video` | `build/test-video/ios/ios-ui-test-video.mp4` |
-| Android | `ubuntu-latest` | Android SDK platform 37.1 と API 36 の `google_apis` x86_64 システムイメージを導入し、ヘッドレスエミュレータで `adb shell screenrecord` しながら `./gradlew :androidApp:connectedDebugAndroidTest --stacktrace` を実行 | `android-test-video` | `build/test-video/android/android-instrumentation-test-video.mp4` |
+| iOS | `macos-latest` | `xcodebuild build-for-testing` の後、アプリをシミュレータへインストールして `xcodebuild test-without-building` をバックグラウンドで開始。アプリはホーム画面を表示した状態で同期用ファイルを待つので、`xcrun simctl io <udid> recordVideo --codec=h264` を開始してから同期を解除し、`SampleScenarioTests.testFullOperationFlow` を実行 | `ios-test-video` | `build/test-video/ios/ios-ui-test-video.mp4` |
+| Android | `ubuntu-latest` | Android SDK platform 37.1 と API 36 の `google_apis` x86_64 システムイメージを導入し、テスト APK をビルド・インストールしてから 720x1280 / 320dpi に設定したヘッドレスエミュレータで `adb shell am instrument` を実行。テストアプリが画面を表示して待機したことを確認して `adb shell screenrecord` を開始し、同期を解除して `ToloStaffAndroidRecordingTest.fullAppOperationFlow` を実行 | `android-test-video` | `build/test-video/android/android-instrumentation-test-video.mp4` |
 
-Artifact には動画に加えて録画ログやエミュレータログも含まれます。Artifact 名はプラットフォームごとに固定なので、同じワークフロー実行内でも取り違えません。
+Artifact には動画に加えて録画ログ、iOS のテストログ、Android の instrumentation ログやエミュレータログも含まれます。Artifact 名はプラットフォームごとに固定なので、同じワークフロー実行内でも取り違えません。
 
 iOS ジョブは Kotlin Multiplatform のフレームワークをビルドするため JDK 21 と Gradle をセットアップします。シミュレータ向けビルドでは `CODE_SIGNING_ALLOWED=NO` を指定しません（Keychain が使えなくなるため）。
+
+Android ジョブでは録画前に `./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest` で APK をビルドします。エミュレータは描画負荷を抑えて滑らかに録画するため 720x1280 / 320dpi のコンパクトな画面に設定します。Compose テストのクロックは描画フレームごとに進むため、ソフトウェア描画でフレームレートが落ちる CI 上でもアニメーションがスローに見えないよう `animator_duration_scale` を `0.5` にしています。録画テスト側では Compose のアニメーション完了を待ってから短い間隔（約 300ms）だけ画面を見せて次の操作へ進みます。固定の長い待機は入れません。
 
 ## 動画のダウンロード
 
@@ -61,15 +65,18 @@ Android の `screenrecord` は `--time-limit 180` を指定しています。テ
 ### iOS
 
 - UI テストはアプリを `--uitesting` 引数付きで起動します。
-- `--uitesting` がある場合、`iOSApp.swift` は Firebase と Koin の初期化をスキップし、`ContentView` は `UITestAppShellView` を表示します。`UITestAppShellView` は `SharedLogic` の UI モデルでサンプル状態を持ち、タブ切り替え、指示詳細・スレッド、報告詳細・スレッド、連絡先の戻る操作を再現します。
+- `--uitesting` がある場合、`iOSApp.swift` は Firebase と Koin の初期化をスキップし、`ContentView` は `UITestAppShellView` を表示します。`UITestAppShellView` は `SharedLogic` の UI モデルでサンプル状態を持ち、タブ切り替え、指示詳細・スレッド、報告詳細・スレッド、報告下書き・送信、連絡先の戻る操作を再現します。
 - 引数がない通常起動では従来どおり `SessionRootView` が表示されます。
-- 録画対象は `iosApp/iosAppUITests/SampleScenarioTests.swift` の 4 シナリオです。
+- 録画対象は `iosApp/iosAppUITests/SampleScenarioTests.swift` の `testFullOperationFlow` 1 本です。アプリは 1 回だけ起動し、ホーム → 指示 → 報告 → 連絡先 → ホームの順に全操作を連続して実行します。要素の待機は短い間隔でポーリングし、画面遷移後だけアニメーション分を待つことで、録画に長い静止時間が入らないようにしています。
+- 録画ワークフローはアプリの Documents に `recording-sync` を置いて起動します。アプリはホーム画面を表示したまま `recording-launched` を書いて待機し、`recordVideo` 開始後に `recording-started` で同期を解除すると `recording_ready_indicator` が現れ、テストが操作を開始します。通常起動や通常のテスト実行ではこれらのファイルがないため待機しません。
 
 ### Android
 
-- `androidApp/src/androidTest/kotlin/dev/usbharu/tolo_staff/ToloStaffAndroidContentTest.kt` が `ToloStaffAndroidContent` にテスト用の `AppShellUiState` を渡し、タブ切り替え、指示詳細、報告作成・詳細、連絡先、配置アクションなどを操作します。バックエンドや認証は使いません。
+- `androidApp/src/androidTest/kotlin/dev/usbharu/tolo_staff/ToloStaffAndroidRecordingTest.kt` が録画用の `fullAppOperationFlow` を実行します。`ToloStaffAndroidContent` にテスト用の `AppShellUiState` を渡し、ホーム（配置アクション・関連連絡）、報告（下書き・送信・関連報告・スレッド）、連絡先（新規連絡・宛先選択・スレッド）、指示（詳細・スレッド・戻る）の操作を 1 回の Activity 起動で連続して実行します。
+- テスト用の状態とコールバックは `ToloStaffTestState.kt` にまとめ、既存の `ToloStaffAndroidContentTest.kt` からも利用します。
 - 既存テストを実行するため、`ToloStaffAndroidContent` の初回ナビゲーションを NavController の準備完了後に実行するよう修正し、`ReportsScreen` に `report_type_queue` の semantics と LazyColumn の一意なキーを追加しています。これらはテスト用の識別子とクラッシュ防止で、表示内容は変えていません。
 - テスト側も、状態を再コンポーズ後も保持する `remember`、システム戻る操作の UI スレッド実行、重複する「指示詳細」文言に依存しない一意な識別子での確認に修正しています。
+- 録画モード（instrumentation 引数 `toloRecordingMode=true`）ではアプリが `files/recording-launched` を書いて `files/recording-started` を待ちます。ワークフローは `adb shell run-as` でファイルを確認・作成し、`screenrecord` の開始と操作の開始を同期します。操作完了時は `files/recording-finished` を書いて録画をすぐ停止するため、最後の画面が長く残りません。各操作後は Compose とシステム UI が落ち着くまで待ってから約 300ms の間隔で次へ進み、操作が速すぎず遅すぎないテンポにしています。
 
 ## ローカルでの確認
 
@@ -90,4 +97,6 @@ xcodebuild test \
 
 - iOS シミュレータは利用可能な最新 iOS ランタイムの通常の iPhone を自動選択します。複数ディスプレイを持つ折りたたみ型シミュレータ（名前が `Duo` / `Fold` を含むもの）は、画面録画の対象選択が曖昧になるため通常は避けます。
 - Android エミュレータは GitHub ホストランナーの KVM を利用します。`platforms;android-37.1` と `system-images;android-36;google_apis;x86_64` のダウンロードに時間がかかる場合があります。
+- Android の録画は `adb shell am instrument` を直接実行するため、Gradle の JUnit XML レポートは生成されません。失敗時は `build/test-video/android/instrumentation.log` を確認してください。
+- 録画用の同期ファイルはアプリのデータ領域（iOS は Documents、Android は `files/`）に一時的に作成し、終了時に削除します。
 - ワークフロー内の GitHub Actions はすべてコミット SHA で固定しています。更新する場合はバージョンコメントも合わせて更新してください。
