@@ -1,0 +1,93 @@
+# テスト動画（Test Video）
+
+`.github/workflows/test-video.yml` は、プルリクエストの UI 操作を iOS / Android の実機に近い環境で録画し、GitHub Actions の Artifact として保存するワークフローです。Issue #54 の「テスト動画」に対応します。
+
+## 実行条件
+
+`pull_request` の `opened` / `synchronize` / `reopened` / `labeled` と、手動実行の `workflow_dispatch` で起動します。
+
+| 対象 | 条件 |
+| --- | --- |
+| `main` 向けプルリクエスト | 常に実行（ラベル不要。無関係なラベルの追加イベントだけは実行しない） |
+| `develop` 向けプルリクエスト | `test-video` ラベルが付いている場合のみ実行 |
+| `workflow_dispatch` | 手動で実行（base ブランチ・ラベル不問） |
+
+`develop` 向けでは、次のように動作します。
+
+- ラベル付きで PR を作成・更新・再オープンしたときは実行する。
+- `labeled` イベントでは、`test-video` ラベルが追加されたときだけ実行する。無関係なラベルの追加や、ラベルの削除では実行しない。
+- すでに `test-video` が付いている PR に別のラベルを追加しても再実行しない。
+
+`test-video` ラベルがリポジトリに存在しない場合は、リポジトリ管理者が作成してから PR に付与してください。
+
+同じ PR（または手動実行の ref）でワークフローが重複起動した場合は、`concurrency` により古い実行をキャンセルし、最新の実行だけを残します。
+
+## ジョブと Artifact
+
+各ジョブは録画とテストを同時に行い、テスト終了後に動画を Artifact としてアップロードします。
+
+| プラットフォーム | ランナー | 実行内容 | Artifact 名 | 動画ファイル |
+| --- | --- | --- | --- | --- |
+| iOS | `macos-latest` | 利用可能な iPhone シミュレータを選んで起動し、`xcodebuild build-for-testing` でビルドを済ませてから `xcrun simctl io <udid> recordVideo --codec=h264` で録画を開始し、`xcodebuild test-without-building ... -only-testing:iosAppUITests` を実行 | `ios-test-video` | `build/test-video/ios/ios-ui-test-video.mp4` |
+| Android | `ubuntu-latest` | Android SDK platform 37.1 と API 36 の `google_apis` x86_64 システムイメージを導入し、ヘッドレスエミュレータで `adb shell screenrecord` しながら `./gradlew :androidApp:connectedDebugAndroidTest --stacktrace` を実行 | `android-test-video` | `build/test-video/android/android-instrumentation-test-video.mp4` |
+
+Artifact には動画に加えて録画ログやエミュレータログも含まれます。Artifact 名はプラットフォームごとに固定なので、同じワークフロー実行内でも取り違えません。
+
+iOS ジョブは Kotlin Multiplatform のフレームワークをビルドするため JDK 21 と Gradle をセットアップします。シミュレータ向けビルドでは `CODE_SIGNING_ALLOWED=NO` を指定しません（Keychain が使えなくなるため）。
+
+## 動画のダウンロード
+
+1. GitHub の Actions タブから該当する `Test Video` の実行を開く。
+2. 実行ページ下部の Artifacts から `ios-test-video` または `android-test-video` をダウンロードする。
+3. ZIP を展開し、`ios-ui-test-video.mp4` または `android-instrumentation-test-video.mp4` を再生する。
+
+GitHub CLI を使う場合は次のように取得できます。
+
+```bash
+gh run download <run-id> -n ios-test-video
+gh run download <run-id> -n android-test-video
+```
+
+## テストが失敗した場合
+
+録画停止と Artifact アップロードは `if: always()` で実行されるため、テストが失敗しても録画ファイルは Artifact から確認できます。テスト自体の終了コードは保持され、テスト失敗時はジョブも失敗します。録画ファイルが作成されなかった場合や空だった場合もジョブを失敗させます。
+
+Android の `screenrecord` は `--time-limit 180` を指定しています。テストが 180 秒を超えた場合は録画が途中で終了しますが、ファイルは正常に確定されます。
+
+## テスト専用フィクスチャ
+
+録画はバックエンドやログイン状態に依存せず、毎回同じ UI 操作を再現できるフィクスチャで実行します。フィクスチャはテスト起動時だけ有効で、通常起動時の動作は変わりません。
+
+### iOS
+
+- UI テストはアプリを `--uitesting` 引数付きで起動します。
+- `--uitesting` がある場合、`iOSApp.swift` は Firebase と Koin の初期化をスキップし、`ContentView` は `UITestAppShellView` を表示します。`UITestAppShellView` は `SharedLogic` の UI モデルでサンプル状態を持ち、タブ切り替え、指示詳細・スレッド、報告詳細・スレッド、連絡先の戻る操作を再現します。
+- 引数がない通常起動では従来どおり `SessionRootView` が表示されます。
+- 録画対象は `iosApp/iosAppUITests/SampleScenarioTests.swift` の 4 シナリオです。
+
+### Android
+
+- `androidApp/src/androidTest/kotlin/dev/usbharu/tolo_staff/ToloStaffAndroidContentTest.kt` が `ToloStaffAndroidContent` にテスト用の `AppShellUiState` を渡し、タブ切り替え、指示詳細、報告作成・詳細、連絡先、配置アクションなどを操作します。バックエンドや認証は使いません。
+- 既存テストを実行するため、`ToloStaffAndroidContent` の初回ナビゲーションを NavController の準備完了後に実行するよう修正し、`ReportsScreen` に `report_type_queue` の semantics と LazyColumn の一意なキーを追加しています。これらはテスト用の識別子とクラッシュ防止で、表示内容は変えていません。
+- テスト側も、状態を再コンポーズ後も保持する `remember`、システム戻る操作の UI スレッド実行、重複する「指示詳細」文言に依存しない一意な識別子での確認に修正しています。
+
+## ローカルでの確認
+
+```bash
+# iOS UI テスト（シミュレータ名は環境に合わせる）
+xcodebuild test \
+  -project iosApp/iosApp.xcodeproj \
+  -scheme iosApp \
+  -configuration Debug \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -only-testing:iosAppUITests
+
+# Android instrumentation テスト（エミュレータ起動後）
+./gradlew :androidApp:connectedDebugAndroidTest --stacktrace
+```
+
+## 注意点
+
+- iOS シミュレータは利用可能な最新 iOS ランタイムの通常の iPhone を自動選択します。複数ディスプレイを持つ折りたたみ型シミュレータ（名前が `Duo` / `Fold` を含むもの）は、画面録画の対象選択が曖昧になるため通常は避けます。
+- Android エミュレータは GitHub ホストランナーの KVM を利用します。`platforms;android-37.1` と `system-images;android-36;google_apis;x86_64` のダウンロードに時間がかかる場合があります。
+- ワークフロー内の GitHub Actions はすべてコミット SHA で固定しています。更新する場合はバージョンコメントも合わせて更新してください。
