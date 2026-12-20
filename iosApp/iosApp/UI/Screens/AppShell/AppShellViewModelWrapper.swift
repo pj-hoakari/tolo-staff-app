@@ -1,23 +1,23 @@
+import Combine
 import Foundation
 import SharedLogic
 
+@MainActor
 final class AppShellViewModelWrapper: ObservableObject {
     @Published var state: AppShellUiState
 
     private let viewModel: AppShellViewModel
-    private var stateJob: Kotlinx_coroutines_coreJob?
+    private var stateTask: Task<Void, Never>?
 
     init(viewModel: AppShellViewModel = KoinHelper().getAppShellViewModel()) {
         self.viewModel = viewModel
-        guard let initialState = viewModel.uiState.value else {
-            fatalError("AppShellViewModel.uiState.value was unexpectedly nil")
-        }
-        self.state = initialState
+        self.state = viewModel.uiState.value ?? Self.makeFallbackState()
 
-        self.stateJob = viewModel.observeUiState { [weak self] state in
-            guard let state else { return }
-            DispatchQueue.main.async {
-                self?.state = state
+        self.stateTask = Task { @MainActor [weak self] in
+            for await next in viewModel.uiState {
+                guard !Task.isCancelled else { return }
+                guard let self, let next else { continue }
+                self.state = next
             }
         }
     }
@@ -110,8 +110,8 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onContactNewThreadStarted()
     }
 
-    func onContactTargetTypeSelected(_ type: ContactTargetType) {
-        viewModel.onContactTargetTypeSelected(type: type)
+    func onContactTargetTypeSelected(_ targetType: ContactTargetType) {
+        viewModel.onContactTargetTypeSelected(type: targetType)
     }
 
     func onContactTargetSelected(_ targetId: String) {
@@ -127,7 +127,86 @@ final class AppShellViewModelWrapper: ObservableObject {
     }
 
     deinit {
-        stateJob?.cancel(cause: nil)
+        stateTask?.cancel()
         viewModel.clear()
+    }
+
+    private static func makeFallbackState() -> AppShellUiState {
+        AppShellUiState(
+            homeOverview: AppShellHomeOverview(
+                eventName: "",
+                eventTime: "",
+                placementName: "",
+                placementDetail: "",
+                currentInstruction: "",
+                currentInstructionTitle: nil,
+                currentInstructionTargetName: nil,
+                currentInstructionPriorityLabel: nil,
+                currentInstructionStatusLabel: nil,
+                currentInstructionLocationLabel: nil,
+                currentInstructionAttachmentSummary: nil,
+                currentInstructionUnreadCount: 0,
+                mapState: AppShellMapState(
+                    venueName: "",
+                    latitude: 0,
+                    longitude: 0,
+                    latitudeDelta: 0,
+                    longitudeDelta: 0
+                ),
+                currentInstructionId: nil,
+                relatedContacts: [],
+                placementStatus: PlacementStatusUiModel(
+                    assignId: nil,
+                    placementName: "",
+                    phase: .active,
+                    headline: "現在の配置",
+                    buttonLabel: nil,
+                    showsActionButton: false
+                )
+            ),
+            currentPlacementName: "",
+            currentStaff: CurrentStaffUiModel(
+                staffId: "",
+                displayName: "",
+                roleLabel: nil
+            ),
+            availableStaff: [],
+            selectedTab: .home,
+            instructionsTab: InstructionsTabUiState(
+                instructions: [],
+                featuredInstruction: nil,
+                otherInstructions: [],
+                selectedInstruction: nil,
+                isShowingThread: false
+            ),
+            reportsTab: ReportsTabUiState(
+                reportTypes: [],
+                draft: ReportDraftUiModel(
+                    selectedTypeId: nil,
+                    templateText: "",
+                    comment: "",
+                    urgencyLabel: "通常",
+                    includesImage: false,
+                    includesLocation: false
+                ),
+                step: .typeSelection,
+                relatedReports: [],
+                selectedReport: nil,
+                isLoadingRelatedReports: false,
+                reportsErrorMessage: nil,
+                isSubmittingReport: false,
+                reportSubmitErrorMessage: nil
+            ),
+            contactsTab: ContactsTabUiState(
+                threads: [],
+                selectedThread: nil,
+                availableTargets: [],
+                selectedTargetType: nil,
+                isChoosingTargetType: false,
+                formerAssignments: []
+            ),
+            isLoading: true,
+            errorMessage: nil
+        )
     }
 }

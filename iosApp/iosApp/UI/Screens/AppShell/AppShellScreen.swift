@@ -1,6 +1,7 @@
 import SwiftUI
 import SharedLogic
 
+@MainActor
 struct AppShellScreen: View {
     @StateObject private var wrapper: AppShellViewModelWrapper
     private let onLogout: () -> Void
@@ -9,7 +10,7 @@ struct AppShellScreen: View {
     init(
         onLogout: @escaping () -> Void = {},
         onChangeTenant: @escaping () -> Void = {},
-        wrapper: @autoclosure @escaping () -> AppShellViewModelWrapper = AppShellViewModelWrapper()
+        wrapper: @autoclosure @escaping () -> AppShellViewModelWrapper = MainActor.assumeIsolated { AppShellViewModelWrapper() }
     ) {
         self.onLogout = onLogout
         self.onChangeTenant = onChangeTenant
