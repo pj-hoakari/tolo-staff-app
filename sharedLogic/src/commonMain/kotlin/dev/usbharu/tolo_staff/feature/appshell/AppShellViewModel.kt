@@ -2,23 +2,10 @@ package dev.usbharu.tolo_staff.feature.appshell
 
 import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.NoOpContactChatService
-import dev.usbharu.tolo_staff.feature.contactchat.deriveTitle
-import dev.usbharu.tolo_staff.feature.contactchat.sortedByLatestMessage
-import dev.usbharu.tolo_staff.feature.contactchat.toPreviewBody
-import dev.usbharu.tolo_staff.feature.contactchat.toUiMessage
 import dev.usbharu.tolo_staff.logging.AppLogger
-import dev.usbharu.tolo_staff.streaming.CurrentStaffMember
-import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
+import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.NoOpOperationsStreamDataSource
-import dev.usbharu.tolo_staff.streaming.OperationAssignment
-import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
-import dev.usbharu.tolo_staff.streaming.OperationInstruction
-import dev.usbharu.tolo_staff.streaming.OperationInstructionStatus
-import dev.usbharu.tolo_staff.streaming.OperationMessage
-import dev.usbharu.tolo_staff.streaming.OperationPoint
-import dev.usbharu.tolo_staff.streaming.OperationStaff
-import dev.usbharu.tolo_staff.streaming.OperationThread
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
@@ -26,20 +13,25 @@ import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_THREAD_ID
 import dev.usbharu.tolo_staff.streaming.STAFF_CONVERSATION_TITLE
 import dev.usbharu.tolo_staff.streaming.compareIsoTimestamps
 import dev.usbharu.tolo_staff.streaming.isUnknown
-import dev.usbharu.tolo_staff.streaming.relevantTo
-import dev.usbharu.tolo_staff.streaming.sortedOperationMessages
 import dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.InternalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.internal.SynchronizedObject
+import kotlinx.coroutines.internal.synchronized
 import kotlinx.coroutines.launch
+import org.koin.mp.KoinPlatform
 import kotlin.coroutines.CoroutineContext
 
+@OptIn(InternalCoroutinesApi::class)
 class AppShellViewModel(
     private val overviewRepository: OperationsOverviewRepository = OperationsOverviewRepositoryImpl(
         dataSource = NoOpOperationsStreamDataSource()
@@ -49,15 +41,17 @@ class AppShellViewModel(
     private val currentStaffSession: CurrentStaffSession = AuthenticatedCurrentStaffSession(),
     private val reportRepository: ReportRepository = NoOpReportRepository(),
     private val assignmentStatusService: AssignmentStatusService = NoOpAssignmentStatusService(),
+    private val eventRepository: EventRepository = resolveEventRepository(),
     coroutineContext: CoroutineContext = Dispatchers.Default
 ) : StateEffectViewModel<AppShellUiState, Unit>(
-    initialState = initialState(
+    initialState = buildInitialAppShellUiState(
         currentStaff = currentStaffSession.currentStaffSnapshot,
         availableStaff = currentStaffSession.availableStaff.value,
     ),
     coroutineContext = coroutineContext
 ) {
     private val logger = AppLogger.withTag("AppShellViewModel")
+    private val internalStateLock = SynchronizedObject()
     private var isCurrentStaffReady: Boolean = currentStaffSession.isReady.value
     private var overviewJob: Job? = null
     private var staffSessionJob: Job? = null
@@ -69,6 +63,8 @@ class AppShellViewModel(
     private var localCreatedContactThreads: Map<String, ContactThreadDetailUiModel> = emptyMap()
     private var placementPhaseOverridesByAssignId: Map<String, PlacementPhase> = emptyMap()
     private var lastObservedPlacementAssignId: String? = null
+
+    private inline fun <T> withInternalState(block: () -> T): T = synchronized(internalStateLock, block)
 
     init {
         staffSessionJob = combine(
@@ -82,10 +78,19 @@ class AppShellViewModel(
                 logger.debug {
                     "Current staff session updated: staffId=${currentStaff.staffId}, availableStaff=${availableStaff.size}, isReady=$isReady"
                 }
-                val readinessChanged = isCurrentStaffReady != isReady
-                isCurrentStaffReady = isReady
-                val didChange = observedStaffId != currentStaff.staffId
-                observedStaffId = currentStaff.staffId
+                val (readinessChanged, didChange) = withInternalState {
+                    val readinessChanged = isCurrentStaffReady != isReady
+                    isCurrentStaffReady = isReady
+                    val didChange = observedStaffId != currentStaff.staffId
+                    observedStaffId = currentStaff.staffId
+                    if (didChange || readinessChanged) {
+                        localCreatedReports = emptyList()
+                        localCreatedContactThreads = emptyMap()
+                        placementPhaseOverridesByAssignId = emptyMap()
+                        lastObservedPlacementAssignId = null
+                    }
+                    readinessChanged to didChange
+                }
 
                 updateState { state ->
                     if (!isReady) {
@@ -96,7 +101,7 @@ class AppShellViewModel(
                             errorMessage = null,
                         )
                     } else if (currentStaff.isUnknown()) {
-                        initialState(
+                        buildInitialAppShellUiState(
                             currentStaff = currentStaff,
                             availableStaff = availableStaff,
                         ).copy(
@@ -105,7 +110,7 @@ class AppShellViewModel(
                             errorMessage = "スタッフ情報を取得できませんでした",
                         )
                     } else if (didChange || readinessChanged) {
-                        initialState(
+                        buildInitialAppShellUiState(
                             currentStaff = currentStaff,
                             availableStaff = availableStaff,
                         ).copy(
@@ -132,10 +137,6 @@ class AppShellViewModel(
                 }
 
                 if (didChange || readinessChanged) {
-                    localCreatedReports = emptyList()
-                    localCreatedContactThreads = emptyMap()
-                    placementPhaseOverridesByAssignId = emptyMap()
-                    lastObservedPlacementAssignId = null
                     logger.info {
                         "Refreshing overview observation: staffId=${currentStaff.staffId}, readinessChanged=$readinessChanged"
                     }
@@ -154,6 +155,31 @@ class AppShellViewModel(
     fun onTabSelected(tab: AppTab) {
         logger.debug { "Tab selected: tab=$tab" }
         updateState { it.copy(selectedTab = tab) }
+    }
+
+    fun onRetryOverview() {
+        val currentStaff = currentState.currentStaff
+        val isReady = withInternalState { isCurrentStaffReady }
+        if (!isReady || currentStaff.staffId.isBlank() || currentStaff.staffId == "unknown") {
+            logger.info { "Ignoring overview retry because current staff is not ready: staffId=${currentStaff.staffId}" }
+            return
+        }
+        logger.info { "Retrying overview observation: staffId=${currentStaff.staffId}" }
+        updateState { state ->
+            state.copy(
+                isLoading = true,
+                errorMessage = null,
+                reportsTab = state.reportsTab.copy(
+                    reportsErrorMessage = null,
+                ),
+            )
+        }
+        observeOverview(currentStaff.staffId)
+        loadRelatedReports(currentStaff.staffId)
+    }
+
+    fun onDismissError() {
+        updateState { it.copy(errorMessage = null) }
     }
 
     fun onHomeInstructionSelected() {
@@ -186,7 +212,7 @@ class AppShellViewModel(
     }
 
     fun onInstructionSelected(instructionId: String) {
-        val detail = instructionDetailsById[instructionId] ?: return
+        val detail = withInternalState { instructionDetailsById[instructionId] } ?: return
         updateState {
             it.copy(
                 instructionsTab = it.instructionsTab.withSelection(
@@ -199,7 +225,7 @@ class AppShellViewModel(
 
     fun onInstructionThreadOpened() {
         val threadId = currentState.instructionsTab.selectedInstruction?.threadId ?: return
-        val detail = contactDetailsById[threadId] ?: return
+        val detail = withInternalState { contactDetailsById[threadId] } ?: return
         updateState { state ->
             state.copy(
                 selectedTab = AppTab.CONTACTS,
@@ -316,14 +342,13 @@ class AppShellViewModel(
         }
 
         viewModelScope.launch {
-            runCatching {
-                reportRepository.submitReport(
+            try {
+                val submittedReport = reportRepository.submitReport(
                     currentStaffId = currentStaff.staffId,
                     title = selectedType.title,
                     summary = submittedSummary,
                     priorityLabel = reportsTab.draft.urgencyLabel,
                 )
-            }.onSuccess { submittedReport ->
                 val threadId = submittedReport.threadId.ifBlank { STAFF_CONVERSATION_THREAD_ID }
                 val reportUiModel = RelatedReportUiModel(
                     reportId = submittedReport.reportId,
@@ -348,13 +373,16 @@ class AppShellViewModel(
                     ),
                     canReply = true,
                 )
-                localCreatedReports = mergeRelatedReports(localCreatedReports, listOf(reportUiModel))
-                localCreatedContactThreads = localCreatedContactThreads + (threadId to submittedThread)
+                val (createdReports, createdThreads) = withInternalState {
+                    localCreatedReports = mergeRelatedReports(localCreatedReports, listOf(reportUiModel))
+                    localCreatedContactThreads = localCreatedContactThreads + (threadId to submittedThread)
+                    localCreatedReports to localCreatedContactThreads
+                }
 
                 updateState { state ->
                     state.copy(
                         reportsTab = state.reportsTab.copy(
-                            relatedReports = mergeRelatedReports(state.reportsTab.relatedReports, localCreatedReports),
+                            relatedReports = mergeRelatedReports(state.reportsTab.relatedReports, createdReports),
                             step = ReportFlowStep.TYPE_SELECTION,
                             draft = ReportDraftUiModel(),
                             selectedReport = null,
@@ -365,7 +393,7 @@ class AppShellViewModel(
                         contactsTab = state.contactsTab.copy(
                             threads = mergeLocalContactThreads(
                                 baseThreads = state.contactsTab.threads,
-                                localThreads = localCreatedContactThreads,
+                                localThreads = createdThreads,
                             ),
                             selectedThread = submittedThread,
                             isChoosingTargetType = false,
@@ -376,14 +404,16 @@ class AppShellViewModel(
                 }
                 try {
                     dataSource.refreshNow(currentStaff.staffId)
-                } catch (cancellation: kotlinx.coroutines.CancellationException) {
+                } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (throwable: Throwable) {
                     logger.warn(throwable) {
                         "Submitted report but failed to refresh immediately: currentStaffId=${currentStaff.staffId}"
                     }
                 }
-            }.onFailure { throwable ->
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
                 logger.warn(throwable) {
                     "Failed to submit report: currentStaffId=${currentStaff.staffId}, reportType=${selectedType.id}"
                 }
@@ -391,7 +421,7 @@ class AppShellViewModel(
                     state.copy(
                         reportsTab = state.reportsTab.copy(
                             isSubmittingReport = false,
-                            reportSubmitErrorMessage = throwable.message ?: "報告の送信に失敗しました",
+                            reportSubmitErrorMessage = throwable.toUserFacingMessage("報告の送信に失敗しました"),
                         )
                     )
                 }
@@ -425,16 +455,18 @@ class AppShellViewModel(
 
     fun onReportThreadOpened() {
         val selectedReport = currentState.reportsTab.selectedReport ?: return
-        val detail = contactDetailsById[selectedReport.threadId]
-            ?: localCreatedContactThreads[selectedReport.threadId]
-            ?: buildRelatedReportContactThread(selectedReport)
+        val detail = withInternalState {
+            contactDetailsById[selectedReport.threadId]
+                ?: localCreatedContactThreads[selectedReport.threadId]
+        } ?: buildRelatedReportContactThread(selectedReport)
         updateState { state ->
+            val localThreads = withInternalState { localCreatedContactThreads }
             state.copy(
                 selectedTab = AppTab.CONTACTS,
                 contactsTab = state.contactsTab.copy(
                     threads = mergeLocalContactThreads(
                         baseThreads = state.contactsTab.threads,
-                        localThreads = localCreatedContactThreads,
+                        localThreads = localThreads,
                     ),
                     selectedThread = detail,
                     isChoosingTargetType = false,
@@ -470,7 +502,9 @@ class AppShellViewModel(
     }
 
     fun onContactThreadSelected(threadId: String) {
-        val detail = contactDetailsById[threadId] ?: localCreatedContactThreads[threadId] ?: return
+        val detail = withInternalState {
+            contactDetailsById[threadId] ?: localCreatedContactThreads[threadId]
+        } ?: return
         updateState {
             it.copy(
                 selectedTab = AppTab.CONTACTS,
@@ -509,20 +543,21 @@ class AppShellViewModel(
             }
             return
         }
-        val staffThread = contactDetailsById[STAFF_CONVERSATION_THREAD_ID]
-            ?: localCreatedContactThreads[STAFF_CONVERSATION_THREAD_ID]
-            ?: contactDetailsById.values.firstOrNull()
-            ?: localCreatedContactThreads.values.firstOrNull()
-            ?: ContactThreadDetailUiModel(
+        val staffThread = withInternalState {
+            contactDetailsById[STAFF_CONVERSATION_THREAD_ID]
+                ?: localCreatedContactThreads[STAFF_CONVERSATION_THREAD_ID]
+                ?: contactDetailsById.values.firstOrNull()
+                ?: localCreatedContactThreads.values.firstOrNull()
+        } ?: ContactThreadDetailUiModel(
+            id = STAFF_CONVERSATION_THREAD_ID,
+            title = STAFF_CONVERSATION_TITLE,
+            target = ContactTargetUiModel(
                 id = STAFF_CONVERSATION_THREAD_ID,
-                title = STAFF_CONVERSATION_TITLE,
-                target = ContactTargetUiModel(
-                    id = STAFF_CONVERSATION_THREAD_ID,
-                    type = ContactTargetType.HEADQUARTERS,
-                    displayName = "全スタッフ",
-                ),
-                canReply = true,
-            )
+                type = ContactTargetType.HEADQUARTERS,
+                displayName = "全スタッフ",
+            ),
+            canReply = true,
+        )
         updateState {
             it.copy(
                 selectedTab = AppTab.CONTACTS,
@@ -546,13 +581,13 @@ class AppShellViewModel(
     fun onContactTargetSelected(targetId: String) = Unit
 
     fun onContactDraftChanged(text: String) {
-        val selectedThread = currentState.contactsTab.selectedThread ?: return
-        if (!selectedThread.canReply) {
-            return
-        }
-        updateState {
-            it.copy(
-                contactsTab = it.contactsTab.copy(
+        updateState { state ->
+            val selectedThread = state.contactsTab.selectedThread
+            if (selectedThread == null || !selectedThread.canReply) {
+                return@updateState state
+            }
+            state.copy(
+                contactsTab = state.contactsTab.copy(
                     selectedThread = selectedThread.copy(draftMessage = text)
                 )
             )
@@ -560,18 +595,21 @@ class AppShellViewModel(
     }
 
     fun onContactSendClicked() {
-        val selectedThread = currentState.contactsTab.selectedThread ?: return
-        if (!selectedThread.canReply) {
-            return
-        }
-        val message = selectedThread.draftMessage.trim()
-        if (message.isEmpty()) {
-            return
-        }
-        val threadId = selectedThread.id
-        val currentStaffId = currentState.currentStaff.staffId
-
+        var threadId: String? = null
+        var message: String = ""
+        var currentStaffId: String = ""
         updateState { state ->
+            val selectedThread = state.contactsTab.selectedThread
+            if (selectedThread == null || !selectedThread.canReply) {
+                return@updateState state
+            }
+            val trimmedMessage = selectedThread.draftMessage.trim()
+            if (trimmedMessage.isEmpty()) {
+                return@updateState state
+            }
+            threadId = selectedThread.id
+            message = trimmedMessage
+            currentStaffId = state.currentStaff.staffId
             state.copy(
                 contactsTab = state.contactsTab.copy(
                     selectedThread = selectedThread.copy(draftMessage = "")
@@ -579,28 +617,34 @@ class AppShellViewModel(
                 errorMessage = null,
             )
         }
+        val targetThreadId = threadId ?: return
+        val failedMessage = message
+        val senderStaffId = currentStaffId
 
         viewModelScope.launch {
-            runCatching {
+            try {
                 contactChatService.sendSimpleMessage(
-                    roomId = threadId,
-                    currentStaffId = currentStaffId,
-                    text = message,
+                    roomId = targetThreadId,
+                    currentStaffId = senderStaffId,
+                    text = failedMessage,
                 )
-            }.onFailure { throwable ->
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
                 logger.warn(throwable) {
-                    "Failed to send contact message: threadId=$threadId, currentStaffId=$currentStaffId"
+                    "Failed to send contact message: threadId=$targetThreadId, currentStaffId=$senderStaffId"
                 }
                 updateState { state ->
                     val currentThread = state.contactsTab.selectedThread
+                    val restoredThread = currentThread
+                        ?.takeIf { it.id == targetThreadId && it.draftMessage.isBlank() }
+                        ?.copy(draftMessage = failedMessage)
+                        ?: currentThread
                     state.copy(
                         contactsTab = state.contactsTab.copy(
-                            selectedThread = currentThread
-                                ?.takeIf { it.id == threadId }
-                                ?.copy(draftMessage = message)
-                                ?: currentThread
+                            selectedThread = restoredThread
                         ),
-                        errorMessage = throwable.message ?: "メッセージ送信に失敗しました",
+                        errorMessage = throwable.toUserFacingMessage("メッセージ送信に失敗しました"),
                     )
                 }
             }
@@ -612,7 +656,6 @@ class AppShellViewModel(
         overviewJob?.cancel()
         staffSessionJob?.cancel()
         reportLoadJob?.cancel()
-        dataSource.stop()
         super.clear()
     }
 
@@ -628,78 +671,86 @@ class AppShellViewModel(
         }
         reportLoadJob = reportRepository.observeRelevantReports(currentStaffId)
             .onEach { reports ->
-                    updateState { state ->
-                        val remoteReports = reports
-                            .sortedWith { a, b ->
-                                val timestampOrder = compareIsoTimestamps(b.createdAtLabel, a.createdAtLabel)
-                                if (timestampOrder != 0) timestampOrder else b.reportId.compareTo(a.reportId)
-                            }
-                            .map { report ->
-                                report.toUiModel(
-                                    currentStaffId = currentStaffId,
-                                    currentThreadTitle = contactDetailsById[report.threadId]?.title,
-                                    availableStaff = state.availableStaff,
-                                )
-                            }
-                        val mergedReports = mergeRelatedReports(remoteReports, localCreatedReports)
-                        val resolvedContactDetails = mergeResolvedContactDetails(
-                            remoteDetails = contactDetailsById,
-                            localDetails = localCreatedContactThreads,
-                        )
-                            .withResolvedReportMessages(mergedReports)
-                        contactDetailsById = resolvedContactDetails
-                        val selectedReport = state.reportsTab.selectedReport
-                            ?.let { selected ->
-                                mergedReports
-                                    .firstOrNull { it.reportId == selected.reportId }
-                                    ?.toDetailUiModel()
-                                    ?: selected
-                            }
-                        val previousSelectedThread = state.contactsTab.selectedThread
-                        val selectedThread = previousSelectedThread
-                            ?.id
-                            ?.let(resolvedContactDetails::get)
-                            ?.copy(draftMessage = previousSelectedThread.draftMessage)
-                            ?: previousSelectedThread
-                        state.copy(
-                            reportsTab = state.reportsTab.copy(
-                                relatedReports = mergedReports,
-                                selectedReport = selectedReport,
-                                isLoadingRelatedReports = false,
-                                reportsErrorMessage = null,
-                            ),
-                            contactsTab = state.contactsTab.copy(
-                                selectedThread = selectedThread,
-                            )
-                        )
+                updateState { state ->
+                    val (remainingLocalReports, remainingLocalContactThreads) = withInternalState {
+                        val confirmedReportIds = reports.mapTo(mutableSetOf()) { it.reportId }
+                        localCreatedReports = localCreatedReports.filterNot { it.reportId in confirmedReportIds }
+                        val confirmedThreadIds = contactDetailsById.keys
+                        localCreatedContactThreads = localCreatedContactThreads.filterKeys { it !in confirmedThreadIds }
+                        localCreatedReports to localCreatedContactThreads
                     }
+                    val remoteReports = reports
+                        .sortedWith { a, b ->
+                            val timestampOrder = compareIsoTimestamps(b.createdAtLabel, a.createdAtLabel)
+                            if (timestampOrder != 0) timestampOrder else b.reportId.compareTo(a.reportId)
+                        }
+                        .map { report ->
+                            report.toUiModel(
+                                currentStaffId = currentStaffId,
+                                currentThreadTitle = withInternalState { contactDetailsById[report.threadId]?.title },
+                                availableStaff = state.availableStaff,
+                            )
+                        }
+                    val mergedReports = mergeRelatedReports(remoteReports, remainingLocalReports)
+                    val resolvedContactDetails = mergeResolvedContactDetails(
+                        remoteDetails = withInternalState { contactDetailsById },
+                        localDetails = remainingLocalContactThreads,
+                    )
+                        .withResolvedReportMessages(mergedReports)
+                    withInternalState { contactDetailsById = resolvedContactDetails }
+                    val selectedReport = state.reportsTab.selectedReport
+                        ?.let { selected ->
+                            mergedReports
+                                .firstOrNull { it.reportId == selected.reportId }
+                                ?.toDetailUiModel()
+                                ?: selected
+                        }
+                    val previousSelectedThread = state.contactsTab.selectedThread
+                    val selectedThread = previousSelectedThread
+                        ?.id
+                        ?.let(resolvedContactDetails::get)
+                        ?.copy(draftMessage = previousSelectedThread.draftMessage)
+                        ?: previousSelectedThread
+                    state.copy(
+                        reportsTab = state.reportsTab.copy(
+                            relatedReports = mergedReports,
+                            selectedReport = selectedReport,
+                            isLoadingRelatedReports = false,
+                            reportsErrorMessage = null,
+                        ),
+                        contactsTab = state.contactsTab.copy(
+                            selectedThread = selectedThread,
+                        )
+                    )
                 }
-            .retryWhen { throwable, _ ->
+            }
+            .retryWhen { throwable, attempt ->
+                if (throwable is CancellationException) {
+                    throw throwable
+                }
+                val retryIndex = attempt.toInt()
+                val canRetry = retryIndex < REPORT_RELOAD_MAX_RETRIES
                 logger.warn(throwable) {
-                    "Failed to load related reports; retrying: currentStaffId=$currentStaffId"
+                    "Failed to load related reports: currentStaffId=$currentStaffId, attempt=${retryIndex + 1}, willRetry=$canRetry"
                 }
                 updateState { state ->
                     state.copy(
                         reportsTab = state.reportsTab.copy(
                             isLoadingRelatedReports = false,
-                            reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
+                            reportsErrorMessage = throwable.toUserFacingMessage("関連報告の取得に失敗しました"),
                         )
                     )
                 }
-                delay(REPORT_RELOAD_RETRY_DELAY_MILLIS)
-                true
+                if (canRetry) {
+                    delay(REPORT_RELOAD_RETRY_BASE_DELAY_MILLIS * (1L shl retryIndex))
+                    true
+                } else {
+                    false
+                }
             }
             .catch { throwable ->
                 logger.warn(throwable) {
-                    "Stopped loading related reports: currentStaffId=$currentStaffId"
-                }
-                updateState { state ->
-                    state.copy(
-                        reportsTab = state.reportsTab.copy(
-                            isLoadingRelatedReports = false,
-                            reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
-                        )
-                    )
+                    "Stopped loading related reports after retries: currentStaffId=$currentStaffId"
                 }
             }
             .launchIn(viewModelScope)
@@ -709,33 +760,54 @@ class AppShellViewModel(
         overviewJob?.cancel()
         dataSource.start()
         logger.info { "observeOverview subscribed: currentStaffId=$currentStaffId" }
-        val combinedStream = combine(
-            overviewRepository.observeOverview(currentStaffId),
-            dataSource.observePoints(),
-            dataSource.observeStaff(),
-            dataSource.observeAssignments(),
-            dataSource.observeRelevantInstructions(currentStaffId),
-            dataSource.observeThreads(),
-            dataSource.observeMessages(currentStaffId),
-        ) { values ->
-            values
+        val sourceFlow = combineStreamSource(
+            points = dataSource.observePoints(),
+            staff = dataSource.observeStaff(),
+            assignments = dataSource.observeAssignments(),
+            instructions = dataSource.observeRelevantInstructions(currentStaffId),
+            threads = dataSource.observeThreads(),
+            messages = dataSource.observeMessages(currentStaffId),
+        )
+        val frameFlow: Flow<OverviewFrame> = if (overviewRepository is OperationsOverviewRepositoryImpl) {
+            combine(sourceFlow, eventRepository.observeCurrentEvent()) { source, currentEvent ->
+                OverviewFrame(
+                    projection = buildOverviewProjection(
+                        currentStaffId = currentStaffId,
+                        source = source,
+                        currentEvent = currentEvent,
+                    ),
+                    source = source,
+                )
+            }
+        } else {
+            combine(sourceFlow, overviewRepository.observeOverview(currentStaffId)) { source, projection ->
+                OverviewFrame(
+                    projection = projection,
+                    source = source,
+                )
+            }
         }
-        overviewJob = combinedStream
-            .onEach { values ->
-                val projection = values[0] as dev.usbharu.tolo_staff.streaming.AppShellOperationsProjection
-                val points = values[1] as List<OperationPoint>
-                val staff = values[2] as List<OperationStaff>
-                val assignments = values[3] as List<OperationAssignment>
-                val instructions = values[4] as List<OperationInstruction>
-                val threads = values[5] as List<OperationThread>
-                val messages = values[6] as List<OperationMessage>
+        overviewJob = frameFlow
+            .onEach { (projection, source) ->
+                val points = source.points
+                val staff = source.staff
+                val assignments = source.assignments
+                val instructions = source.instructions
+                val threads = source.threads
+                val messages = source.messages
                 logger.debug {
                     "Received overview snapshot: currentStaffId=$currentStaffId, points=${points.size}, staff=${staff.size}, assignments=${assignments.size}, instructions=${instructions.size}, threads=${threads.size}, messages=${messages.size}"
                 }
-                val snapshot = buildSnapshot(
-                    currentStaffId = currentStaffId,
-                    currentStaff = currentState.currentStaff,
+                val resolvedPlacementName = resolveCurrentPlacementName(projection)
+                val placementStatus = resolvePlacementStatus(
                     projection = projection,
+                    placementName = resolvedPlacementName,
+                )
+                val snapshot = buildAppShellSnapshot(
+                    currentStaffId = currentStaffId,
+                    projection = projection,
+                    placementStatus = placementStatus,
+                    currentPlacementName = resolvedPlacementName,
                     points = points,
                     staff = staff,
                     assignments = assignments,
@@ -743,9 +815,15 @@ class AppShellViewModel(
                     threads = threads,
                     messages = messages,
                 )
-                instructionDetailsById = snapshot.instructionDetailsById
+                withInternalState {
+                    instructionDetailsById = snapshot.instructionDetailsById
+                    localCreatedContactThreads = localCreatedContactThreads.filterKeys { threadId ->
+                        threadId !in snapshot.contactDetailsById
+                    }
+                }
 
                 updateState { state ->
+                    val remainingLocalContactThreads = withInternalState { localCreatedContactThreads }
                     val selectedInstruction = state.instructionsTab.selectedInstruction
                         ?.id
                         ?.let(snapshot.instructionDetailsById::get)
@@ -758,10 +836,10 @@ class AppShellViewModel(
                     }
                     val resolvedContactDetailsById = mergeResolvedContactDetails(
                         remoteDetails = snapshot.contactDetailsById,
-                        localDetails = localCreatedContactThreads,
+                        localDetails = remainingLocalContactThreads,
                     )
                         .withResolvedReportMessages(resolvedReports)
-                    contactDetailsById = resolvedContactDetailsById
+                    withInternalState { contactDetailsById = resolvedContactDetailsById }
                     val previousSelectedThread = state.contactsTab.selectedThread
                     val selectedThread = previousSelectedThread
                         ?.id
@@ -792,7 +870,7 @@ class AppShellViewModel(
                         contactsTab = snapshot.contactsTab.copy(
                             threads = mergeLocalContactThreads(
                                 baseThreads = snapshot.contactsTab.threads,
-                                localThreads = localCreatedContactThreads,
+                                localThreads = remainingLocalContactThreads,
                             ),
                             selectedThread = selectedThread,
                             selectedTargetType = selectedTargetType,
@@ -808,64 +886,11 @@ class AppShellViewModel(
                 updateState {
                     it.copy(
                         isLoading = false,
-                        errorMessage = throwable.message ?: "ホーム情報の購読に失敗しました",
+                        errorMessage = throwable.toUserFacingMessage("ホーム情報の購読に失敗しました"),
                     )
                 }
             }
             .launchIn(viewModelScope)
-    }
-
-    private fun buildSnapshot(
-        currentStaffId: String,
-        currentStaff: CurrentStaffUiModel,
-        projection: dev.usbharu.tolo_staff.streaming.AppShellOperationsProjection,
-        points: List<OperationPoint>,
-        staff: List<OperationStaff>,
-        assignments: List<OperationAssignment>,
-        instructions: List<OperationInstruction>,
-        threads: List<OperationThread>,
-        messages: List<OperationMessage>,
-    ): AppShellSnapshot {
-        val relevantInstructions = instructions.relevantTo(
-            currentStaffId = currentStaffId,
-            assignments = assignments,
-        )
-        val instructionModels = buildInstructionModels(
-            currentStaffId = currentStaffId,
-            points = points,
-            staff = staff,
-            assignments = assignments,
-            instructions = relevantInstructions,
-            messages = messages,
-        )
-        val contactModels = buildContactModels(
-            currentStaffId = currentStaffId,
-            staff = staff,
-            assignments = assignments,
-            points = points,
-            threads = threads,
-            messages = messages,
-        )
-        val homeOverview = projection.homeOverview.copy(
-            placementStatus = resolvePlacementStatus(projection),
-            currentInstructionUnreadCount = 0,
-            relatedContacts = contactModels.contactsTab.threads,
-        )
-        val instructionSummaries = instructionModels.instructionsTab.instructions.ifEmpty {
-            homeOverview.toFallbackInstructionSummary()?.let(::listOf).orEmpty()
-        }
-        return AppShellSnapshot(
-            homeOverview = homeOverview,
-            currentPlacementName = projection.currentPlacementName,
-            instructionsTab = instructionModels.instructionsTab.withInstructions(
-                instructions = instructionSummaries,
-                featuredInstructionId = homeOverview.currentInstructionId,
-            ),
-            contactsTab = contactModels.contactsTab,
-            reportTypes = defaultReportTypes(),
-            instructionDetailsById = instructionModels.detailsById,
-            contactDetailsById = contactModels.detailsById,
-        )
     }
 
     private fun advancePlacementPhase(targetPhase: PlacementPhase) {
@@ -875,7 +900,10 @@ class AppShellViewModel(
             return
         }
         val previousPhase = placementStatus.phase
-        placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId + (assignId to targetPhase)
+        val currentStaffId = currentState.currentStaff.staffId
+        withInternalState {
+            placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId + (assignId to targetPhase)
+        }
         updateState { state ->
             state.copy(
                 homeOverview = state.homeOverview.copy(
@@ -891,33 +919,49 @@ class AppShellViewModel(
 
         val targetStatus = targetPhase.toOperationAssignmentStatus()
         viewModelScope.launch {
-            runCatching { assignmentStatusService.updateStatus(assignId, targetStatus) }
-                .onFailure { throwable ->
+            try {
+                assignmentStatusService.updateStatus(assignId, targetStatus)
+                try {
+                    dataSource.refreshNow(currentStaffId)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (throwable: Throwable) {
                     logger.warn(throwable) {
-                        "Failed to update assignment status: assignId=$assignId, targetStatus=$targetStatus"
-                    }
-                    placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId - assignId
-                    updateState { state ->
-                        state.copy(
-                            homeOverview = state.homeOverview.copy(
-                                placementStatus = placementStatusFor(
-                                    assignId = assignId,
-                                    placementName = placementStatus.placementName,
-                                    phase = previousPhase,
-                                )
-                            ),
-                            errorMessage = throwable.message ?: "配置ステータスの更新に失敗しました",
-                        )
+                        "Updated assignment status but failed to refresh immediately: assignId=$assignId, currentStaffId=$currentStaffId"
                     }
                 }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) {
+                    "Failed to update assignment status: assignId=$assignId, targetStatus=$targetStatus"
+                }
+                withInternalState {
+                    placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId - assignId
+                }
+                updateState { state ->
+                    state.copy(
+                        homeOverview = state.homeOverview.copy(
+                            placementStatus = placementStatusFor(
+                                assignId = assignId,
+                                placementName = placementStatus.placementName,
+                                phase = previousPhase,
+                            )
+                        ),
+                        errorMessage = throwable.toUserFacingMessage("配置ステータスの更新に失敗しました"),
+                    )
+                }
+            }
         }
     }
 
     private fun resolvePlacementStatus(
         projection: dev.usbharu.tolo_staff.streaming.AppShellOperationsProjection,
-    ): PlacementStatusUiModel {
+        placementName: String,
+    ): PlacementStatusUiModel = withInternalState {
         val assignId = projection.currentAssignmentId
-        val placementName = projection.currentPlacementName
+        val normalizedPlacementName = placementName
+            .ifBlank { resolveCurrentPlacementName(projection) }
         if (assignId != lastObservedPlacementAssignId) {
             placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId
                 .filterKeys { it == assignId }
@@ -926,9 +970,9 @@ class AppShellViewModel(
         val serverPhase = projection.currentAssignmentStatus?.toPlacementPhase() ?: PlacementPhase.ACTIVE
         if (assignId == null) {
             placementPhaseOverridesByAssignId = emptyMap()
-            return placementStatusFor(
+            return@withInternalState placementStatusFor(
                 assignId = null,
-                placementName = placementName,
+                placementName = normalizedPlacementName,
                 phase = serverPhase,
             )
         }
@@ -942,248 +986,21 @@ class AppShellViewModel(
 
             else -> overridePhase
         }
-        return placementStatusFor(
+        placementStatusFor(
             assignId = assignId,
-            placementName = placementName,
+            placementName = normalizedPlacementName,
             phase = effectivePhase,
         )
     }
 
-    private fun buildInstructionModels(
-        currentStaffId: String,
-        points: List<OperationPoint>,
-        staff: List<OperationStaff>,
-        assignments: List<OperationAssignment>,
-        instructions: List<OperationInstruction>,
-        messages: List<OperationMessage>,
-    ): BuiltInstructionModels {
-        val pointsById = points.associateBy { it.pointId }
-        val staffById = staff.associateBy { it.staffId }
-        val messagesByThreadId = messages.groupBy { it.threadId }
-
-        val details = instructions
-            .sortedBy { it.instructionId }
-            .map { instruction ->
-                val target = instruction.toTarget(pointsById, staffById)
-                val instructionThreadId = instruction.threadId
-                val threadMessages = instructionThreadId
-                    ?.let(messagesByThreadId::get)
-                    .orEmpty()
-                    .sortedOperationMessages()
-                    .map { message -> message.toThreadMessageUiModel(currentStaffId, staff) }
-                InstructionDetailUiModel(
-                    id = instruction.instructionId,
-                    threadId = instructionThreadId,
-                    title = instruction.title,
-                    body = instruction.description,
-                    target = target,
-                    priorityLabel = "",
-                    statusLabel = instruction.status.toStatusLabel(),
-                    locationLabel = instruction.pointIds
-                        .mapNotNull { pointId -> pointsById[pointId]?.description?.ifBlank { null } }
-                        .distinct()
-                        .joinToString(" / ")
-                        .ifBlank { null },
-                    attachmentSummary = null,
-                    thread = threadMessages,
-                )
-            }
-
-        val detailsById = details.associateBy { it.id }
-        val summaries = details.map { detail ->
-            InstructionSummaryUiModel(
-                id = detail.id,
-                title = detail.title,
-                targetName = detail.target.displayName,
-                priorityLabel = detail.priorityLabel,
-                statusLabel = detail.statusLabel,
-                preview = detail.body.ifBlank { detail.title },
-                locationLabel = detail.locationLabel,
-                attachmentSummary = detail.attachmentSummary,
-                unreadCount = 0,
-            )
-        }
-        return BuiltInstructionModels(
-            instructionsTab = InstructionsTabUiState(
-                instructions = summaries,
-                featuredInstruction = null,
-                otherInstructions = emptyList(),
-                selectedInstruction = null,
-                isShowingThread = false,
-            ),
-            detailsById = detailsById,
-        )
-    }
-
-    private fun buildContactModels(
-        currentStaffId: String,
-        staff: List<OperationStaff>,
-        assignments: List<OperationAssignment>,
-        points: List<OperationPoint>,
-        threads: List<OperationThread>,
-        messages: List<OperationMessage>,
-    ): BuiltContactModels {
-        val threadMessagesById = messages.groupBy { it.threadId }
-        val staffThreadFallback = if (
-            threads.none { it.threadId == STAFF_CONVERSATION_THREAD_ID } &&
-            messages.any { it.threadId == STAFF_CONVERSATION_THREAD_ID }
-        ) {
-            listOf(
-                OperationThread(
-                    updatedAt = messages
-                        .filter { it.threadId == STAFF_CONVERSATION_THREAD_ID }
-                        .maxWithOrNull { a, b -> compareIsoTimestamps(a.updatedAt, b.updatedAt) }
-                        ?.updatedAt
-                        .orEmpty(),
-                    reason = "operations.stream",
-                    entityId = STAFF_CONVERSATION_THREAD_ID,
-                    threadId = STAFF_CONVERSATION_THREAD_ID,
-                    members = listOf(currentStaffId),
-                    displayTitle = STAFF_CONVERSATION_TITLE,
-                )
-            )
-        } else {
-            emptyList()
-        }
-        val visibleThreads = (threads + staffThreadFallback)
-            .filter { it.threadId == STAFF_CONVERSATION_THREAD_ID || currentStaffId in it.members }
-            .distinctBy { it.threadId }
-            .sortedByLatestMessage(messages)
-
-        val details = visibleThreads.map { thread ->
-            val title = thread.deriveTitle(currentStaffId, staff)
-            val target = ContactTargetUiModel(
-                id = thread.threadId,
-                type = if (thread.members.count { it != currentStaffId } <= 1) ContactTargetType.USER else ContactTargetType.ROLE,
-                displayName = title,
-                subtitle = null,
-            )
-            ContactThreadDetailUiModel(
-                id = thread.threadId,
-                title = title,
-                target = target,
-                messages = threadMessagesById[thread.threadId]
-                    .orEmpty()
-                    .sortedOperationMessages()
-                    .map { message -> message.toThreadMessageUiModel(currentStaffId, staff) },
-                canReply = true,
-                isFormerAssignment = false,
-            )
-        }
-        val detailsById = details.associateBy { it.id }
-        val summaries = details.map { detail ->
-            ContactThreadSummaryUiModel(
-                id = detail.id,
-                title = detail.title,
-                target = detail.target,
-                lastMessagePreview = detail.messages.lastOrNull()?.body.orEmpty(),
-                unreadCount = 0,
-                isFormerAssignment = false,
-            )
-        }
-        return BuiltContactModels(
-            contactsTab = ContactsTabUiState(
-                threads = summaries,
-                selectedThread = null,
-                availableTargets = emptyList(),
-                selectedTargetType = null,
-                isChoosingTargetType = false,
-                formerAssignments = emptyList(),
-            ),
-            detailsById = detailsById,
-        )
-    }
-
     private companion object {
-        fun initialState(
-            currentStaff: CurrentStaffMember,
-            availableStaff: List<CurrentStaffMember>,
-        ): AppShellUiState =
-            AppShellUiState(
-                currentStaff = currentStaff.toUiModel(),
-                availableStaff = availableStaff.map { it.toUiModel() },
-                reportsTab = ReportsTabUiState(),
-                contactsTab = ContactsTabUiState(),
-                instructionsTab = InstructionsTabUiState(),
-                isLoading = true,
-            )
-
-        fun CurrentStaffMember.toUiModel(): CurrentStaffUiModel =
-            CurrentStaffUiModel(
-                staffId = staffId,
-                displayName = displayName,
-                roleLabel = roleLabel,
-            )
-
-        fun OperationInstructionStatus.toStatusLabel(): String =
-            when (this) {
-                OperationInstructionStatus.ACTIVE -> "対応中"
-            }
-
-        fun defaultReportTypes(): List<ReportTypeUiModel> = listOf(
-            ReportTypeUiModel(
-                id = "crowding",
-                title = "混雑報告",
-                detailText = "ゲートや通路の混雑・列の状況を報告してください",
-            ),
-            ReportTypeUiModel(
-                id = "safety",
-                title = "安全報告",
-                detailText = "転倒・接触・危険箇所などの安全上の問題を報告してください",
-            ),
-            ReportTypeUiModel(
-                id = "facility",
-                title = "設備報告",
-                detailText = "設備の不具合・破損・使用できない場所を報告してください",
-            ),
-            ReportTypeUiModel(
-                id = "other",
-                title = "その他",
-                detailText = "その他の気づいた点を報告してください",
-            ),
-        )
-
-        fun OperationInstruction.toTarget(
-            pointsById: Map<String, OperationPoint>,
-            staffById: Map<String, OperationStaff>,
-        ): ContactTargetUiModel {
-            val resolvedSenderName = senderName
-                .takeUnless { it.equals("null", ignoreCase = true) }
-                ?.trim()
-                .orEmpty()
-            if (resolvedSenderName.isNotBlank()) {
-                return ContactTargetUiModel(
-                    id = senderId.ifBlank { STAFF_CONVERSATION_THREAD_ID },
-                    type = ContactTargetType.USER,
-                    displayName = resolvedSenderName,
-                    subtitle = "全スタッフ",
-                )
-            }
-
-            val pointNames = pointIds.mapNotNull { pointId -> pointsById[pointId]?.name }.distinct()
-            if (pointNames.isNotEmpty()) {
-                return ContactTargetUiModel(
-                    id = pointIds.first(),
-                    type = ContactTargetType.PLACE,
-                    displayName = pointNames.joinToString(" / "),
-                    subtitle = pointIds
-                        .mapNotNull { pointId -> pointsById[pointId]?.description?.ifBlank { null } }
-                        .distinct()
-                        .joinToString(" / ")
-                        .ifBlank { null },
-                )
-            }
-
-            val staffNames = staffIds.map { staffId -> staffById[staffId]?.name ?: staffId }.distinct()
-            return ContactTargetUiModel(
-                id = senderId.ifBlank { staffIds.firstOrNull() ?: STAFF_CONVERSATION_THREAD_ID },
-                type = ContactTargetType.USER,
-                displayName = staffNames.joinToString(", ").ifBlank { "全スタッフ" },
-                subtitle = "全スタッフ",
-            )
-        }
+        const val REPORT_RELOAD_MAX_RETRIES = 3
+        const val REPORT_RELOAD_RETRY_BASE_DELAY_MILLIS = 1_000L
     }
 }
+
+private fun resolveEventRepository(): EventRepository =
+    KoinPlatform.getKoinOrNull()?.getOrNull<EventRepository>() ?: NoOpEventRepository()
 
 private val PlacementPhase.priority: Int
     get() = when (this) {
@@ -1191,256 +1008,3 @@ private val PlacementPhase.priority: Int
         PlacementPhase.EN_ROUTE -> 1
         PlacementPhase.ACTIVE -> 2
     }
-
-private fun mergeLocalContactThreads(
-    baseThreads: List<ContactThreadSummaryUiModel>,
-    localThreads: Map<String, ContactThreadDetailUiModel>,
-): List<ContactThreadSummaryUiModel> {
-    val baseOrder = baseThreads.mapIndexed { index, summary -> summary.id to index }.toMap()
-    val merged = baseThreads.associateBy { it.id }.toMutableMap()
-    localThreads.values.forEach { detail ->
-        if (detail.id !in merged) {
-            merged[detail.id] = ContactThreadSummaryUiModel(
-                id = detail.id,
-                title = detail.title,
-                target = detail.target,
-                lastMessagePreview = detail.messages.lastOrNull()?.body.orEmpty(),
-                unreadCount = 0,
-                isFormerAssignment = detail.isFormerAssignment,
-            )
-        }
-    }
-    return merged.values.sortedWith(
-        compareBy<ContactThreadSummaryUiModel> { summary ->
-            baseOrder[summary.id] ?: Int.MAX_VALUE
-        }.thenBy { it.id }
-    )
-}
-
-private fun mergeResolvedContactDetails(
-    remoteDetails: Map<String, ContactThreadDetailUiModel>,
-    localDetails: Map<String, ContactThreadDetailUiModel>,
-): Map<String, ContactThreadDetailUiModel> = buildMap {
-    putAll(localDetails)
-    putAll(remoteDetails)
-}
-
-private const val REPORT_RELOAD_RETRY_DELAY_MILLIS = 5_000L
-
-private fun buildRelatedReportContactThread(report: RelatedReportUiModel): ContactThreadDetailUiModel {
-    val target = ContactTargetUiModel(
-        id = report.threadId,
-        type = ContactTargetType.HEADQUARTERS,
-        displayName = report.targetLabel,
-    )
-    return ContactThreadDetailUiModel(
-        id = report.threadId,
-        title = report.title,
-        target = target,
-        messages = listOf(
-            ThreadMessageUiModel(
-                id = "${report.reportId}-summary",
-                senderName = report.authorName,
-                body = report.summary,
-                timeLabel = report.timeLabel,
-                isCurrentUser = report.isAuthoredByCurrentStaff,
-                reportId = report.reportId,
-                reportTitle = report.title,
-                reportSummary = report.summary,
-                reportPriorityLabel = report.priorityLabel,
-                reportAuthorName = report.authorName,
-                reportTargetLabel = report.targetLabel,
-                reportTimeLabel = report.timeLabel,
-                reportIsAuthoredByCurrentStaff = report.isAuthoredByCurrentStaff,
-            )
-        ),
-    )
-}
-
-private fun buildRelatedReportContactThread(report: ReportDetailUiModel): ContactThreadDetailUiModel {
-    val target = ContactTargetUiModel(
-        id = report.threadId,
-        type = ContactTargetType.HEADQUARTERS,
-        displayName = report.targetLabel,
-    )
-    return ContactThreadDetailUiModel(
-        id = report.threadId,
-        title = report.title,
-        target = target,
-        messages = listOf(
-            ThreadMessageUiModel(
-                id = "${report.reportId}-summary",
-                senderName = report.authorName,
-                body = report.summary,
-                timeLabel = report.timeLabel,
-                isCurrentUser = report.isAuthoredByCurrentStaff,
-                reportId = report.reportId,
-                reportTitle = report.title,
-                reportSummary = report.summary,
-                reportPriorityLabel = report.priorityLabel,
-                reportAuthorName = report.authorName,
-                reportTargetLabel = report.targetLabel,
-                reportTimeLabel = report.timeLabel,
-                reportIsAuthoredByCurrentStaff = report.isAuthoredByCurrentStaff,
-            )
-        ),
-    )
-}
-
-private fun AppShellHomeOverview.toFallbackInstructionSummary(): InstructionSummaryUiModel? {
-    if (currentInstruction.isBlank()) {
-        return null
-    }
-    return InstructionSummaryUiModel(
-        id = currentInstructionId ?: "home-overview-instruction",
-        title = currentInstructionTitle ?: "あなたへの指示",
-        targetName = currentInstructionTargetName ?: "",
-        priorityLabel = currentInstructionPriorityLabel ?: "",
-        statusLabel = currentInstructionStatusLabel ?: "",
-        preview = currentInstruction,
-        locationLabel = currentInstructionLocationLabel,
-        attachmentSummary = currentInstructionAttachmentSummary,
-        unreadCount = currentInstructionUnreadCount,
-    )
-}
-
-private data class AppShellSnapshot(
-    val homeOverview: AppShellHomeOverview,
-    val currentPlacementName: String,
-    val instructionsTab: InstructionsTabUiState,
-    val contactsTab: ContactsTabUiState,
-    val reportTypes: List<ReportTypeUiModel>,
-    val instructionDetailsById: Map<String, InstructionDetailUiModel>,
-    val contactDetailsById: Map<String, ContactThreadDetailUiModel>,
-)
-
-private data class BuiltInstructionModels(
-    val instructionsTab: InstructionsTabUiState,
-    val detailsById: Map<String, InstructionDetailUiModel>,
-)
-
-private data class BuiltContactModels(
-    val contactsTab: ContactsTabUiState,
-    val detailsById: Map<String, ContactThreadDetailUiModel>,
-)
-
-private fun RelevantReport.toUiModel(
-    currentStaffId: String,
-    currentThreadTitle: String?,
-    availableStaff: List<CurrentStaffUiModel>,
-): RelatedReportUiModel = RelatedReportUiModel(
-    reportId = reportId,
-    threadId = threadId,
-    title = title,
-    summary = summary,
-    priorityLabel = priorityLabel,
-    authorStaffId = authorStaffId,
-    authorName = availableStaff.firstOrNull { it.staffId == authorStaffId }?.displayName ?: authorStaffId,
-    targetLabel = currentThreadTitle ?: "全スタッフ",
-    timeLabel = createdAtLabel,
-    isAuthoredByCurrentStaff = authorStaffId == currentStaffId,
-)
-
-private fun RelatedReportUiModel.withResolvedMetadata(
-    currentStaffId: String,
-    currentThreadTitle: String?,
-    availableStaff: List<OperationStaff>,
-): RelatedReportUiModel = copy(
-    authorName = availableStaff.firstOrNull { it.staffId == authorStaffId }?.name ?: authorName,
-    targetLabel = currentThreadTitle ?: targetLabel,
-    isAuthoredByCurrentStaff = authorStaffId == currentStaffId,
-)
-
-private fun mergeRelatedReports(
-    remote: List<RelatedReportUiModel>,
-    local: List<RelatedReportUiModel>,
-): List<RelatedReportUiModel> = (local + remote).distinctBy { it.reportId }
-
-private fun RelatedReportUiModel.toDetailUiModel(): ReportDetailUiModel = ReportDetailUiModel(
-    reportId = reportId,
-    threadId = threadId,
-    title = title,
-    summary = summary,
-    priorityLabel = priorityLabel,
-    authorName = authorName,
-    targetLabel = targetLabel,
-    timeLabel = timeLabel,
-    isAuthoredByCurrentStaff = isAuthoredByCurrentStaff,
-    detailPlaceholderMessage = "",
-)
-
-private fun OperationMessage.toThreadMessageUiModel(
-    currentStaffId: String,
-    staff: List<OperationStaff>,
-): ThreadMessageUiModel {
-    val chatMessage = toUiMessage(currentStaffId, staff)
-    return ThreadMessageUiModel(
-        id = chatMessage.id,
-        senderName = chatMessage.senderName,
-        body = chatMessage.body,
-        timeLabel = chatMessage.timeLabel,
-        isCurrentUser = chatMessage.isFromCurrentUser,
-        isSystemEvent = chatMessage.isSystemEvent,
-        reportId = reportId.takeIf { messageType == dev.usbharu.tolo_staff.streaming.OperationMessageType.REPORT },
-    )
-}
-
-private fun Map<String, ContactThreadDetailUiModel>.withResolvedReportMessages(
-    reports: List<RelatedReportUiModel>,
-): Map<String, ContactThreadDetailUiModel> {
-    val reportsById = reports.associateBy { it.reportId }
-    return mapValues { (_, detail) ->
-        detail.copy(
-            messages = detail.messages.map { message ->
-                message.withResolvedReportReference(reportsById[message.reportId])
-            }
-        )
-    }
-}
-
-private fun ThreadMessageUiModel.withResolvedReportReference(
-    report: RelatedReportUiModel?,
-): ThreadMessageUiModel {
-    if (report == null) {
-        return copy(
-            reportTitle = null,
-            reportSummary = null,
-            reportPriorityLabel = null,
-            reportAuthorName = null,
-            reportTargetLabel = null,
-            reportTimeLabel = null,
-            reportIsAuthoredByCurrentStaff = false,
-        )
-    }
-    return copy(
-        reportId = report.reportId,
-        reportTitle = report.title,
-        reportSummary = report.summary,
-        reportPriorityLabel = report.priorityLabel,
-        reportAuthorName = report.authorName,
-        reportTargetLabel = report.targetLabel,
-        reportTimeLabel = report.timeLabel,
-        reportIsAuthoredByCurrentStaff = report.isAuthoredByCurrentStaff,
-    )
-}
-
-private fun InstructionsTabUiState.withInstructions(
-    instructions: List<InstructionSummaryUiModel>,
-    featuredInstructionId: String?,
-): InstructionsTabUiState {
-    val featured = instructions.firstOrNull { it.id == featuredInstructionId } ?: instructions.firstOrNull()
-    val featuredId = featured?.id
-    return copy(
-        instructions = instructions,
-        featuredInstruction = featured,
-        otherInstructions = instructions.filterNot { it.id == featuredId },
-    )
-}
-
-private fun InstructionsTabUiState.withSelection(
-    selectedInstruction: InstructionDetailUiModel?,
-    isShowingThread: Boolean,
-): InstructionsTabUiState = copy(
-    selectedInstruction = selectedInstruction,
-    isShowingThread = isShowingThread,
-)

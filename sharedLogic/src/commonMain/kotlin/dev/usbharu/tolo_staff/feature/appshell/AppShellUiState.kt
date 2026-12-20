@@ -17,10 +17,3 @@ data class AppShellUiState(
 
 val AppShellUiState.displayedSelectedTab: AppTab
     get() = selectedTab
-
-private fun dev.usbharu.tolo_staff.streaming.CurrentStaffMember.toUiModel(): CurrentStaffUiModel =
-    CurrentStaffUiModel(
-        staffId = staffId,
-        displayName = displayName,
-        roleLabel = roleLabel,
-    )

@@ -83,9 +83,9 @@ class ContactChatMappingsTest {
             senderName = "佐藤",
         ).toUiMessage(
             currentStaffId = "tanaka",
-            staff = listOf(
-                OperationStaff(updatedAt = "", reason = "test", entityId = "tanaka", staffId = "tanaka", name = "田中"),
-                OperationStaff(updatedAt = "", reason = "test", entityId = "sato", staffId = "sato", name = "佐藤"),
+            staffById = mapOf(
+                "tanaka" to OperationStaff(updatedAt = "", reason = "test", entityId = "tanaka", staffId = "tanaka", name = "田中"),
+                "sato" to OperationStaff(updatedAt = "", reason = "test", entityId = "sato", staffId = "sato", name = "佐藤"),
             ),
         )
 
@@ -107,9 +107,9 @@ class ContactChatMappingsTest {
             senderName = "田中",
         ).toUiMessage(
             currentStaffId = "tanaka",
-            staff = listOf(
-                OperationStaff(updatedAt = "", reason = "test", entityId = "tanaka", staffId = "tanaka", name = "田中"),
-                OperationStaff(updatedAt = "", reason = "test", entityId = "sato", staffId = "sato", name = "佐藤"),
+            staffById = mapOf(
+                "tanaka" to OperationStaff(updatedAt = "", reason = "test", entityId = "tanaka", staffId = "tanaka", name = "田中"),
+                "sato" to OperationStaff(updatedAt = "", reason = "test", entityId = "sato", staffId = "sato", name = "佐藤"),
             ),
         )
 
