@@ -9,7 +9,6 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -18,20 +17,16 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.runningFold
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -440,16 +435,4 @@ internal fun subjectOf(jwt: String): String = runCatching {
     Json.parseToJsonElement(json).jsonObject["sub"]?.jsonPrimitive?.content.orEmpty()
 }.getOrDefault("")
 
-class RealtimeDeliveryRepository(events: Flow<RealtimeFeedEvent>, scope: CoroutineScope) {
-    val deliveries: StateFlow<List<RealtimeDelivery>> = events
-        .filterIsInstance<RealtimeFeedEvent.Delivered>()
-        .runningFold(emptyList<RealtimeDelivery>()) { received, event ->
-            (received.filterNot { it.deliveryId == event.delivery.deliveryId } + event.delivery)
-                .takeLast(MAX_RETAINED_DELIVERIES)
-        }
-        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private companion object {
-        const val MAX_RETAINED_DELIVERIES = 100
-    }
-}

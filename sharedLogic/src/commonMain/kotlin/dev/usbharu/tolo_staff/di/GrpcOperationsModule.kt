@@ -24,23 +24,19 @@ import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.GrpcDpopProofProvider
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
-import dev.usbharu.tolo_staff.streaming.GrpcOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.GrpcOperationsPollingRemoteDataSource
 import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
-import dev.usbharu.tolo_staff.streaming.OperationsPollingConfig
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
-import dev.usbharu.tolo_staff.streaming.defaultOperationsPollingConfig
 import org.koin.core.module.Module
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 fun grpcOperationsModule(
-    changeNotifier: Scope.() -> OperationsChangeNotifier = { GrpcOperationsChangeNotifier(config = get()) },
+    changeNotifier: Scope.() -> OperationsChangeNotifier,
 ): Module = module {
-    single { defaultOperationsPollingConfig() }
     single { StackUrlResolver() }
     single {
         val environment = get<DeploymentEnvironment>()

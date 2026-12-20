@@ -4,10 +4,6 @@ import dev.usbharu.tolo_staff.auth.DpopKeyStore
 import dev.usbharu.tolo_staff.auth.createDpopKeyStore
 import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
-import dev.usbharu.tolo_staff.feature.auth.AuthViewModel
-import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
-import dev.usbharu.tolo_staff.feature.contactchat.ContactChatViewModel
-import dev.usbharu.tolo_staff.feature.sample.SampleViewModel
 import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
@@ -15,10 +11,8 @@ import dev.usbharu.tolo_staff.runtime.defaultDeploymentEnvironment
 import dev.usbharu.tolo_staff.streaming.AppForegroundState
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
-import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsScope
-import dev.usbharu.tolo_staff.streaming.grpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.randomUuidString
@@ -29,7 +23,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 val coreModule = module {
     single<DpopKeyStore> { createDpopKeyStore() }
-    single<GrpcMetadataProvider> { get<OperationsScope>().grpcMetadataProvider() }
     single { AppForegroundState() }
     single<CurrentStaffSession> { AuthenticatedCurrentStaffSession() }
     single<OperationsOverviewRepository> { OperationsOverviewRepositoryImpl(dataSource = get(), eventRepository = get()) }
@@ -41,10 +34,9 @@ val coreModule = module {
             currentStaffSession = get(),
             reportRepository = get(),
             assignmentStatusService = get(),
+            eventRepository = get(),
         )
     }
-    factory { ContactChatViewModel(service = get(), currentStaffSession = get()) }
-    factory { SampleViewModel() }
     factory {
         SessionViewModel(
             environment = get(),
@@ -57,7 +49,6 @@ val coreModule = module {
             stackUrlResolver = get(),
         )
     }
-    factory { AuthViewModel(repository = get()) }
 }
 
 object KoinInitializer {

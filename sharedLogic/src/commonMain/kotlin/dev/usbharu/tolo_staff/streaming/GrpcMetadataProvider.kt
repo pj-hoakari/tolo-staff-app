@@ -21,7 +21,3 @@ object NoOpGrpcMetadataProvider : GrpcMetadataProvider {
 fun interface GrpcDpopProofProvider {
     suspend fun proof(method: String, url: String, accessToken: String): String?
 }
-
-object NoOpGrpcDpopProofProvider : GrpcDpopProofProvider {
-    override suspend fun proof(method: String, url: String, accessToken: String): String? = null
-}
