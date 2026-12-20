@@ -17,8 +17,6 @@ enum ReportNavigation {
             return [.draft]
         case .typeSelection:
             return []
-        default:
-            return []
         }
     }
 }

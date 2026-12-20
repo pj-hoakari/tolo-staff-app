@@ -9,6 +9,8 @@ struct ContactsTabRootView: View {
 
     let state: ContactsTabUiState
     let currentStaff: CurrentStaffUiModel
+    var isLoading: Bool = false
+    var onChangeTenant: () -> Void = {}
     var onThreadSelected: (String) -> Void = { _ in }
     var onReportSelected: (String) -> Void = { _ in }
     var onBackToList: () -> Void = {}
@@ -23,53 +25,58 @@ struct ContactsTabRootView: View {
     @State private var cachedThread: ContactThreadDetailUiModel?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            ContactThreadListView(
-                state: state,
-                onThreadSelected: onThreadSelected
-            )
-            .navigationTitle("app_shell_contacts_title")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
-                    CurrentStaffHeaderIconView(currentStaff: currentStaff)
-                }
-                ToolbarItem(id: "contact-new-thread", placement: .topBarTrailing) {
-                    Button("新しい連絡", systemImage: "square.and.pencil", action: onNewThreadStarted)
-                        .accessibilityIdentifier("contact_new_thread_button")
-                }
-                ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
-                    Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
-                        .accessibilityIdentifier("auth_logout_button")
-                }
-            }
-            .navigationDestination(for: ContactRoute.self) { route in
-                switch route {
-                case .targetSelection:
-                    ContactTargetSelectionView(
-                        state: state,
-                        onTargetTypeSelected: onTargetTypeSelected,
-                        onTargetSelected: onTargetSelected
+        ZStack {
+            NavigationStack(path: $path) {
+                ContactThreadListView(
+                    state: state,
+                    onThreadSelected: onThreadSelected
+                )
+                .navigationTitle("app_shell_contacts_title")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    AppShellToolbarContent(
+                        currentStaff: currentStaff,
+                        onChangeTenant: onChangeTenant,
+                        onRequestLogout: onLogout
                     )
-                    .navigationTitle("宛先を選択")
-                    .navigationBarTitleDisplayMode(.inline)
-                case .thread:
-                    if let thread = state.selectedThread ?? cachedThread {
-                        ContactThreadDetailView(
-                            thread: thread,
-                            onReportSelected: onReportSelected,
-                            onDraftChanged: onDraftChanged,
-                            onSendClicked: onSendClicked
-                        )
-                        .navigationTitle(thread.title)
-                        .navigationBarTitleDisplayMode(.inline)
-                    } else {
-                        ContentUnavailableView(
-                            "表示できる連絡はありません",
-                            systemImage: "message"
-                        )
+                    ToolbarItem(id: "contact-new-thread", placement: .topBarTrailing) {
+                        Button("新しい連絡", systemImage: "square.and.pencil", action: onNewThreadStarted)
+                            .accessibilityIdentifier("contact_new_thread_button")
                     }
                 }
+                .navigationDestination(for: ContactRoute.self) { route in
+                    switch route {
+                    case .targetSelection:
+                        ContactTargetSelectionView(
+                            state: state,
+                            onTargetTypeSelected: onTargetTypeSelected,
+                            onTargetSelected: onTargetSelected
+                        )
+                        .navigationTitle("宛先を選択")
+                        .navigationBarTitleDisplayMode(.inline)
+                    case .thread:
+                        if let thread = state.selectedThread ?? cachedThread {
+                            ContactThreadDetailView(
+                                thread: thread,
+                                onReportSelected: onReportSelected,
+                                onDraftChanged: onDraftChanged,
+                                onSendClicked: onSendClicked
+                            )
+                            .navigationTitle(thread.title)
+                            .navigationBarTitleDisplayMode(.inline)
+                        } else {
+                            ContentUnavailableView(
+                                "表示できる連絡はありません",
+                                systemImage: "message"
+                            )
+                        }
+                    }
+                }
+            }
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
             }
         }
         .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
@@ -131,17 +138,20 @@ private struct ContactThreadListView: View {
     let onThreadSelected: (String) -> Void
 
     var body: some View {
+        let currentThreads = state.threads.filter { !$0.isFormerAssignment }
         List {
-            if state.threads.isEmpty && state.formerAssignments.isEmpty {
+            if currentThreads.isEmpty && state.formerAssignments.isEmpty {
                 Section {
                     Text("表示できる連絡はありません")
                         .foregroundStyle(.secondary)
                 }
             }
 
-            Section("現在の連絡") {
-                ForEach(state.threads.filter { !$0.isFormerAssignment }, id: \.id) { thread in
-                    contactThreadRow(thread)
+            if !currentThreads.isEmpty {
+                Section("現在の連絡") {
+                    ForEach(currentThreads, id: \.id) { thread in
+                        contactThreadRow(thread)
+                    }
                 }
             }
 
@@ -210,35 +220,90 @@ private struct ContactTargetSelectionView: View {
     var body: some View {
         List {
             Section("宛先種別") {
-                Button("担当場所") { onTargetTypeSelected(.place) }
-                Button("担当ロール") { onTargetTypeSelected(.role) }
-                Button("本部") { onTargetTypeSelected(.headquarters) }
-                Button("個人") { onTargetTypeSelected(.user) }
+                targetTypeRow("担当場所", systemImage: "mappin.and.ellipse", type: .place)
+                targetTypeRow("担当ロール", systemImage: "person.2", type: .role)
+                targetTypeRow("本部", systemImage: "building.2", type: .headquarters)
+                targetTypeRow("個人", systemImage: "person", type: .user)
             }
 
-            if !filteredTargets.isEmpty {
+            if let selectedTargetType = state.selectedTargetType {
                 Section("宛先候補") {
-                    ForEach(filteredTargets, id: \.id) { target in
-                        Button {
-                            onTargetSelected(target.id)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(target.displayName)
-                                if let subtitle = target.subtitle {
-                                    Text(subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                    if filteredTargets.isEmpty {
+                        Text("宛先候補はありません")
+                            .foregroundStyle(.secondary)
                             .frame(minHeight: 44, alignment: .center)
-                            .contentShape(Rectangle())
+                            .accessibilityIdentifier("contact_target_empty_state")
+                    } else {
+                        ForEach(filteredTargets, id: \.id) { target in
+                            Button {
+                                onTargetSelected(target.id)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(target.displayName)
+                                    if let subtitle = target.subtitle {
+                                        Text(subtitle)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .frame(minHeight: 44, alignment: .center)
+                                .contentShape(Rectangle())
+                            }
+                            .accessibilityIdentifier("contact_target_\(target.id)")
                         }
                     }
+                }
+            } else {
+                Section {
+                    Text("宛先種別を選択してください")
+                        .foregroundStyle(.secondary)
+                        .frame(minHeight: 44, alignment: .center)
+                        .accessibilityIdentifier("contact_target_empty_state")
                 }
             }
         }
         .accessibilityIdentifier("contact_target_selection")
+    }
+
+    private func targetTypeRow(
+        _ title: String,
+        systemImage: String,
+        type: ContactTargetType
+    ) -> some View {
+        let isSelected = state.selectedTargetType == type
+        return Button {
+            onTargetTypeSelected(type)
+        } label: {
+            HStack(spacing: 12) {
+                Label(title, systemImage: systemImage)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(minHeight: 44, alignment: .center)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("contact_target_type_\(targetTypeIdentifier(type))")
+    }
+
+    private func targetTypeIdentifier(_ type: ContactTargetType) -> String {
+        switch type {
+        case .place:
+            return "place"
+        case .role:
+            return "role"
+        case .headquarters:
+            return "headquarters"
+        case .user:
+            return "user"
+        }
     }
 }
 
@@ -253,7 +318,7 @@ struct ContactThreadDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(thread.title)
@@ -282,6 +347,8 @@ struct ContactThreadDetailView: View {
                 }
                 .padding(16)
             }
+            .defaultScrollAnchor(.bottom)
+            .scrollIndicators(.hidden)
 
             HStack {
                 TextField(
@@ -323,8 +390,8 @@ struct ContactThreadDetailView: View {
                     .frame(width: 44, height: 44)
                     .background(Color.accentColor, in: Circle())
                     .foregroundStyle(.white)
-                    .disabled(!thread.canReply || thread.draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .opacity(!thread.canReply || thread.draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
+                    .disabled(!thread.canReply || draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(!thread.canReply || draftMessage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
                     .accessibilityIdentifier("contact_chat_send_button")
             }
             .padding()
@@ -395,7 +462,7 @@ struct ThreadMessageBubble: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             if let reportTimeLabel = message.reportTimeLabel {
-                                Text(reportTimeLabel)
+                                Text(AppTimestampFormatter.format(reportTimeLabel))
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                             }
@@ -438,7 +505,7 @@ struct ThreadMessageBubble: View {
                 }
 
                 if message.reportId == nil, let timeLabel = message.timeLabel {
-                    Text(timeLabel)
+                    Text(AppTimestampFormatter.format(timeLabel))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

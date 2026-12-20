@@ -137,12 +137,6 @@ struct UITestAppShellView: View {
             onReportUrgencySelected: { label in
                 self.updateDraft(urgencyLabel: label)
             },
-            onReportImageToggleChanged: { isEnabled in
-                self.updateDraft(includesImage: isEnabled)
-            },
-            onReportLocationToggleChanged: { isEnabled in
-                self.updateDraft(includesLocation: isEnabled)
-            },
             onReportSubmitted: {
                 state = UITestFixture.makeState(
                     selectedTab: .contacts,
@@ -285,9 +279,7 @@ struct UITestAppShellView: View {
 
     private func updateDraft(
         comment: String? = nil,
-        urgencyLabel: String? = nil,
-        includesImage: Bool? = nil,
-        includesLocation: Bool? = nil
+        urgencyLabel: String? = nil
     ) {
         let current = state.reportsTab.draft
         let updated = ReportDraftUiModel(
@@ -295,8 +287,8 @@ struct UITestAppShellView: View {
             templateText: current.templateText,
             comment: comment ?? current.comment,
             urgencyLabel: urgencyLabel ?? current.urgencyLabel,
-            includesImage: includesImage ?? current.includesImage,
-            includesLocation: includesLocation ?? current.includesLocation
+            includesImage: current.includesImage,
+            includesLocation: current.includesLocation
         )
         state = UITestFixture.makeState(
             selectedTab: state.selectedTab,

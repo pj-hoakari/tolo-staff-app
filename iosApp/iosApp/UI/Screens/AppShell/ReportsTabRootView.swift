@@ -4,61 +4,64 @@ import SharedLogic
 struct ReportsTabRootView: View {
     let state: ReportsTabUiState
     let currentStaff: CurrentStaffUiModel
+    var isLoading: Bool = false
+    var onChangeTenant: () -> Void = {}
     var onTypeSelected: (String) -> Void = { _ in }
     var onReportSelected: (String) -> Void = { _ in }
     var onReportDetailClosed: () -> Void = {}
     var onReportThreadOpened: () -> Void = {}
     var onCommentChanged: (String) -> Void = { _ in }
     var onUrgencySelected: (String) -> Void = { _ in }
-    var onImageToggleChanged: (Bool) -> Void = { _ in }
-    var onLocationToggleChanged: (Bool) -> Void = { _ in }
     var onSubmitted: () -> Void = {}
     var onBack: () -> Void = {}
     var onLogout: () -> Void = {}
 
     @State private var draftComment: String = ""
     @State private var draftUrgencyLabel: String = "通常"
-    @State private var draftIncludesImage: Bool = false
-    @State private var draftIncludesLocation: Bool = false
     @State private var path: [ReportRoute] = []
     @State private var cachedReport: ReportDetailUiModel?
 
     var body: some View {
-        NavigationStack(path: $path) {
-            reportTypeSelection
-                .navigationTitle("app_shell_reports_title")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
-                        CurrentStaffHeaderIconView(currentStaff: currentStaff)
+        ZStack {
+            NavigationStack(path: $path) {
+                reportTypeSelection
+                    .navigationTitle("app_shell_reports_title")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        AppShellToolbarContent(
+                            currentStaff: currentStaff,
+                            onChangeTenant: onChangeTenant,
+                            onRequestLogout: onLogout
+                        )
                     }
-                    ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
-                        Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
-                            .accessibilityIdentifier("auth_logout_button")
-                    }
-                }
-                .navigationDestination(for: ReportRoute.self) { route in
-                    switch route {
-                    case .draft:
-                        reportDraftInput
-                            .navigationTitle("報告内容入力")
-                            .navigationBarTitleDisplayMode(.inline)
-                    case .detail:
-                        if let selectedReport = state.selectedReport ?? cachedReport {
-                            ReportDetailView(
-                                report: selectedReport,
-                                onOpenThread: onReportThreadOpened
-                            )
-                            .navigationTitle("報告詳細")
-                            .navigationBarTitleDisplayMode(.inline)
-                        } else {
-                            ContentUnavailableView(
-                                "関連する報告はまだありません",
-                                systemImage: "doc.text"
-                            )
+                    .navigationDestination(for: ReportRoute.self) { route in
+                        switch route {
+                        case .draft:
+                            reportDraftInput
+                                .navigationTitle("報告内容入力")
+                                .navigationBarTitleDisplayMode(.inline)
+                        case .detail:
+                            if let selectedReport = state.selectedReport ?? cachedReport {
+                                ReportDetailView(
+                                    report: selectedReport,
+                                    onOpenThread: onReportThreadOpened
+                                )
+                                .navigationTitle("報告詳細")
+                                .navigationBarTitleDisplayMode(.inline)
+                            } else {
+                                ContentUnavailableView(
+                                    "関連する報告はまだありません",
+                                    systemImage: "doc.text"
+                                )
+                            }
                         }
                     }
-                }
+            }
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
+            }
         }
         .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
             if path != newRoutes {
@@ -178,7 +181,7 @@ struct ReportsTabRootView: View {
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 if let timeLabel = report.timeLabel {
-                                    Text(timeLabel)
+                                    Text(AppTimestampFormatter.format(timeLabel))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -247,29 +250,6 @@ struct ReportsTabRootView: View {
                     }
                 }
 
-                Toggle("画像を添付", isOn: $draftIncludesImage)
-                    .onChange(of: state.draft.includesImage, initial: true) { _, newValue in
-                        if draftIncludesImage != newValue {
-                            draftIncludesImage = newValue
-                        }
-                    }
-                    .onChange(of: draftIncludesImage) { _, newValue in
-                        if newValue != state.draft.includesImage {
-                            onImageToggleChanged(newValue)
-                        }
-                    }
-                Toggle("位置情報を添付", isOn: $draftIncludesLocation)
-                    .onChange(of: state.draft.includesLocation, initial: true) { _, newValue in
-                        if draftIncludesLocation != newValue {
-                            draftIncludesLocation = newValue
-                        }
-                    }
-                    .onChange(of: draftIncludesLocation) { _, newValue in
-                        if newValue != state.draft.includesLocation {
-                            onLocationToggleChanged(newValue)
-                        }
-                    }
-
                 if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
                         .font(.subheadline)
@@ -288,12 +268,14 @@ struct ReportsTabRootView: View {
                     .accessibilityIdentifier("report_submitting_indicator")
                 }
 
-                Button("本部へ送信", action: onSubmitted)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                    .disabled(state.isSubmittingReport)
-                    .accessibilityIdentifier("report_draft_submit_button")
+                Button(action: onSubmitted) {
+                    Text("本部へ送信")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(state.isSubmittingReport)
+                .accessibilityIdentifier("report_draft_submit_button")
             }
             .padding(16)
         }
@@ -333,7 +315,7 @@ struct ReportDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let timeLabel = report.timeLabel {
-                        Text(timeLabel)
+                        Text(AppTimestampFormatter.format(timeLabel))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
