@@ -1,138 +1,199 @@
-import SwiftUI
 import XCTest
-import SnapshotTesting
+import Security
 import SharedLogic
 @testable import ToloStaff
 
 final class SampleViewTests: XCTestCase {
-    func testAppShellContentViewCanBeCreated() {
-        let state = makeAppShellState(selectedTab: AppTab.home)
+    // MARK: - FirebaseEnvironment
 
-        let view = AppShellContentView(state: state)
+    func testFirebaseEnvironmentLoadsLocalDebugDefaults() throws {
+        let bundle = try makeBundle(info: [
+            "ToloEnvironmentId": "local",
+        ])
 
-        XCTAssertNotNil(view)
+        let environment = try FirebaseEnvironment.load(bundle: bundle)
+
+        XCTAssertEqual(environment.projectId, "demo-tolo")
+        XCTAssertEqual(environment.appId, "1:1234567890:ios:0123456789abcdef")
+        XCTAssertEqual(environment.apiKey, "fake-api-key")
+        XCTAssertEqual(environment.senderId, "1234567890")
+        XCTAssertTrue(environment.useEmulator)
+        XCTAssertEqual(environment.emulatorHost, "127.0.0.1")
+        XCTAssertEqual(environment.firestorePort, 8081)
+        XCTAssertEqual(environment.authPort, 9099)
     }
 
-    func testInstructionsTabCanBeCreated() {
-        let featuredInstruction = InstructionSummaryUiModel(
-            id: "instruction-gate-a",
-            title: "Aゲート前の列を右側へ誘導",
-            targetName: "Aゲート担当",
-            priorityLabel: "高",
-            statusLabel: "対応中",
-            preview: "来場者導線を確保し、右側へ寄せてください。",
-            locationLabel: nil,
-            attachmentSummary: nil,
-            unreadCount: 1
+    func testFirebaseEnvironmentLoadsConfiguredValues() throws {
+        let bundle = try makeBundle(info: [
+            "ToloEnvironmentId": "local",
+            "ToloFirebaseProjectId": "tolo-configured",
+            "ToloFirebaseAppId": "1:42:ios:configured",
+            "ToloFirebaseApiKey": "configured-api-key",
+            "ToloFirebaseSenderId": "424242",
+            "ToloFirebaseUseEmulator": "NO",
+            "ToloFirebaseEmulatorHost": "10.0.0.15",
+            "ToloFirebaseFirestorePort": "8082",
+            "ToloFirebaseAuthPort": "9100",
+        ])
+
+        let environment = try FirebaseEnvironment.load(bundle: bundle)
+
+        XCTAssertEqual(environment.projectId, "tolo-configured")
+        XCTAssertEqual(environment.appId, "1:42:ios:configured")
+        XCTAssertEqual(environment.apiKey, "configured-api-key")
+        XCTAssertEqual(environment.senderId, "424242")
+        XCTAssertFalse(environment.useEmulator)
+        XCTAssertEqual(environment.emulatorHost, "10.0.0.15")
+        XCTAssertEqual(environment.firestorePort, 8082)
+        XCTAssertEqual(environment.authPort, 9100)
+    }
+
+    func testFirebaseEnvironmentRejectsMissingFieldsForNonLocalEnvironment() throws {
+        let bundle = try makeBundle(info: [
+            "ToloEnvironmentId": "staging",
+        ])
+
+        XCTAssertThrowsError(try FirebaseEnvironment.load(bundle: bundle)) { error in
+            guard let loadError = error as? FirebaseEnvironment.LoadError,
+                  case let .missingRequiredFields(environmentId, fields) = loadError else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+            XCTAssertEqual(environmentId, "staging")
+            XCTAssertEqual(fields, [
+                "TOLO_FIREBASE_PROJECT_ID",
+                "TOLO_FIREBASE_APP_ID",
+                "TOLO_FIREBASE_API_KEY",
+                "TOLO_FIREBASE_SENDER_ID",
+            ])
+            XCTAssertTrue(loadError.description.contains("staging"))
+            XCTAssertTrue(loadError.description.contains("TOLO_FIREBASE_API_KEY"))
+            XCTAssertEqual(loadError.errorDescription, loadError.description)
+        }
+    }
+
+    // MARK: - IOSKeychainAuthVault
+
+    func testKeychainVaultSaveLoadAndDeleteRoundTrip() throws {
+        let vault = IOSKeychainAuthVault()
+        vault.delete()
+        defer { vault.delete() }
+        let issuer = "https://issuer-\(UUID().uuidString).example"
+        let tokens = AuthTokens(
+            tenantAccessToken: "tenant-access-token",
+            tenantExpiresAtEpochSeconds: 1_900_000_000,
+            refreshToken: "refresh-token",
+            idToken: "id-token",
+            subject: "staff-subject"
         )
-        let state = makeAppShellState(
-            selectedTab: AppTab.instructions,
-            homeOverview: AppShellHomeOverview(
-                eventName: "Tolo Staff Demo 2026",
-                eventTime: "Firestore Streaming Demo",
-                placementName: "Gate A",
-                placementDetail: "North entrance",
-                currentInstruction: featuredInstruction.preview,
-                currentInstructionTitle: featuredInstruction.title,
-                currentInstructionTargetName: featuredInstruction.targetName,
-                currentInstructionPriorityLabel: featuredInstruction.priorityLabel,
-                currentInstructionStatusLabel: featuredInstruction.statusLabel,
-                currentInstructionLocationLabel: nil,
-                currentInstructionAttachmentSummary: nil,
-                currentInstructionUnreadCount: Int32(featuredInstruction.unreadCount),
-                mapState: AppShellMapState(
-                    venueName: "Gate A",
-                    latitude: 35.0,
-                    longitude: 139.0,
-                    latitudeDelta: 0.01,
-                    longitudeDelta: 0.01
-                ),
-                currentInstructionId: featuredInstruction.id,
-                relatedContacts: [],
-                placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
+
+        try vault.save(tokens, issuerUrl: "\(issuer)/", tenantId: "tenant-a")
+
+        guard case let .found(loaded) = vault.load(expectedIssuerUrl: issuer, expectedTenantId: "tenant-a") else {
+            XCTFail("Expected saved tokens to be found")
+            return
+        }
+        XCTAssertEqual(loaded.tenantAccessToken, tokens.tenantAccessToken)
+        XCTAssertEqual(loaded.tenantExpiresAtEpochSeconds, tokens.tenantExpiresAtEpochSeconds)
+        XCTAssertEqual(loaded.refreshToken, tokens.refreshToken)
+        XCTAssertEqual(loaded.idToken, tokens.idToken)
+        XCTAssertEqual(loaded.subject, tokens.subject)
+
+        guard case .mismatch = vault.load(expectedIssuerUrl: "https://other.example", expectedTenantId: "tenant-a") else {
+            XCTFail("Expected issuer mismatch")
+            return
+        }
+        guard case .mismatch = vault.load(expectedIssuerUrl: issuer, expectedTenantId: "tenant-b") else {
+            XCTFail("Expected tenant mismatch")
+            return
+        }
+
+        vault.delete()
+        guard case .notFound = vault.load(expectedIssuerUrl: issuer, expectedTenantId: "tenant-a") else {
+            XCTFail("Expected deleted tokens to be missing")
+            return
+        }
+    }
+
+    func testKeychainVaultRejectsMalformedStoredPayload() throws {
+        let vault = IOSKeychainAuthVault()
+        vault.delete()
+        defer { vault.delete() }
+        let issuer = "https://issuer-\(UUID().uuidString).example"
+
+        try vault.save(
+            AuthTokens(
+                tenantAccessToken: "",
+                tenantExpiresAtEpochSeconds: 1_900_000_000,
+                refreshToken: nil,
+                idToken: nil,
+                subject: "staff-subject"
             ),
-            instructionsTab: InstructionsTabUiState(
-                instructions: [featuredInstruction],
-                featuredInstruction: featuredInstruction,
-                otherInstructions: [],
-                selectedInstruction: nil,
-                isShowingThread: false
-            )
+            issuerUrl: issuer
         )
 
-        let view = AppShellContentView(state: state)
-
-        XCTAssertNotNil(view)
-        XCTAssertEqual(state.instructionsTab.featuredInstruction?.id, "instruction-gate-a")
-        XCTAssertEqual(state.instructionsTab.otherInstructions.count, 0)
+        guard case let .error(status) = vault.load(expectedIssuerUrl: issuer) else {
+            XCTFail("Expected malformed stored payload to be rejected")
+            return
+        }
+        XCTAssertEqual(status, errSecDecode)
     }
 
-    func testReportsTabCanBeCreated() {
-        let state = makeAppShellState(selectedTab: AppTab.reports)
+    // MARK: - Timestamp formatting
 
-        let view = AppShellContentView(state: state)
+    func testTimestampFormatterConvertsUTCISO8601ToLocalDisplayString() {
+        let utc = TimeZone(secondsFromGMT: 0)!
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        let locale = Locale(identifier: "en_US_POSIX")
+        let raw = "2026-06-19T09:00:00Z"
 
-        XCTAssertNotNil(view)
+        let utcResult = AppTimestampFormatter.format(raw, timeZone: utc, locale: locale)
+        let tokyoResult = AppTimestampFormatter.format(raw, timeZone: tokyo, locale: locale)
+
+        XCTAssertNotEqual(utcResult, raw)
+        XCTAssertTrue(utcResult.contains("9:00"), "Unexpected UTC display: \(utcResult)")
+        XCTAssertTrue(tokyoResult.contains("6:00"), "Unexpected Tokyo display: \(tokyoResult)")
+        XCTAssertNotEqual(utcResult, tokyoResult)
+        XCTAssertFalse(tokyoResult.contains("T"))
+        XCTAssertFalse(tokyoResult.hasSuffix("Z"))
     }
 
-    func testReportsDetailCanBeCreated() {
-        let report = ReportDetailUiModel(
-            reportId: "report-1",
-            threadId: "report-thread-1",
-            title: "導線報告",
-            summary: "南口の入場列は安定しています",
-            priorityLabel: "通常",
-            authorName: "田中",
-            targetLabel: "南口",
-            timeLabel: "2026-06-19T09:00:00Z",
-            isAuthoredByCurrentStaff: true,
-            detailPlaceholderMessage: "詳細情報は今後の API 連携で表示予定です。現在は概要のみ確認できます。"
-        )
-        let state = makeAppShellState(
-            selectedTab: AppTab.reports,
-            selectedReport: report
-        )
-
-        let view = AppShellContentView(state: state)
-
-        XCTAssertNotNil(view)
-        XCTAssertEqual(state.reportsTab.selectedReport?.reportId, "report-1")
-        XCTAssertEqual(state.reportsTab.selectedReport?.threadId, "report-thread-1")
+    func testTimestampFormatterLeavesPreformattedAndInvalidValuesUnchanged() {
+        XCTAssertEqual(AppTimestampFormatter.format("10:30"), "10:30")
+        XCTAssertEqual(AppTimestampFormatter.format("not-a-timestamp"), "not-a-timestamp")
+        XCTAssertEqual(AppTimestampFormatter.format("   "), "   ")
+        XCTAssertNil(AppTimestampFormatter.formatOptional(nil))
+        XCTAssertEqual(AppTimestampFormatter.formatOptional("10:30"), "10:30")
     }
 
-    func testContactsTabCanBeCreated() {
-        let state = makeAppShellState(selectedTab: AppTab.contacts)
+    // MARK: - PlacementBar
 
-        let view = AppShellContentView(state: state)
-
-        XCTAssertNotNil(view)
-    }
-
-    func testPlacementBarCanBeCreatedForEachPhase() {
-        let pending = PlacementBar(
-            placementStatus: makePlacementStatus(placementName: "Gate A", phase: .pendingChange)
-        )
-        let enRoute = PlacementBar(
-            placementStatus: makePlacementStatus(placementName: "Gate B", phase: .enRoute)
-        )
-        let active = PlacementBar(
-            placementStatus: makePlacementStatus(placementName: "Gate C", phase: .active)
-        )
-
-        XCTAssertNotNil(pending)
-        XCTAssertNotNil(enRoute)
-        XCTAssertNotNil(active)
-    }
-
-    func testActivePlacementStatusShowsReportButton() {
-        let status = AppShellHomeOverviewKt.placementStatusFor(
-            assignId: "assign-gate-a",
+    func testPlacementStatusFactoryProducesExpectedLabelsForEachPhase() {
+        let pending = AppShellHomeOverviewKt.placementStatusFor(
+            assignId: "assign-1",
             placementName: "Gate A",
+            phase: .pendingChange
+        )
+        let enRoute = AppShellHomeOverviewKt.placementStatusFor(
+            assignId: "assign-2",
+            placementName: "Gate B",
+            phase: .enRoute
+        )
+        let active = AppShellHomeOverviewKt.placementStatusFor(
+            assignId: "assign-3",
+            placementName: "Gate C",
             phase: .active
         )
 
-        XCTAssertEqual(status.buttonLabel, "報告")
-        XCTAssertTrue(status.showsActionButton)
+        XCTAssertEqual(pending.phase, .pendingChange)
+        XCTAssertEqual(pending.buttonLabel, "確認しました")
+        XCTAssertTrue(pending.showsActionButton)
+        XCTAssertEqual(enRoute.phase, .enRoute)
+        XCTAssertEqual(enRoute.headline, "「Gate B」へ移動中")
+        XCTAssertEqual(enRoute.buttonLabel, "到着")
+        XCTAssertEqual(active.phase, .active)
+        XCTAssertEqual(active.headline, "現在の配置")
+        XCTAssertEqual(active.buttonLabel, "報告")
+        XCTAssertTrue(active.showsActionButton)
     }
 
     func testPlacementBarDispatchesActionByPhase() {
@@ -142,14 +203,20 @@ final class SampleViewTests: XCTestCase {
 
         let pending = PlacementBar(
             placementStatus: makePlacementStatus(placementName: "Gate A", phase: .pendingChange),
-            onPlacementChangeConfirmed: { changeConfirmedCount += 1 }
+            onPlacementChangeConfirmed: { changeConfirmedCount += 1 },
+            onPlacementArrivalConfirmed: { arrivalConfirmedCount += 1 },
+            onPlacementReportRequested: { reportRequestedCount += 1 }
         )
         let enRoute = PlacementBar(
             placementStatus: makePlacementStatus(placementName: "Gate B", phase: .enRoute),
-            onPlacementArrivalConfirmed: { arrivalConfirmedCount += 1 }
+            onPlacementChangeConfirmed: { changeConfirmedCount += 1 },
+            onPlacementArrivalConfirmed: { arrivalConfirmedCount += 1 },
+            onPlacementReportRequested: { reportRequestedCount += 1 }
         )
         let active = PlacementBar(
             placementStatus: makePlacementStatus(placementName: "Gate C", phase: .active),
+            onPlacementChangeConfirmed: { changeConfirmedCount += 1 },
+            onPlacementArrivalConfirmed: { arrivalConfirmedCount += 1 },
             onPlacementReportRequested: { reportRequestedCount += 1 }
         )
 
@@ -169,173 +236,58 @@ final class SampleViewTests: XCTestCase {
         XCTAssertEqual(reportRequestedCount, 1)
     }
 
-    func testContactsThreadWithRichReportMessageCanBeCreated() {
-        let reportMessage = ThreadMessageUiModel(
-            id: "report-message-1",
-            senderName: "田中",
-            senderRoleLabel: "Aゲート担当",
-            body: "報告が共有されました: report-1",
-            timeLabel: "2026-06-20T09:00:00Z",
-            isCurrentUser: true,
-            isSystemEvent: true,
-            reportId: "report-1",
-            reportTitle: "導線報告",
-            reportSummary: "南口の入場列は安定しています",
-            reportPriorityLabel: "通常",
-            reportAuthorName: "田中",
-            reportTargetLabel: "南口",
-            reportTimeLabel: "2026-06-20T09:00:00Z",
-            reportIsAuthoredByCurrentStaff: true
+    // MARK: - Report navigation routes
+
+    func testReportNavigationRoutesNeverContainDraftAndDetailTogether() {
+        XCTAssertEqual(
+            ReportNavigation.routes(step: .typeSelection, hasSelectedReport: false),
+            []
         )
-        let contactsTab = ContactsTabUiState(
-            threads: [],
-            selectedThread: ContactThreadDetailUiModel(
-                id: "report-thread-1",
-                title: "本部 / 南口",
-                target: ContactTargetUiModel(
-                    id: "report-thread-1",
-                    type: .headquarters,
-                    displayName: "本部 / 南口",
-                    subtitle: nil
-                ),
-                messages: [reportMessage],
-                draftMessage: "",
-                canReply: true,
-                isFormerAssignment: false
-            ),
-            availableTargets: [],
-            selectedTargetType: nil,
-            isChoosingTargetType: false,
-            formerAssignments: []
+        XCTAssertEqual(
+            ReportNavigation.routes(step: .draftInput, hasSelectedReport: false),
+            [.draft]
         )
-        let state = makeAppShellState(
-            selectedTab: AppTab.contacts,
-            contactsTab: contactsTab
+        XCTAssertEqual(
+            ReportNavigation.routes(step: .typeSelection, hasSelectedReport: true),
+            [.detail]
+        )
+        XCTAssertEqual(
+            ReportNavigation.routes(step: .draftInput, hasSelectedReport: true),
+            [.detail]
         )
 
-        let view = AppShellContentView(state: state)
-
-        XCTAssertNotNil(view)
-        XCTAssertEqual(state.contactsTab.selectedThread?.messages.first?.reportId, "report-1")
-        XCTAssertEqual(state.contactsTab.selectedThread?.messages.first?.reportTitle, "導線報告")
+        for step in [ReportFlowStep.typeSelection, ReportFlowStep.draftInput] {
+            for hasSelectedReport in [false, true] {
+                let routes = ReportNavigation.routes(step: step, hasSelectedReport: hasSelectedReport)
+                XCTAssertFalse(routes.contains(.draft) && routes.contains(.detail))
+            }
+        }
     }
 
-    func disabled_testAppShellContentSnapshotSmoke() {
-        let state = makeAppShellState(selectedTab: AppTab.home)
+    // MARK: - Helpers
 
-        assertSnapshot(
-            of: AppShellContentView(state: state).frame(width: 390, height: 844),
-            as: .image(layout: .fixed(width: 390, height: 844)),
-            record: true
+    private func makeBundle(info: [String: Any]) throws -> Bundle {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FirebaseEnvironmentTests-\(UUID().uuidString)", isDirectory: true)
+        let bundleURL = root.appendingPathComponent("Stub.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: bundleURL, withIntermediateDirectories: true)
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: root)
+        }
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: info,
+            format: .xml,
+            options: 0
         )
-    }
-
-    func testSampleContentViewCanBeCreated() {
-        let state = SampleUiState(
-            message: "KMP is ready",
-            tapCount: 2,
-            lastAction: "primary"
-        )
-
-        let view = SampleContentView(state: state)
-
-        XCTAssertNotNil(view)
-    }
-
-    func disabled_testSampleContentSnapshotSmoke() {
-        let state = SampleUiState(
-            message: "KMP is ready",
-            tapCount: 1,
-            lastAction: "primary"
-        )
-
-        assertSnapshot(
-            of: SampleContentView(state: state).frame(width: 390, height: 844),
-            as: .image(layout: .fixed(width: 390, height: 844)),
-            record: true
-        )
-    }
-
-    private func makeAppShellState(
-        selectedTab: AppTab,
-        homeOverview: AppShellHomeOverview? = nil,
-        instructionsTab: InstructionsTabUiState? = nil,
-        selectedReport: ReportDetailUiModel? = nil,
-        contactsTab: ContactsTabUiState? = nil
-    ) -> AppShellUiState {
-        let overview = homeOverview ?? AppShellHomeOverview(
-            eventName: "Tolo Staff Demo 2026",
-            eventTime: "Firestore Streaming Demo",
-            placementName: "Gate A",
-            placementDetail: "North entrance",
-            currentInstruction: "Shift update: Move barricades",
-            currentInstructionTitle: "Shift update",
-            currentInstructionTargetName: "Gate A",
-            currentInstructionPriorityLabel: "高",
-            currentInstructionStatusLabel: "対応中",
-            currentInstructionLocationLabel: nil,
-            currentInstructionAttachmentSummary: nil,
-            currentInstructionUnreadCount: 1,
-            mapState: AppShellMapState(
-                venueName: "Gate A",
-                latitude: 35.0,
-                longitude: 139.0,
-                latitudeDelta: 0.01,
-                longitudeDelta: 0.01
-            ),
-            currentInstructionId: "instruction-gate-a",
-            relatedContacts: [],
-            placementStatus: makePlacementStatus(placementName: "Gate A", phase: .active)
-        )
-
-        let currentStaff = CurrentStaffUiModel(
-            staffId: "tanaka",
-            displayName: "田中",
-            roleLabel: "Aゲート担当"
-        )
-
-        return AppShellUiState(
-            homeOverview: overview,
-            currentPlacementName: overview.placementName,
-            currentStaff: currentStaff,
-            availableStaff: [currentStaff],
-            selectedTab: selectedTab,
-            instructionsTab: instructionsTab ?? InstructionsTabUiState(
-                instructions: [],
-                featuredInstruction: nil,
-                otherInstructions: [],
-                selectedInstruction: nil,
-                isShowingThread: false
-            ),
-            reportsTab: ReportsTabUiState(
-                reportTypes: [],
-                draft: ReportDraftUiModel(
-                    selectedTypeId: nil,
-                    templateText: "",
-                    comment: "",
-                    urgencyLabel: "",
-                    includesImage: false,
-                    includesLocation: false
-                ),
-                step: .typeSelection,
-                relatedReports: [],
-                selectedReport: selectedReport,
-                isLoadingRelatedReports: false,
-                reportsErrorMessage: nil,
-                isSubmittingReport: false,
-                reportSubmitErrorMessage: nil
-            ),
-            contactsTab: contactsTab ?? ContactsTabUiState(
-                threads: [],
-                selectedThread: nil,
-                availableTargets: [],
-                selectedTargetType: nil,
-                isChoosingTargetType: false,
-                formerAssignments: []
-            ),
-            isLoading: false,
-            errorMessage: nil
-        )
+        try data.write(to: bundleURL.appendingPathComponent("Info.plist"))
+        guard let bundle = Bundle(url: bundleURL) else {
+            throw NSError(
+                domain: "SampleViewTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to create test bundle"]
+            )
+        }
+        return bundle
     }
 
     private func makePlacementStatus(
