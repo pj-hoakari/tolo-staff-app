@@ -40,7 +40,7 @@ struct ContactsTabRootView: View {
                         onRequestLogout: onLogout
                     )
                     ToolbarItem(id: "contact-new-thread", placement: .topBarTrailing) {
-                        Button("新しい連絡", systemImage: "square.and.pencil", action: onNewThreadStarted)
+                        Button("app_shell_contacts_new", systemImage: "square.and.pencil", action: onNewThreadStarted)
                             .accessibilityIdentifier("contact_new_thread_button")
                     }
                 }
@@ -52,7 +52,7 @@ struct ContactsTabRootView: View {
                             onTargetTypeSelected: onTargetTypeSelected,
                             onTargetSelected: onTargetSelected
                         )
-                        .navigationTitle("宛先を選択")
+                        .navigationTitle("app_shell_contacts_select_target")
                         .navigationBarTitleDisplayMode(.inline)
                     case .thread:
                         if let thread = state.selectedThread ?? cachedThread {
@@ -66,7 +66,7 @@ struct ContactsTabRootView: View {
                             .navigationBarTitleDisplayMode(.inline)
                         } else {
                             ContentUnavailableView(
-                                "表示できる連絡はありません",
+                                "app_shell_no_contacts",
                                 systemImage: "message"
                             )
                         }
@@ -142,13 +142,13 @@ private struct ContactThreadListView: View {
         List {
             if currentThreads.isEmpty && state.formerAssignments.isEmpty {
                 Section {
-                    Text("表示できる連絡はありません")
+                    Text("app_shell_no_contacts")
                         .foregroundStyle(.secondary)
                 }
             }
 
             if !currentThreads.isEmpty {
-                Section("現在の連絡") {
+                Section("app_shell_contacts_current") {
                     ForEach(currentThreads, id: \.id) { thread in
                         contactThreadRow(thread)
                     }
@@ -156,7 +156,7 @@ private struct ContactThreadListView: View {
             }
 
             if !state.formerAssignments.isEmpty || state.threads.contains(where: \.isFormerAssignment) {
-                Section("旧担当") {
+                Section("app_shell_contacts_former") {
                     ForEach(state.threads.filter(\.isFormerAssignment), id: \.id) { thread in
                         contactThreadRow(thread)
                     }
@@ -193,7 +193,7 @@ private struct ContactThreadListView: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(.blue, in: Capsule())
-                        .accessibilityLabel(Text("未読 \(thread.unreadCount)件"))
+                        .accessibilityLabel(Text(AppShellLocalization.unreadBadge(count: Int(thread.unreadCount))))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -219,17 +219,17 @@ private struct ContactTargetSelectionView: View {
 
     var body: some View {
         List {
-            Section("宛先種別") {
-                targetTypeRow("担当場所", systemImage: "mappin.and.ellipse", type: .place)
-                targetTypeRow("担当ロール", systemImage: "person.2", type: .role)
-                targetTypeRow("本部", systemImage: "building.2", type: .headquarters)
-                targetTypeRow("個人", systemImage: "person", type: .user)
+            Section("app_shell_contacts_target_types") {
+                targetTypeRow(String(localized: "app_shell_contacts_target_place"), systemImage: "mappin.and.ellipse", type: .place)
+                targetTypeRow(String(localized: "app_shell_contacts_target_role"), systemImage: "person.2", type: .role)
+                targetTypeRow(String(localized: "app_shell_contacts_target_headquarters"), systemImage: "building.2", type: .headquarters)
+                targetTypeRow(String(localized: "app_shell_contacts_target_user"), systemImage: "person", type: .user)
             }
 
             if let selectedTargetType = state.selectedTargetType {
-                Section("宛先候補") {
+                Section("app_shell_contacts_target_candidates") {
                     if filteredTargets.isEmpty {
-                        Text("宛先候補はありません")
+                        Text("app_shell_contacts_target_empty")
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 44, alignment: .center)
                             .accessibilityIdentifier("contact_target_empty_state")
@@ -256,7 +256,7 @@ private struct ContactTargetSelectionView: View {
                 }
             } else {
                 Section {
-                    Text("宛先種別を選択してください")
+                    Text("app_shell_contacts_target_prompt")
                         .foregroundStyle(.secondary)
                         .frame(minHeight: 44, alignment: .center)
                         .accessibilityIdentifier("contact_target_empty_state")
@@ -330,7 +330,7 @@ struct ContactThreadDetailView: View {
                         }
                         Spacer()
                         if thread.isFormerAssignment {
-                            Text("旧担当")
+                            Text("app_shell_contacts_former")
                                 .font(.caption)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 4)
@@ -352,7 +352,7 @@ struct ContactThreadDetailView: View {
 
             HStack {
                 TextField(
-                    "メッセージ",
+                    "app_shell_contacts_message_placeholder",
                     text: $draftMessage,
                     axis: .vertical
                 )
@@ -434,7 +434,7 @@ struct ThreadMessageBubble: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text("報告")
+                                Text("app_shell_report_message_label")
                                     .font(.caption)
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.tint)
@@ -458,7 +458,7 @@ struct ThreadMessageBubble: View {
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(3)
-                            Text("\(reportTargetLabel) / \(reportAuthorName)")
+                            Text(AppShellLocalization.targetAuthor(target: reportTargetLabel, author: reportAuthorName))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             if let reportTimeLabel = message.reportTimeLabel {

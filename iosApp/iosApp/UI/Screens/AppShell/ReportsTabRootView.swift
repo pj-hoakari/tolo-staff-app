@@ -38,7 +38,7 @@ struct ReportsTabRootView: View {
                         switch route {
                         case .draft:
                             reportDraftInput
-                                .navigationTitle("報告内容入力")
+                                .navigationTitle("app_shell_reports_draft_title")
                                 .navigationBarTitleDisplayMode(.inline)
                         case .detail:
                             if let selectedReport = state.selectedReport ?? cachedReport {
@@ -46,11 +46,11 @@ struct ReportsTabRootView: View {
                                     report: selectedReport,
                                     onOpenThread: onReportThreadOpened
                                 )
-                                .navigationTitle("報告詳細")
+                                .navigationTitle("app_shell_reports_detail_title")
                                 .navigationBarTitleDisplayMode(.inline)
                             } else {
                                 ContentUnavailableView(
-                                    "関連する報告はまだありません",
+                                    "app_shell_reports_empty",
                                     systemImage: "doc.text"
                                 )
                             }
@@ -115,9 +115,9 @@ struct ReportsTabRootView: View {
 
     private var reportTypeSelection: some View {
         List {
-            Section("報告種別") {
+            Section("app_shell_reports_types_section") {
                 if state.reportTypes.isEmpty {
-                    Text("報告機能は現在利用できません")
+                    Text("app_shell_reports_unavailable")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(state.reportTypes, id: \.id) { type in
@@ -143,14 +143,14 @@ struct ReportsTabRootView: View {
                 }
             }
 
-            Section("関連報告一覧") {
+            Section("app_shell_reports_related_section") {
                 if state.isLoadingRelatedReports {
-                    ProgressView("関連報告を読み込んでいます")
+                    ProgressView("app_shell_reports_loading_related")
                 } else if let reportsErrorMessage = state.reportsErrorMessage {
                     Text(reportsErrorMessage)
                         .foregroundStyle(.red)
                 } else if state.relatedReports.isEmpty {
-                    Text("関連する報告はまだありません")
+                    Text("app_shell_reports_empty")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(state.relatedReports, id: \.reportId) { report in
@@ -164,7 +164,7 @@ struct ReportsTabRootView: View {
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     if report.isAuthoredByCurrentStaff {
-                                        Text("自分の報告")
+                                        Text("app_shell_reports_mine")
                                             .font(.caption)
                                             .foregroundStyle(.tint)
                                     }
@@ -177,7 +177,7 @@ struct ReportsTabRootView: View {
                                 Text(report.summary)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
-                                Text("\(report.targetLabel) / \(report.authorName)")
+                                Text(AppShellLocalization.targetAuthor(target: report.targetLabel, author: report.authorName))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 if let timeLabel = report.timeLabel {
@@ -203,15 +203,15 @@ struct ReportsTabRootView: View {
     private var reportDraftInput: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("定型文")
+                Text("app_shell_reports_template")
                     .font(.headline)
                 Text(state.draft.templateText)
                     .foregroundStyle(.secondary)
 
-                Text("コメント")
+                Text("app_shell_reports_comment")
                     .font(.headline)
                 TextField(
-                    "現場の状況を入力",
+                    "app_shell_reports_comment_placeholder",
                     text: $draftComment,
                     axis: .vertical
                 )
@@ -227,16 +227,16 @@ struct ReportsTabRootView: View {
                     }
                 }
 
-                Text("緊急度")
+                Text("app_shell_reports_urgency")
                     .font(.headline)
                 Picker(
-                    "緊急度",
+                    "app_shell_reports_urgency",
                     selection: $draftUrgencyLabel
                 ) {
-                    Text("低").tag("低")
-                    Text("通常").tag("通常")
-                    Text("高").tag("高")
-                    Text("緊急").tag("緊急")
+                    Text("app_shell_urgency_low").tag("低")
+                    Text("app_shell_urgency_normal").tag("通常")
+                    Text("app_shell_urgency_high").tag("高")
+                    Text("app_shell_urgency_urgent").tag("緊急")
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: state.draft.urgencyLabel, initial: true) { _, newValue in
@@ -261,7 +261,7 @@ struct ReportsTabRootView: View {
                 if state.isSubmittingReport {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("報告を送信しています")
+                        Text("app_shell_reports_submitting")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -269,7 +269,7 @@ struct ReportsTabRootView: View {
                 }
 
                 Button(action: onSubmitted) {
-                    Text("本部へ送信")
+                    Text("app_shell_reports_submit")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -296,7 +296,7 @@ struct ReportDetailView: View {
 
     var body: some View {
         List {
-            Section("概要") {
+            Section("app_shell_report_detail_summary_section") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(report.title)
                         .font(.headline)
@@ -311,7 +311,7 @@ struct ReportDetailView: View {
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("report_detail_summary")
-                    Text("\(report.targetLabel) / \(report.authorName)")
+                    Text(AppShellLocalization.targetAuthor(target: report.targetLabel, author: report.authorName))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let timeLabel = report.timeLabel {
@@ -324,7 +324,7 @@ struct ReportDetailView: View {
             }
 
             if let placeholder = trimmedText(report.detailPlaceholderMessage) {
-                Section("補足") {
+                Section("app_shell_report_detail_extra_section") {
                     Text(placeholder)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("report_detail_placeholder")
@@ -332,7 +332,7 @@ struct ReportDetailView: View {
             }
 
             Section {
-                Button("連絡スレッドを開く", action: onOpenThread)
+                Button("app_shell_report_detail_open_thread", action: onOpenThread)
                     .accessibilityIdentifier("report_detail_open_thread_button")
             }
         }

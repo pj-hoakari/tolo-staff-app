@@ -9,7 +9,7 @@ struct AppShellToolbarContent: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
             Menu {
-                Button("接続先を変更", systemImage: "building.2") {
+                Button("app_shell_change_tenant", systemImage: "building.2") {
                     onChangeTenant()
                 }
                 .accessibilityIdentifier("app_shell_change_tenant")
@@ -19,7 +19,7 @@ struct AppShellToolbarContent: ToolbarContent {
             .accessibilityIdentifier("app_shell_account_menu")
         }
         ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
-            Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right") {
+            Button("app_shell_logout", systemImage: "rectangle.portrait.and.arrow.right") {
                 onRequestLogout()
             }
             .accessibilityIdentifier("auth_logout_button")

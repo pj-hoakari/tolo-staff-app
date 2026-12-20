@@ -83,12 +83,12 @@ private struct HomeRelatedContactsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("あなたに関連する連絡", systemImage: "message")
+            Label("app_shell_home_related_contacts_title", systemImage: "message")
                 .font(.headline)
                 .foregroundStyle(.secondary)
 
             if relatedContacts.isEmpty {
-                Text("表示できる連絡はありません")
+                Text("app_shell_no_contacts")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(relatedContacts, id: \.id) { thread in
@@ -115,7 +115,7 @@ private struct HomeRelatedContactsCard: View {
                                     .padding(.horizontal, 8)
                                     .padding(.vertical, 4)
                                     .background(.blue, in: Capsule())
-                                    .accessibilityLabel(Text("未読 \(thread.unreadCount)件"))
+                                    .accessibilityLabel(Text(AppShellLocalization.unreadBadge(count: Int(thread.unreadCount))))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)

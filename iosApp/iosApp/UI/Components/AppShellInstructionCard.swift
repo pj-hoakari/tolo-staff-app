@@ -42,13 +42,13 @@ struct AppShellInstructionCard: View {
 struct AppShellEmptyInstructionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("あなたへの指示")
+            Text("app_shell_home_instruction_card_title")
                 .font(.headline)
                 .foregroundStyle(.secondary)
-            Text("表示できるような内容はありません")
+            Text("app_shell_instruction_empty_title")
                 .font(.title3)
                 .fontWeight(.semibold)
-            Text("担当エリア向け、またはあなた宛ての指示が届くとここに表示されます。")
+            Text("app_shell_instruction_empty_description")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,7 +63,7 @@ struct AppleInstructionHeroCard: View {
     var bodyView: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
-                Label("あなたへの指示", systemImage: "checklist")
+                Label("app_shell_home_instruction_card_title", systemImage: "checklist")
                     .font(.headline)
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
@@ -141,8 +141,12 @@ struct InstructionMetaSummaryView: View {
                     InstructionInfoPill(text: attachment, systemImage: "paperclip")
                 }
                 if unreadCount > 0 {
-                    InstructionInfoPill(text: "\(unreadCount) 件", systemImage: "envelope.badge", tint: .red)
-                        .accessibilityLabel(Text("未読 \(unreadCount)件"))
+                    InstructionInfoPill(
+                        text: AppShellLocalization.unreadCount(count: unreadCount),
+                        systemImage: "envelope.badge",
+                        tint: .red
+                    )
+                    .accessibilityLabel(Text(AppShellLocalization.unreadBadge(count: unreadCount)))
                 }
             }
         }

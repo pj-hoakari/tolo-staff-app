@@ -108,13 +108,13 @@ struct AppShellContentView: View {
                         .accessibilityIdentifier("app_shell_error_banner")
                 }
             }
-            .alert("ログアウトしますか？", isPresented: $isShowingLogoutConfirmation) {
-                Button("ログアウト", role: .destructive) {
+            .alert("app_shell_logout_confirm_title", isPresented: $isShowingLogoutConfirmation) {
+                Button("app_shell_logout", role: .destructive) {
                     onLogout()
                 }
-                Button("キャンセル", role: .cancel) {}
+                Button("app_shell_cancel", role: .cancel) {}
             } message: {
-                Text("ログアウトすると、この端末のログイン情報が削除されます。")
+                Text("app_shell_logout_confirm_message")
             }
     }
 

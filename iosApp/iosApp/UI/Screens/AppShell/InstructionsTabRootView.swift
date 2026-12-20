@@ -43,11 +43,11 @@ struct InstructionsTabRootView: View {
                                 instruction: selectedInstruction,
                                 onOpenThread: onThreadOpened
                             )
-                            .navigationTitle("指示詳細")
+                            .navigationTitle("app_shell_instruction_detail_title")
                             .navigationBarTitleDisplayMode(.inline)
                         } else {
                             ContentUnavailableView(
-                                "表示できる指示はありません",
+                                "app_shell_instructions_empty",
                                 systemImage: "checklist"
                             )
                         }
@@ -138,7 +138,7 @@ private struct InstructionListView: View {
 
                 if !otherInstructions.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("その他の指示")
+                        Text("app_shell_instructions_other")
                             .font(.headline)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("instruction_other_list")
@@ -189,13 +189,13 @@ private struct InstructionListView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if instruction.unreadCount > 0 {
-                        Text("未読 \(instruction.unreadCount)件")
+                        Text(AppShellLocalization.unreadBadge(count: Int(instruction.unreadCount)))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3)
                             .background(.red, in: Capsule())
-                            .accessibilityLabel(Text("未読 \(instruction.unreadCount)件"))
+                            .accessibilityLabel(Text(AppShellLocalization.unreadBadge(count: Int(instruction.unreadCount))))
                     }
                 }
             }
@@ -237,7 +237,7 @@ private struct InstructionDetailView: View {
                 InstructionDetailBodyCard(instruction: instruction)
 
                 Button(action: onOpenThread) {
-                    Label("スレッドを見る", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    Label("app_shell_instruction_open_thread", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
@@ -314,7 +314,7 @@ private struct InstructionDetailBodyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("内容")
+            Text("app_shell_instruction_body_title")
                 .font(.headline)
 
             Text(instruction.body)
@@ -322,14 +322,14 @@ private struct InstructionDetailBodyCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 12) {
-                InstructionMetaRow(label: "対象", value: instruction.target.displayName)
+                InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_target"), value: instruction.target.displayName)
 
                 if let locationLabel = instruction.locationLabel {
-                    InstructionMetaRow(label: "場所", value: locationLabel)
+                    InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_location"), value: locationLabel)
                 }
 
                 if let attachmentSummary = instruction.attachmentSummary {
-                    InstructionMetaRow(label: "共有物", value: attachmentSummary)
+                    InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_attachments"), value: attachmentSummary)
                 }
             }
         }

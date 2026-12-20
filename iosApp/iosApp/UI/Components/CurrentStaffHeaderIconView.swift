@@ -19,11 +19,11 @@ struct CurrentStaffHeaderIconView: View {
 
     private var staffAccessibilityLabel: String {
         let displayName = currentStaff.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = displayName.isEmpty ? String(localized: "スタッフ") : displayName
+        let name = displayName.isEmpty ? String(localized: "app_shell_staff_fallback") : displayName
         if let roleLabel = currentStaff.roleLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
            !roleLabel.isEmpty {
-            return String(localized: "スタッフ: \(name)（\(roleLabel)）")
+            return AppShellLocalization.staffLabel(name: name, role: roleLabel)
         }
-        return String(localized: "スタッフ: \(name)")
+        return AppShellLocalization.staffLabel(name: name)
     }
 }
