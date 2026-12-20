@@ -2,51 +2,113 @@ import SwiftUI
 import SharedLogic
 
 struct InstructionsTabRootView: View {
+    private enum InstructionRoute: Hashable {
+        case detail(String)
+    }
+
     let state: InstructionsTabUiState
     let currentStaff: CurrentStaffUiModel
+    var isLoading: Bool = false
+    var onChangeTenant: () -> Void = {}
     var onInstructionSelected: (String) -> Void = { _ in }
     var onThreadOpened: () -> Void = {}
     var onDetailClosed: () -> Void = {}
     var onLogout: () -> Void = {}
 
+    @State private var path: [InstructionRoute] = []
+    @State private var cachedInstruction: InstructionDetailUiModel?
+
     var body: some View {
-        NavigationStack {
-            InstructionListView(
-                featuredInstruction: state.featuredInstruction,
-                otherInstructions: state.otherInstructions,
-                onInstructionSelected: onInstructionSelected
-            )
-            .navigationTitle("app_shell_instructions_title")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
-                    CurrentStaffHeaderIconView(currentStaff: currentStaff)
+        ZStack {
+            NavigationStack(path: $path) {
+                InstructionListView(
+                    featuredInstruction: state.featuredInstruction,
+                    otherInstructions: state.otherInstructions,
+                    onInstructionSelected: onInstructionSelected
+                )
+                .navigationTitle("app_shell_instructions_title")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    AppShellToolbarContent(
+                        currentStaff: currentStaff,
+                        onChangeTenant: onChangeTenant,
+                        onRequestLogout: onLogout
+                    )
                 }
-                ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
-                    Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
-                        .accessibilityIdentifier("auth_logout_button")
-                }
-            }
-            .navigationDestination(
-                isPresented: Binding(
-                    get: { state.selectedInstruction != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            onDetailClosed()
+                .navigationDestination(for: InstructionRoute.self) { route in
+                    switch route {
+                    case .detail:
+                        if let selectedInstruction = state.selectedInstruction ?? cachedInstruction {
+                            InstructionDetailView(
+                                instruction: selectedInstruction,
+                                onOpenThread: onThreadOpened
+                            )
+                            .navigationTitle("app_shell_instruction_detail_title")
+                            .navigationBarTitleDisplayMode(.inline)
+                        } else {
+                            ContentUnavailableView(
+                                "app_shell_instructions_empty",
+                                systemImage: "checklist"
+                            )
                         }
                     }
-                )
-            ) {
-                if let selectedInstruction = state.selectedInstruction {
-                    InstructionDetailView(
-                        instruction: selectedInstruction,
-                        onOpenThread: onThreadOpened
-                    )
-                    .navigationTitle("指示詳細")
-                    .navigationBarTitleDisplayMode(.inline)
+                }
+            }
+
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
+            }
+        }
+        .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
+            if path != newRoutes {
+                path = newRoutes
+            }
+        }
+        .onChange(of: selectedInstructionCacheKey, initial: true) { _, _ in
+            if let instruction = state.selectedInstruction {
+                cachedInstruction = instruction
+            }
+        }
+        .onChange(of: path) { oldPath, newPath in
+            guard newPath.count < oldPath.count else { return }
+            let removedRoutes = oldPath.dropFirst(newPath.count).reversed()
+            for route in removedRoutes {
+                switch route {
+                case .detail:
+                    if state.selectedInstruction != nil {
+                        onDetailClosed()
+                    }
                 }
             }
         }
+    }
+
+    private var desiredRoutes: [InstructionRoute] {
+        if let instruction = state.selectedInstruction {
+            return [.detail(instruction.id)]
+        }
+        return []
+    }
+
+    private var selectedInstructionCacheKey: String {
+        guard let instruction = state.selectedInstruction else { return "" }
+        let lastThreadMessage = instruction.thread.last
+        return [
+            instruction.id,
+            instruction.threadId ?? "",
+            instruction.title,
+            instruction.body,
+            instruction.target.id,
+            instruction.target.displayName,
+            instruction.priorityLabel,
+            instruction.statusLabel,
+            instruction.locationLabel ?? "",
+            instruction.attachmentSummary ?? "",
+            String(instruction.thread.count),
+            lastThreadMessage?.id ?? "",
+            lastThreadMessage?.body ?? "",
+        ].joined(separator: "|")
     }
 }
 
@@ -76,7 +138,7 @@ private struct InstructionListView: View {
 
                 if !otherInstructions.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("その他の指示")
+                        Text("app_shell_instructions_other")
                             .font(.headline)
                             .foregroundStyle(.secondary)
                             .accessibilityIdentifier("instruction_other_list")
@@ -111,6 +173,14 @@ private struct InstructionListView: View {
                         .foregroundStyle(.orange)
                 }
 
+                if !instruction.preview.isEmpty {
+                    Text(instruction.preview)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                }
+
                 HStack(spacing: 8) {
                     Text(instruction.targetName)
                         .font(.caption)
@@ -119,9 +189,13 @@ private struct InstructionListView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if instruction.unreadCount > 0 {
-                        Text("未読 \(instruction.unreadCount)")
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        Text(AppShellLocalization.unreadBadge(count: Int(instruction.unreadCount)))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.red, in: Capsule())
+                            .accessibilityLabel(Text(AppShellLocalization.unreadBadge(count: Int(instruction.unreadCount))))
                     }
                 }
             }
@@ -163,11 +237,12 @@ private struct InstructionDetailView: View {
                 InstructionDetailBodyCard(instruction: instruction)
 
                 Button(action: onOpenThread) {
-                    Label("スレッドを見る", systemImage: "bubble.left.and.text.bubble.right.fill")
+                    Label("app_shell_instruction_open_thread", systemImage: "bubble.left.and.text.bubble.right.fill")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .disabled(instruction.threadId == nil)
                 .accessibilityIdentifier("instruction_detail_open_thread_button")
             }
             .padding(20)
@@ -175,8 +250,8 @@ private struct InstructionDetailView: View {
         .background(
             LinearGradient(
                 colors: [
-                    Color(red: 0.96, green: 0.98, blue: 1.0),
-                    Color(red: 0.99, green: 0.99, blue: 0.97)
+                    Color(uiColor: .systemGroupedBackground),
+                    Color(uiColor: .secondarySystemGroupedBackground)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -193,10 +268,6 @@ private struct InstructionDetailHeroCard: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("優先対応")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-
                     Text(instruction.title)
                         .font(.title2)
                         .bold()
@@ -233,7 +304,7 @@ private struct InstructionDetailHeroCard: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 28)
-                .strokeBorder(.white.opacity(0.7), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
 }
@@ -243,7 +314,7 @@ private struct InstructionDetailBodyCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("内容")
+            Text("app_shell_instruction_body_title")
                 .font(.headline)
 
             Text(instruction.body)
@@ -251,14 +322,14 @@ private struct InstructionDetailBodyCard: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 12) {
-                InstructionMetaRow(label: "対象", value: instruction.target.displayName)
+                InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_target"), value: instruction.target.displayName)
 
                 if let locationLabel = instruction.locationLabel {
-                    InstructionMetaRow(label: "場所", value: locationLabel)
+                    InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_location"), value: locationLabel)
                 }
 
                 if let attachmentSummary = instruction.attachmentSummary {
-                    InstructionMetaRow(label: "共有物", value: attachmentSummary)
+                    InstructionMetaRow(label: String(localized: "app_shell_instruction_meta_attachments"), value: attachmentSummary)
                 }
             }
         }

@@ -2,99 +2,122 @@ import SwiftUI
 import SharedLogic
 
 struct ReportsTabRootView: View {
-    private enum ReportRoute: Hashable {
-        case draft
-        case detail
-    }
-
     let state: ReportsTabUiState
     let currentStaff: CurrentStaffUiModel
+    var isLoading: Bool = false
+    var onChangeTenant: () -> Void = {}
     var onTypeSelected: (String) -> Void = { _ in }
     var onReportSelected: (String) -> Void = { _ in }
     var onReportDetailClosed: () -> Void = {}
     var onReportThreadOpened: () -> Void = {}
     var onCommentChanged: (String) -> Void = { _ in }
     var onUrgencySelected: (String) -> Void = { _ in }
-    var onImageToggleChanged: (Bool) -> Void = { _ in }
-    var onLocationToggleChanged: (Bool) -> Void = { _ in }
     var onSubmitted: () -> Void = {}
     var onBack: () -> Void = {}
     var onLogout: () -> Void = {}
 
+    @State private var draftComment: String = ""
+    @State private var draftUrgencyLabel: String = "通常"
+    @State private var path: [ReportRoute] = []
+    @State private var cachedReport: ReportDetailUiModel?
+
     var body: some View {
-        NavigationStack(path: navigationPath) {
-            reportTypeSelection
-                .navigationTitle("app_shell_reports_title")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(id: "current-staff-header", placement: .topBarLeading) {
-                        CurrentStaffHeaderIconView(currentStaff: currentStaff)
+        ZStack {
+            NavigationStack(path: $path) {
+                reportTypeSelection
+                    .navigationTitle("app_shell_reports_title")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        AppShellToolbarContent(
+                            currentStaff: currentStaff,
+                            onChangeTenant: onChangeTenant,
+                            onRequestLogout: onLogout
+                        )
                     }
-                    ToolbarItem(id: "logout-button", placement: .topBarTrailing) {
-                        Button("ログアウト", systemImage: "rectangle.portrait.and.arrow.right", action: onLogout)
-                            .accessibilityIdentifier("auth_logout_button")
-                    }
-                }
-                .navigationDestination(for: ReportRoute.self) { route in
-                    switch route {
-                    case .draft:
-                        reportDraftInput
-                            .navigationTitle("報告内容入力")
-                            .navigationBarTitleDisplayMode(.inline)
-                    case .detail:
-                        if let selectedReport = state.selectedReport {
-                            ReportDetailView(
-                                report: selectedReport,
-                                onOpenThread: onReportThreadOpened
-                            )
-                            .navigationTitle("報告詳細")
-                            .navigationBarTitleDisplayMode(.inline)
+                    .navigationDestination(for: ReportRoute.self) { route in
+                        switch route {
+                        case .draft:
+                            reportDraftInput
+                                .navigationTitle("app_shell_reports_draft_title")
+                                .navigationBarTitleDisplayMode(.inline)
+                        case .detail:
+                            if let selectedReport = state.selectedReport ?? cachedReport {
+                                ReportDetailView(
+                                    report: selectedReport,
+                                    onOpenThread: onReportThreadOpened
+                                )
+                                .navigationTitle("app_shell_reports_detail_title")
+                                .navigationBarTitleDisplayMode(.inline)
+                            } else {
+                                ContentUnavailableView(
+                                    "app_shell_reports_empty",
+                                    systemImage: "doc.text"
+                                )
+                            }
                         }
                     }
-                }
-        }
-    }
+            }
 
-    private var navigationPath: Binding<[ReportRoute]> {
-        Binding(
-            get: { navigationRoutes },
-            set: { newValue in
-                guard newValue.count < navigationRoutes.count else { return }
-                let removedRoutes = navigationRoutes.dropFirst(newValue.count).reversed()
-                for route in removedRoutes {
-                    switch route {
-                    case .draft:
+            if isLoading {
+                ProgressView()
+                    .controlSize(.large)
+            }
+        }
+        .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
+            if path != newRoutes {
+                path = newRoutes
+            }
+        }
+        .onChange(of: selectedReportCacheKey, initial: true) { _, _ in
+            if let report = state.selectedReport {
+                cachedReport = report
+            }
+        }
+        .onChange(of: path) { oldPath, newPath in
+            guard newPath.count < oldPath.count else { return }
+            let removedRoutes = oldPath.dropFirst(newPath.count).reversed()
+            for route in removedRoutes {
+                switch route {
+                case .draft:
+                    if state.step == .draftInput {
                         onBack()
-                    case .detail:
+                    }
+                case .detail:
+                    if state.selectedReport != nil {
                         onReportDetailClosed()
                     }
                 }
             }
+        }
+    }
+
+    private var desiredRoutes: [ReportRoute] {
+        ReportNavigation.routes(
+            step: state.step,
+            hasSelectedReport: state.selectedReport != nil
         )
     }
 
-    private var navigationRoutes: [ReportRoute] {
-        var routes: [ReportRoute] = []
-
-        switch state.step {
-        case .typeSelection:
-            break
-        case .draftInput:
-            routes.append(.draft)
-        }
-
-        if state.selectedReport != nil {
-            routes.append(.detail)
-        }
-
-        return routes
+    private var selectedReportCacheKey: String {
+        guard let report = state.selectedReport else { return "" }
+        return [
+            report.reportId,
+            report.threadId,
+            report.title,
+            report.summary,
+            report.priorityLabel,
+            report.authorName,
+            report.targetLabel,
+            report.timeLabel ?? "",
+            report.detailPlaceholderMessage,
+        ].joined(separator: "|")
     }
 
     private var reportTypeSelection: some View {
         List {
-            Section("報告種別") {
+            Section("app_shell_reports_types_section") {
                 if state.reportTypes.isEmpty {
-                    Text("報告機能は現在利用できません")
+                    Text("app_shell_reports_unavailable")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(state.reportTypes, id: \.id) { type in
@@ -120,14 +143,14 @@ struct ReportsTabRootView: View {
                 }
             }
 
-            Section("関連報告一覧") {
+            Section("app_shell_reports_related_section") {
                 if state.isLoadingRelatedReports {
-                    ProgressView("関連報告を読み込んでいます")
+                    ProgressView("app_shell_reports_loading_related")
                 } else if let reportsErrorMessage = state.reportsErrorMessage {
                     Text(reportsErrorMessage)
                         .foregroundStyle(.red)
                 } else if state.relatedReports.isEmpty {
-                    Text("関連する報告はまだありません")
+                    Text("app_shell_reports_empty")
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(state.relatedReports, id: \.reportId) { report in
@@ -141,7 +164,7 @@ struct ReportsTabRootView: View {
                                         .foregroundStyle(.primary)
                                     Spacer()
                                     if report.isAuthoredByCurrentStaff {
-                                        Text("自分の報告")
+                                        Text("app_shell_reports_mine")
                                             .font(.caption)
                                             .foregroundStyle(.tint)
                                     }
@@ -154,11 +177,11 @@ struct ReportsTabRootView: View {
                                 Text(report.summary)
                                     .font(.subheadline)
                                     .foregroundStyle(.secondary)
-                                Text("\(report.targetLabel) / \(report.authorName)")
+                                Text(AppShellLocalization.targetAuthor(target: report.targetLabel, author: report.authorName))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                 if let timeLabel = report.timeLabel {
-                                    Text(timeLabel)
+                                    Text(AppTimestampFormatter.format(timeLabel))
                                         .font(.caption2)
                                         .foregroundStyle(.secondary)
                                 }
@@ -180,47 +203,52 @@ struct ReportsTabRootView: View {
     private var reportDraftInput: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("定型文")
+                Text("app_shell_reports_template")
                     .font(.headline)
                 Text(state.draft.templateText)
                     .foregroundStyle(.secondary)
 
-                Text("コメント")
+                Text("app_shell_reports_comment")
                     .font(.headline)
                 TextField(
-                    "現場の状況を入力",
-                    text: Binding(
-                        get: { state.draft.comment },
-                        set: onCommentChanged
-                    ),
+                    "app_shell_reports_comment_placeholder",
+                    text: $draftComment,
                     axis: .vertical
                 )
                 .textFieldStyle(.roundedBorder)
+                .onChange(of: state.draft.comment, initial: true) { _, newValue in
+                    if draftComment != newValue {
+                        draftComment = newValue
+                    }
+                }
+                .onChange(of: draftComment) { _, newValue in
+                    if newValue != state.draft.comment {
+                        onCommentChanged(newValue)
+                    }
+                }
 
-                Text("緊急度")
+                Text("app_shell_reports_urgency")
                     .font(.headline)
                 Picker(
-                    "緊急度",
-                    selection: Binding(
-                        get: { state.draft.urgencyLabel },
-                        set: onUrgencySelected
-                    )
+                    "app_shell_reports_urgency",
+                    selection: $draftUrgencyLabel
                 ) {
-                    Text("低").tag("低")
-                    Text("通常").tag("通常")
-                    Text("高").tag("高")
-                    Text("緊急").tag("緊急")
+                    Text("app_shell_urgency_low").tag("低")
+                    Text("app_shell_urgency_normal").tag("通常")
+                    Text("app_shell_urgency_high").tag("高")
+                    Text("app_shell_urgency_urgent").tag("緊急")
                 }
                 .pickerStyle(.segmented)
-
-                Toggle("画像を添付", isOn: Binding(
-                    get: { state.draft.includesImage },
-                    set: onImageToggleChanged
-                ))
-                Toggle("位置情報を添付", isOn: Binding(
-                    get: { state.draft.includesLocation },
-                    set: onLocationToggleChanged
-                ))
+                .onChange(of: state.draft.urgencyLabel, initial: true) { _, newValue in
+                    if draftUrgencyLabel != newValue {
+                        draftUrgencyLabel = newValue
+                    }
+                }
+                .onChange(of: draftUrgencyLabel) { _, newValue in
+                    if newValue != state.draft.urgencyLabel {
+                        onUrgencySelected(newValue)
+                    }
+                }
 
                 if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
@@ -233,19 +261,21 @@ struct ReportsTabRootView: View {
                 if state.isSubmittingReport {
                     HStack(spacing: 8) {
                         ProgressView()
-                        Text("報告を送信しています")
+                        Text("app_shell_reports_submitting")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                     .accessibilityIdentifier("report_submitting_indicator")
                 }
 
-                Button("本部へ送信", action: onSubmitted)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-                    .disabled(state.isSubmittingReport)
-                    .accessibilityIdentifier("report_draft_submit_button")
+                Button(action: onSubmitted) {
+                    Text("app_shell_reports_submit")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(state.isSubmittingReport)
+                .accessibilityIdentifier("report_draft_submit_button")
             }
             .padding(16)
         }
@@ -266,7 +296,7 @@ struct ReportDetailView: View {
 
     var body: some View {
         List {
-            Section("概要") {
+            Section("app_shell_report_detail_summary_section") {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(report.title)
                         .font(.headline)
@@ -281,11 +311,11 @@ struct ReportDetailView: View {
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("report_detail_summary")
-                    Text("\(report.targetLabel) / \(report.authorName)")
+                    Text(AppShellLocalization.targetAuthor(target: report.targetLabel, author: report.authorName))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if let timeLabel = report.timeLabel {
-                        Text(timeLabel)
+                        Text(AppTimestampFormatter.format(timeLabel))
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -294,7 +324,7 @@ struct ReportDetailView: View {
             }
 
             if let placeholder = trimmedText(report.detailPlaceholderMessage) {
-                Section("補足") {
+                Section("app_shell_report_detail_extra_section") {
                     Text(placeholder)
                         .foregroundStyle(.secondary)
                         .accessibilityIdentifier("report_detail_placeholder")
@@ -302,7 +332,7 @@ struct ReportDetailView: View {
             }
 
             Section {
-                Button("連絡スレッドを開く", action: onOpenThread)
+                Button("app_shell_report_detail_open_thread", action: onOpenThread)
                     .accessibilityIdentifier("report_detail_open_thread_button")
             }
         }

@@ -10,6 +10,11 @@ final class SampleScenarioTests: XCTestCase {
         app.launch()
     }
 
+    override func tearDownWithError() throws {
+        app.terminate()
+        try super.tearDownWithError()
+    }
+
     func testFullOperationFlow() throws {
         waitFor(element("recording_ready_indicator"), timeout: 45)
         waitFor(element("app_shell_placement_name"), timeout: 5)
@@ -46,8 +51,9 @@ final class SampleScenarioTests: XCTestCase {
 
         instruction.tap()
         settle()
-        let openInstructionThread = app.buttons["スレッドを見る"]
+        let openInstructionThread = element("instruction_detail_open_thread_button")
         waitFor(openInstructionThread)
+        XCTAssertTrue(openInstructionThread.isHittable)
         openInstructionThread.tap()
         settle()
         waitFor(element("contact_thread_detail"))
@@ -92,13 +98,10 @@ final class SampleScenarioTests: XCTestCase {
         waitFor(highUrgency)
         highUrgency.tap()
         settle()
-        let imageToggle = app.switches["画像を添付"]
-        waitFor(imageToggle)
-        imageToggle.tap()
-        settle()
 
         let submitReport = element("report_draft_submit_button")
         waitFor(submitReport)
+        XCTAssertTrue(submitReport.isHittable)
         submitReport.tap()
         settle()
         waitFor(element("contact_thread_detail"))
@@ -147,6 +150,7 @@ final class SampleScenarioTests: XCTestCase {
     private func tapBack() {
         let backButton = app.navigationBars.buttons.firstMatch
         waitFor(backButton, timeout: 5)
+        XCTAssertTrue(backButton.isHittable)
         backButton.tap()
         settle()
     }
