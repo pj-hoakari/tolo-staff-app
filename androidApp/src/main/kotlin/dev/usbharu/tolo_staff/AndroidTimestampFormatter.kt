@@ -1,22 +1,19 @@
 package dev.usbharu.tolo_staff
 
-import java.time.Instant
-import java.time.OffsetDateTime
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+import kotlin.time.Instant
 
 internal object AndroidTimestampFormatter {
-    private val formatter = DateTimeFormatter.ofPattern("M/d HH:mm", Locale.JAPAN)
-
     fun format(rawValue: String?): String? {
         val raw = rawValue?.trim().orEmpty()
         if (raw.isEmpty()) return null
-        val instant = parseInstantOrNull(raw) ?: return raw
-        return formatter.format(instant.atZone(ZoneId.systemDefault()))
+        val instant = runCatching { Instant.parse(raw) }.getOrNull() ?: return raw
+        val formatter = SimpleDateFormat("M/d HH:mm", Locale.JAPAN).apply {
+            timeZone = TimeZone.getDefault()
+        }
+        return formatter.format(Date(instant.toEpochMilliseconds()))
     }
-
-    private fun parseInstantOrNull(raw: String): Instant? =
-        runCatching { Instant.parse(raw) }.getOrNull()
-            ?: runCatching { OffsetDateTime.parse(raw).toInstant() }.getOrNull()
 }
