@@ -17,6 +17,7 @@ import platform.CoreFoundation.kCFBooleanTrue
 import platform.CoreFoundation.kCFNumberIntType
 import platform.CoreFoundation.kCFTypeDictionaryKeyCallBacks
 import platform.CoreFoundation.kCFTypeDictionaryValueCallBacks
+import platform.Foundation.NSLock
 import platform.Security.SecItemCopyMatching
 import platform.Security.SecItemDelete
 import platform.Security.SecKeyCopyExternalRepresentation
@@ -25,7 +26,7 @@ import platform.Security.SecKeyCreateRandomKey
 import platform.Security.SecKeyCreateSignature
 import platform.Security.SecKeyRef
 import platform.Security.kSecAttrAccessible
-import platform.Security.kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+import platform.Security.kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 import platform.Security.kSecAttrApplicationTag
 import platform.Security.kSecAttrIsPermanent
 import platform.Security.kSecAttrKeyClass
@@ -49,8 +50,8 @@ internal class IosDpopKeyStore : DpopKeyStore {
     @Volatile
     private var cachedJwk: DpopJwk? = null
 
-    override fun publicJwk(): DpopJwk {
-        cachedJwk?.let { return it }
+    override fun publicJwk(): DpopJwk = withLock {
+        cachedJwk?.let { return@withLock it }
         val privateKey = ensurePrivateKey()
         try {
             val publicKey = SecKeyCopyPublicKey(privateKey)
@@ -62,7 +63,7 @@ internal class IosDpopKeyStore : DpopKeyStore {
                     val raw = external.toByteArray()
                     val jwk = parsePublicKey(raw)
                     cachedJwk = jwk
-                    return jwk
+                    jwk
                 } finally {
                     CFRelease(external)
                 }
@@ -74,7 +75,7 @@ internal class IosDpopKeyStore : DpopKeyStore {
         }
     }
 
-    override fun signJose(signingInput: ByteArray): ByteArray {
+    override fun signJose(signingInput: ByteArray): ByteArray = withLock {
         val privateKey = ensurePrivateKey()
         val data = signingInput.toCFData() ?: error("Failed to allocate DPoP signing input")
         try {
@@ -85,7 +86,7 @@ internal class IosDpopKeyStore : DpopKeyStore {
                 null,
             ) ?: error("Failed to sign DPoP proof")
             try {
-                return ecdsaDerToJose(signature.toByteArray())
+                ecdsaDerToJose(signature.toByteArray())
             } finally {
                 CFRelease(signature)
             }
@@ -96,19 +97,30 @@ internal class IosDpopKeyStore : DpopKeyStore {
     }
 
     override fun reset() {
-        cachedJwk = null
-        val tagData = applicationTag.encodeToByteArray().toCFData() ?: return
-        try {
-            val query = newDictionary()
+        withLock {
+            cachedJwk = null
+            val tagData = applicationTag.encodeToByteArray().toCFData() ?: return@withLock
             try {
-                CFDictionarySetValue(query, kSecClass, kSecClassKey)
-                CFDictionarySetValue(query, kSecAttrApplicationTag, tagData)
-                SecItemDelete(query)
+                val query = newDictionary()
+                try {
+                    CFDictionarySetValue(query, kSecClass, kSecClassKey)
+                    CFDictionarySetValue(query, kSecAttrApplicationTag, tagData)
+                    SecItemDelete(query)
+                } finally {
+                    CFRelease(query)
+                }
             } finally {
-                CFRelease(query)
+                CFRelease(tagData)
             }
+        }
+    }
+
+    private inline fun <T> withLock(block: () -> T): T {
+        lock.lock()
+        try {
+            return block()
         } finally {
-            CFRelease(tagData)
+            lock.unlock()
         }
     }
 
@@ -156,7 +168,7 @@ internal class IosDpopKeyStore : DpopKeyStore {
             CFDictionarySetValue(
                 privateAttrs,
                 kSecAttrAccessible,
-                kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+                kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
             )
             CFDictionarySetValue(attrs, kSecAttrKeyType, kSecAttrKeyTypeECSECPrimeRandom)
             memScoped {
@@ -169,7 +181,11 @@ internal class IosDpopKeyStore : DpopKeyStore {
                 }
             }
             CFDictionarySetValue(attrs, kSecPrivateKeyAttrs, privateAttrs)
-            return SecKeyCreateRandomKey(attrs, null)
+            val created = SecKeyCreateRandomKey(attrs, null)
+            if (created != null) {
+                cachedJwk = null
+            }
+            return created
         } finally {
             CFRelease(attrs)
             CFRelease(privateAttrs)
@@ -199,10 +215,9 @@ internal class IosDpopKeyStore : DpopKeyStore {
                 x = raw.copyOfRange(0, 32)
                 y = raw.copyOfRange(32, 64)
             }
-            raw.size == 65 -> {
-                x = raw.copyOfRange(1, 33)
-                y = raw.copyOfRange(33, 65)
-            }
+            raw.size == 65 -> error(
+                "Unexpected uncompressed DPoP public key prefix: ${raw[0].toInt() and 0xFF}"
+            )
             else -> error("Unexpected DPoP public key length: ${raw.size}")
         }
         return DpopJwk(
@@ -212,6 +227,7 @@ internal class IosDpopKeyStore : DpopKeyStore {
     }
 
     private companion object {
+        val lock = NSLock()
         const val applicationTag = "dev.usbharu.tolostaff.dpop.key"
         const val KEY_SIZE_BITS = 256
     }

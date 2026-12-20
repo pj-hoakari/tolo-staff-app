@@ -6,7 +6,6 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.time.Clock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -54,8 +53,13 @@ interface DpopKeyStore {
      */
     fun reset()
 
-    fun proof(method: String, url: String, accessToken: String? = null): String =
-        DpopProofFactory(this).proof(method, url, accessToken)
+    fun proof(
+        method: String,
+        url: String,
+        accessToken: String? = null,
+        nonce: String? = null,
+    ): String =
+        DpopProofFactory(this).proof(method, url, accessToken, nonce)
 }
 
 expect fun createDpopKeyStore(): DpopKeyStore
@@ -69,6 +73,7 @@ class DpopProofFactory(
         method: String,
         url: String,
         accessToken: String? = null,
+        nonce: String? = null,
     ): String {
         val htm = method.trim().uppercase()
         require(htm.isNotEmpty()) { "DPoP htm must not be blank" }
@@ -83,6 +88,9 @@ class DpopProofFactory(
             put("htm", htm)
             put("htu", htu)
             put("iat", nowEpochSeconds())
+            if (!nonce.isNullOrBlank()) {
+                put("nonce", nonce)
+            }
             if (accessToken != null) {
                 put("ath", base64UrlNoPadding(sha256(accessToken.encodeToByteArray())))
             }
@@ -285,6 +293,3 @@ internal fun sha256(message: ByteArray): ByteArray {
 }
 
 private fun Int.rotateRight(bits: Int): Int = (this ushr bits) or (this shl (32 - bits))
-
-internal fun JsonObject.stringOrNull(key: String): String? =
-    (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

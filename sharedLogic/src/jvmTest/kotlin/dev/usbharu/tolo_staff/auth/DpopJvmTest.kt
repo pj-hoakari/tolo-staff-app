@@ -86,6 +86,22 @@ class DpopJvmTest {
     }
 
     @Test
+    fun `includes the nonce claim when supplied to the store proof helper`() {
+        val keyStore = createDpopKeyStore().apply { reset() }
+        try {
+            val proof = keyStore.proof(
+                method = "POST",
+                url = "https://issuer.example/oauth2/token",
+                nonce = "jvm-nonce",
+            )
+            val payload = Json.parseToJsonElement(decode(proof.split(".")[1])).jsonObject
+            assertEquals("jvm-nonce", payload["nonce"]?.jsonPrimitive?.content)
+        } finally {
+            keyStore.reset()
+        }
+    }
+
+    @Test
     fun `omits ath and randomizes jti without an access token`() {
         val keyStore = createDpopKeyStore().apply { reset() }
         try {

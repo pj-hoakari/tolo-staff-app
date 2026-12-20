@@ -1,7 +1,9 @@
 package dev.usbharu.tolo_staff.auth
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.security.keystore.StrongBoxUnavailableException
 import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -17,8 +19,7 @@ internal class AndroidDpopKeyStore : DpopKeyStore {
     @Volatile
     private var cachedJwk: DpopJwk? = null
 
-    @Synchronized
-    override fun publicJwk(): DpopJwk {
+    override fun publicJwk(): DpopJwk = synchronized(LOCK) {
         cachedJwk?.let { return it }
         val (_, certificate) = loadOrCreateKey()
         val publicKey = certificate.publicKey as ECPublicKey
@@ -30,8 +31,7 @@ internal class AndroidDpopKeyStore : DpopKeyStore {
         return jwk
     }
 
-    @Synchronized
-    override fun signJose(signingInput: ByteArray): ByteArray {
+    override fun signJose(signingInput: ByteArray): ByteArray = synchronized(LOCK) {
         val (privateKey, _) = loadOrCreateKey()
         val signature = Signature.getInstance("SHA256withECDSA")
         signature.initSign(privateKey)
@@ -39,17 +39,18 @@ internal class AndroidDpopKeyStore : DpopKeyStore {
         return ecdsaDerToJose(signature.sign())
     }
 
-    @Synchronized
     override fun reset() {
-        try {
-            val store = keyStore()
-            if (store.containsAlias(KEY_ALIAS)) {
-                store.deleteEntry(KEY_ALIAS)
+        synchronized(LOCK) {
+            try {
+                val store = keyStore()
+                if (store.containsAlias(KEY_ALIAS)) {
+                    store.deleteEntry(KEY_ALIAS)
+                }
+            } catch (_: Throwable) {
+                // The keystore may be unavailable in host tests; clearing the cache is best effort.
             }
-        } catch (_: Throwable) {
-            // The keystore may be unavailable in host tests; clearing the cache is best effort.
+            cachedJwk = null
         }
-        cachedJwk = null
     }
 
     private fun keyStore(): KeyStore =
@@ -57,36 +58,60 @@ internal class AndroidDpopKeyStore : DpopKeyStore {
 
     private fun loadOrCreateKey(): Pair<PrivateKey, Certificate> {
         val store = keyStore()
+        var generationFailure: Throwable? = null
         if (!store.containsAlias(KEY_ALIAS) || store.getKey(KEY_ALIAS, null) == null) {
             try {
                 generateKey()
-            } catch (_: Throwable) {
+            } catch (error: Throwable) {
                 // A concurrent generator may have created the entry; re-read below.
+                generationFailure = error
             }
         }
         val privateKey = store.getKey(KEY_ALIAS, null) as? PrivateKey
-            ?: error("AndroidKeyStore DPoP private key is unavailable")
+            ?: throw IllegalStateException(
+                "AndroidKeyStore DPoP private key is unavailable",
+                generationFailure,
+            )
         val certificate = store.getCertificate(KEY_ALIAS)
-            ?: error("AndroidKeyStore DPoP certificate is unavailable")
+            ?: throw IllegalStateException(
+                "AndroidKeyStore DPoP certificate is unavailable",
+                generationFailure,
+            )
         return privateKey to certificate
     }
 
     private fun generateKey() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                generateKey(useStrongBox = true)
+                return
+            } catch (_: StrongBoxUnavailableException) {
+                // Fall back to the standard TEE-backed key store below.
+            } catch (_: Throwable) {
+                // StrongBox is best effort; fall back to the standard TEE-backed key store.
+            }
+        }
+        generateKey(useStrongBox = false)
+    }
+
+    private fun generateKey(useStrongBox: Boolean) {
+        val builder = KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_SIGN,
+        )
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(false)
+        if (useStrongBox) {
+            builder.setIsStrongBoxBacked(true)
+        }
         val generator = KeyPairGenerator.getInstance(
             KeyProperties.KEY_ALGORITHM_EC,
             ANDROID_KEYSTORE,
         )
-        generator.initialize(
-            KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_SIGN,
-            )
-                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256)
-                .setUserAuthenticationRequired(false)
-                .build()
-        )
+        generator.initialize(builder.build())
         generator.generateKeyPair()
+        cachedJwk = null
     }
 
     private fun BigInteger.toFixedLengthBytes(size: Int): ByteArray {
@@ -101,6 +126,7 @@ internal class AndroidDpopKeyStore : DpopKeyStore {
     }
 
     private companion object {
+        val LOCK = Any()
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "tolo_staff_dpop_key"
         const val COORDINATE_SIZE = 32
