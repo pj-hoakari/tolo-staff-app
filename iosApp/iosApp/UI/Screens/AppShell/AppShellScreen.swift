@@ -54,6 +54,7 @@ struct AppShellScreen: View {
 
 struct AppShellContentView: View {
     let state: AppShellUiState
+    @State private var selectedTab: AppTab = .home
     var onLogout: () -> Void = {}
     var onChangeTenant: () -> Void = {}
     var onTabSelected: (AppTab) -> Void = { _ in }
@@ -85,6 +86,16 @@ struct AppShellContentView: View {
 
     var body: some View {
         tabContainer
+            .onChange(of: state.selectedTab, initial: true) { _, newTab in
+                if selectedTab != newTab {
+                    selectedTab = newTab
+                }
+            }
+            .onChange(of: selectedTab) { _, newTab in
+                if newTab != state.selectedTab {
+                    onTabSelected(newTab)
+                }
+            }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if let errorMessage = state.errorMessage?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -101,7 +112,7 @@ struct AppShellContentView: View {
             }
     }
 
-    private var displayedSelectedTab: AppTab { state.displayedSelectedTab }
+    private var displayedSelectedTab: AppTab { selectedTab }
 
     @ViewBuilder
     private var tabContainer: some View {
@@ -143,12 +154,7 @@ struct AppShellContentView: View {
     }
 
     private var tabs: some View {
-        TabView(
-            selection: Binding(
-                get: { displayedSelectedTab },
-                set: { onTabSelected($0) }
-            )
-        ) {
+        TabView(selection: $selectedTab) {
             Tab("app_shell_tab_home", systemImage: "house.fill", value: AppTab.home) {
                 NavigationStack {
                     HomeTabContentView(

@@ -198,6 +198,8 @@ struct ContactThreadDetailView: View {
     let onDraftChanged: (String) -> Void
     let onSendClicked: () -> Void
 
+    @State private var draftMessage: String = ""
+
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
@@ -234,13 +236,25 @@ struct ContactThreadDetailView: View {
             HStack {
                 TextField(
                     "メッセージ",
-                    text: Binding(
-                        get: { thread.draftMessage },
-                        set: onDraftChanged
-                    ),
+                    text: $draftMessage,
                     axis: .vertical
                 )
                 .lineLimit(1 ... 4)
+                .onChange(of: thread.id, initial: true) { _, _ in
+                    if draftMessage != thread.draftMessage {
+                        draftMessage = thread.draftMessage
+                    }
+                }
+                .onChange(of: thread.draftMessage) { _, newValue in
+                    if draftMessage != newValue {
+                        draftMessage = newValue
+                    }
+                }
+                .onChange(of: draftMessage) { _, newValue in
+                    if newValue != thread.draftMessage {
+                        onDraftChanged(newValue)
+                    }
+                }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .background(

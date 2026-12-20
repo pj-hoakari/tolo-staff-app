@@ -21,6 +21,11 @@ struct ReportsTabRootView: View {
     var onBack: () -> Void = {}
     var onLogout: () -> Void = {}
 
+    @State private var draftComment: String = ""
+    @State private var draftUrgencyLabel: String = "通常"
+    @State private var draftIncludesImage: Bool = false
+    @State private var draftIncludesLocation: Bool = false
+
     var body: some View {
         NavigationStack(path: navigationPath) {
             reportTypeSelection
@@ -189,22 +194,26 @@ struct ReportsTabRootView: View {
                     .font(.headline)
                 TextField(
                     "現場の状況を入力",
-                    text: Binding(
-                        get: { state.draft.comment },
-                        set: onCommentChanged
-                    ),
+                    text: $draftComment,
                     axis: .vertical
                 )
                 .textFieldStyle(.roundedBorder)
+                .onChange(of: state.draft.comment, initial: true) { _, newValue in
+                    if draftComment != newValue {
+                        draftComment = newValue
+                    }
+                }
+                .onChange(of: draftComment) { _, newValue in
+                    if newValue != state.draft.comment {
+                        onCommentChanged(newValue)
+                    }
+                }
 
                 Text("緊急度")
                     .font(.headline)
                 Picker(
                     "緊急度",
-                    selection: Binding(
-                        get: { state.draft.urgencyLabel },
-                        set: onUrgencySelected
-                    )
+                    selection: $draftUrgencyLabel
                 ) {
                     Text("低").tag("低")
                     Text("通常").tag("通常")
@@ -212,15 +221,39 @@ struct ReportsTabRootView: View {
                     Text("緊急").tag("緊急")
                 }
                 .pickerStyle(.segmented)
+                .onChange(of: state.draft.urgencyLabel, initial: true) { _, newValue in
+                    if draftUrgencyLabel != newValue {
+                        draftUrgencyLabel = newValue
+                    }
+                }
+                .onChange(of: draftUrgencyLabel) { _, newValue in
+                    if newValue != state.draft.urgencyLabel {
+                        onUrgencySelected(newValue)
+                    }
+                }
 
-                Toggle("画像を添付", isOn: Binding(
-                    get: { state.draft.includesImage },
-                    set: onImageToggleChanged
-                ))
-                Toggle("位置情報を添付", isOn: Binding(
-                    get: { state.draft.includesLocation },
-                    set: onLocationToggleChanged
-                ))
+                Toggle("画像を添付", isOn: $draftIncludesImage)
+                    .onChange(of: state.draft.includesImage, initial: true) { _, newValue in
+                        if draftIncludesImage != newValue {
+                            draftIncludesImage = newValue
+                        }
+                    }
+                    .onChange(of: draftIncludesImage) { _, newValue in
+                        if newValue != state.draft.includesImage {
+                            onImageToggleChanged(newValue)
+                        }
+                    }
+                Toggle("位置情報を添付", isOn: $draftIncludesLocation)
+                    .onChange(of: state.draft.includesLocation, initial: true) { _, newValue in
+                        if draftIncludesLocation != newValue {
+                            draftIncludesLocation = newValue
+                        }
+                    }
+                    .onChange(of: draftIncludesLocation) { _, newValue in
+                        if newValue != state.draft.includesLocation {
+                            onLocationToggleChanged(newValue)
+                        }
+                    }
 
                 if let errorMessage = trimmedText(state.reportSubmitErrorMessage) {
                     Text(errorMessage)
