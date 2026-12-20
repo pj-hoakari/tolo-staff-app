@@ -30,6 +30,11 @@ data class PagedResult<T>(
     val nextPageToken: String? = null,
 )
 
+data class StaffOperationsSnapshot(
+    val staff: List<OperationStaff>,
+    val messages: List<StaffMessage>,
+)
+
 open class GrpcOperationsPollingRemoteDataSource(
     private val grpcClient: ConnectCommunicationClient,
     private val session: OperationsSession,
@@ -80,8 +85,9 @@ open class GrpcOperationsPollingRemoteDataSource(
             .also { logger.debug { "Fetched assignments via Connect: count=${it.size}" } }
 
     override suspend fun listInstructions(): List<OperationInstruction> {
-        val staffNames = listStaff().associate { it.staffId to it.name }
-        return fetchStaffMessages()
+        val snapshot = fetchStaffSnapshot()
+        val staffNames = snapshot.staff.associate { it.staffId to it.name }
+        return snapshot.messages
             .mapNotNull { message ->
                 message.toOperationInstructionOrNull(staffIds = emptyList(), staffNames = staffNames)
             }
@@ -89,8 +95,9 @@ open class GrpcOperationsPollingRemoteDataSource(
     }
 
     override suspend fun listRelevantInstructions(staffId: String): List<OperationInstruction> {
-        val staffNames = listStaff().associate { it.staffId to it.name }
-        return fetchStaffMessages()
+        val snapshot = fetchStaffSnapshot()
+        val staffNames = snapshot.staff.associate { it.staffId to it.name }
+        return snapshot.messages
             .mapNotNull { message ->
                 message.toOperationInstructionOrNull(staffIds = listOf(staffId), staffNames = staffNames)
             }
@@ -111,14 +118,23 @@ open class GrpcOperationsPollingRemoteDataSource(
     }
 
     override suspend fun listMessages(): List<OperationMessage> {
-        val staffNames = listStaff().associate { it.staffId to it.name }
-        return fetchStaffMessages()
-            .map { message -> message.toOperationMessage(staffNames) }
+        val snapshot = fetchStaffSnapshot()
+        return snapshot.toOperationMessages()
             .also { logger.debug { "Fetched staff messages via Connect: count=${it.size}" } }
     }
 
     override suspend fun listThreadMessages(threadId: String): List<OperationMessage> =
-        listMessages().filter { it.threadId == threadId }
+        fetchStaffSnapshot().toOperationMessages().filter { it.threadId == threadId }
+
+    /**
+     * Fetches the staff list and staff messages once so callers can refresh
+     * instructions, threads and thread messages without repeating RPCs.
+     */
+    open suspend fun fetchStaffSnapshot(): StaffOperationsSnapshot =
+        StaffOperationsSnapshot(
+            staff = listStaff(),
+            messages = fetchStaffMessages(),
+        )
 
     open suspend fun listAssignmentsPage(
         pageSize: Int = DEFAULT_PAGE_SIZE,
@@ -204,6 +220,11 @@ open class GrpcOperationsPollingRemoteDataSource(
     private companion object {
         const val DEFAULT_PAGE_SIZE = 100
     }
+}
+
+private fun StaffOperationsSnapshot.toOperationMessages(): List<OperationMessage> {
+    val staffNames = staff.associate { it.staffId to it.name }
+    return messages.map { message -> message.toOperationMessage(staffNames) }
 }
 
 internal fun Reassignment.toOperationAssignment(): OperationAssignment = OperationAssignment(
@@ -439,9 +460,13 @@ internal fun buildStaffThread(messages: List<StaffMessage>): OperationThread {
     )
 }
 
-internal fun Timestamp?.toIsoString(): String = this
-    ?.let { Instant.fromEpochSeconds(it.seconds, it.nanos).toString() }
-    .orEmpty()
+internal fun Timestamp?.toIsoString(): String {
+    val timestamp = this ?: return ""
+    if (timestamp.seconds == 0L && timestamp.nanos == 0) {
+        return ""
+    }
+    return Instant.fromEpochSeconds(timestamp.seconds, timestamp.nanos).toString()
+}
 
 private const val REASON_GET_PUBLISHED_GRAPH = "graph.getPublishedGraph"
 private const val DEFAULT_INSTRUCTION_TITLE = "本部からの連絡"

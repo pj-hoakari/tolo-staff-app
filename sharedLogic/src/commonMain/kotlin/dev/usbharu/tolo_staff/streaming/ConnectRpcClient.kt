@@ -6,6 +6,7 @@ import io.ktor.client.call.body
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -73,9 +74,15 @@ internal class ConnectRpcClient(
     ) : this({ gatewayUrl }, metadataProvider, timeout, httpClient, dpopProofProvider)
 
     private val logger = AppLogger.withTag("ConnectRpcClient")
+    private var lastDpopToken: String? = null
+    private var lastDpopBoundJwt: Boolean = false
 
     internal fun withMetadataProvider(metadataProvider: GrpcMetadataProvider): ConnectRpcClient =
         ConnectRpcClient(gatewayUrlProvider, metadataProvider, timeout, httpClient, dpopProofProvider)
+
+    fun close() {
+        httpClient.close()
+    }
 
     @OptIn(InternalRpcApi::class, ExperimentalRpcApi::class)
     suspend fun <Req : Any, Res : Any> unary(
@@ -94,7 +101,7 @@ internal class ConnectRpcClient(
         val metadata = metadataProvider.metadata()
         val dpopProof = dpopProofProvider?.let { provider ->
             val accessToken = bearerToken(metadata)
-            if (accessToken != null && isDpopBoundJwt(accessToken)) {
+            if (accessToken != null && isDpopBoundJwtCached(accessToken)) {
                 provider.proof("POST", url, accessToken)
             } else {
                 null
@@ -112,20 +119,21 @@ internal class ConnectRpcClient(
         }
 
         if (!response.status.isSuccess()) {
-            val body = try {
-                response.bodyAsText()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Throwable) {
-                ""
-            }
+            val body = readBodySafely(response)
             val error = parseErrorBody(body)
-            val code = error?.code?.takeIf(String::isNotBlank) ?: UNKNOWN_CODE
-            val message = error?.message?.takeIf(String::isNotBlank)
-                ?: body.takeIf(String::isNotBlank)
+            val isJsonError = error != null
+            val code = error?.code?.takeIf(String::isNotBlank)
+                ?: if (isJsonError) UNKNOWN_CODE else codeForHttpStatus(response.status.value) ?: UNKNOWN_CODE
+            val rawErrorMessage = error?.message?.takeIf(String::isNotBlank)
+            val message = rawErrorMessage
+                ?: (if (isJsonError) null else nonJsonErrorMessage(body))
                 ?: "Connect RPC failed with HTTP ${response.status.value}"
+            val loggedMessage = (rawErrorMessage ?: body)
+                .trim()
+                .replace(WHITESPACE_REGEX, " ")
+                .take(MAX_LOG_MESSAGE_CHARS)
             logger.warn {
-                "Connect RPC failed: service=$serviceFullName, method=$methodName, httpStatus=${response.status.value}, code=$code"
+                "Connect RPC failed: service=$serviceFullName, method=$methodName, httpStatus=${response.status.value}, code=$code, message=${loggedMessage.ifBlank { "<empty>" }}"
             }
             throw ConnectRpcException(
                 code = code,
@@ -134,9 +142,34 @@ internal class ConnectRpcClient(
             )
         }
 
+        val contentTypeHeader = response.headers[HttpHeaders.ContentType]
+        val responseContentType = contentTypeHeader?.let { value ->
+            runCatching { ContentType.parse(value) }.getOrNull()
+        }
+        if (
+            responseContentType == null ||
+            !responseContentType.contentType.equals(PROTO_CONTENT_TYPE.contentType, ignoreCase = true) ||
+            !responseContentType.contentSubtype.equals(PROTO_CONTENT_TYPE.contentSubtype, ignoreCase = true)
+        ) {
+            val bodyPreview = readBodySafely(response)
+                .trim()
+                .replace(WHITESPACE_REGEX, " ")
+                .take(MAX_LOG_MESSAGE_CHARS)
+            logger.warn {
+                "Connect RPC returned unexpected content type: service=$serviceFullName, method=$methodName, httpStatus=${response.status.value}, contentType=${contentTypeHeader?.take(MAX_MESSAGE_CHARS) ?: "<missing>"}, body=${bodyPreview.ifBlank { "<empty>" }}"
+            }
+            throw ConnectRpcException(
+                code = INTERNAL_CODE,
+                message = "Unexpected response content type: ${contentTypeHeader?.take(MAX_MESSAGE_CHARS) ?: "<missing>"}",
+                httpStatus = response.status.value,
+            )
+        }
+
         val responseBytes = response.body<ByteArray>()
         return try {
             responseMarshaller.decode(Buffer().apply { write(responseBytes) }, null)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (failure: Throwable) {
             throw ConnectRpcException(
                 code = INTERNAL_CODE,
@@ -147,8 +180,40 @@ internal class ConnectRpcClient(
         }
     }
 
+    private suspend fun readBodySafely(response: HttpResponse): String = try {
+        response.bodyAsText()
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Throwable) {
+        ""
+    }
+
     private fun parseErrorBody(body: String): ConnectErrorBody? =
         runCatching { JSON.decodeFromString<ConnectErrorBody>(body) }.getOrNull()
+
+    private fun codeForHttpStatus(status: Int): String? = when (status) {
+        401 -> "unauthenticated"
+        403 -> "permission_denied"
+        404 -> "unimplemented"
+        408 -> "deadline_exceeded"
+        429, 502, 503, 504 -> "unavailable"
+        else -> null
+    }
+
+    private fun nonJsonErrorMessage(body: String): String? {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return null
+        val lower = trimmed.lowercase()
+        if (
+            lower.startsWith("<") ||
+            lower.contains("<html") ||
+            lower.contains("<!doctype") ||
+            lower.contains("<body")
+        ) {
+            return null
+        }
+        return trimmed.replace(WHITESPACE_REGEX, " ").take(MAX_MESSAGE_CHARS)
+    }
 
     @Serializable
     private data class ConnectErrorBody(
@@ -164,6 +229,16 @@ internal class ConnectRpcClient(
             ?: return null
         if (!authorization.startsWith("Bearer ", ignoreCase = true)) return null
         return authorization.substring("Bearer ".length).trim().takeIf(String::isNotEmpty)
+    }
+
+    private fun isDpopBoundJwtCached(token: String): Boolean {
+        if (token == lastDpopToken) {
+            return lastDpopBoundJwt
+        }
+        val bound = isDpopBoundJwt(token)
+        lastDpopToken = token
+        lastDpopBoundJwt = bound
+        return bound
     }
 
     @OptIn(ExperimentalEncodingApi::class)
@@ -191,6 +266,9 @@ internal class ConnectRpcClient(
         const val DPOP_HEADER = "DPoP"
         const val UNKNOWN_CODE = "unknown"
         const val INTERNAL_CODE = "internal"
+        const val MAX_MESSAGE_CHARS = 256
+        const val MAX_LOG_MESSAGE_CHARS = 512
+        val WHITESPACE_REGEX = Regex("\\s+")
         val JSON = Json { ignoreUnknownKeys = true }
     }
 }

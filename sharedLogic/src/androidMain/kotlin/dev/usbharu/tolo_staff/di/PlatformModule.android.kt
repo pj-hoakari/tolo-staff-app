@@ -6,7 +6,6 @@ import dev.usbharu.tolo_staff.streaming.GrpcMetadataProvider
 import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryFeed
-import dev.usbharu.tolo_staff.streaming.RealtimeDeliveryRepository
 import dev.usbharu.tolo_staff.streaming.RealtimeFeedEvent
 import dev.usbharu.tolo_staff.streaming.RealtimeOperationsChangeNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -16,11 +15,16 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.shareIn
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.module
+
+private val operationsStreamingScopeQualifier = named("operationsStreamingScope")
 
 actual fun platformModule(): Module = module {
     includes(grpcOperationsModule(changeNotifier = { RealtimeOperationsChangeNotifier(get<SharedFlow<RealtimeFeedEvent>>()) }))
-    single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    single<CoroutineScope>(operationsStreamingScopeQualifier) {
+        CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    }
     single<SharedFlow<RealtimeFeedEvent>> {
         val eventClient = get<ConnectClients>().event
         RealtimeDeliveryFeed(
@@ -37,7 +41,10 @@ actual fun platformModule(): Module = module {
                     }
                 ).deliveryCoordinationService
             },
-        ).events().shareIn(get(), SharingStarted.Eagerly)
+        ).events().shareIn(
+            scope = get<CoroutineScope>(operationsStreamingScopeQualifier),
+            started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000),
+            replay = 1,
+        )
     }
-    single { RealtimeDeliveryRepository(events = get<SharedFlow<RealtimeFeedEvent>>(), scope = get()) }
 }

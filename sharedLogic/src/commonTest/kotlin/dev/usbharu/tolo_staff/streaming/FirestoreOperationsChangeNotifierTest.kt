@@ -2,8 +2,11 @@ package dev.usbharu.tolo_staff.streaming
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -82,6 +85,33 @@ class FirestoreOperationsChangeNotifierTest {
         runCurrent()
 
         assertEquals(listOf("delivery-1", "delivery-1"), received.map { it.entityId })
+        collector.cancel()
+    }
+
+    @Test
+    fun `concurrent updates emit unique monotonic versions`() = runTest {
+        val notifier = FirestoreOperationsChangeNotifier()
+        val received = mutableListOf<OperationsChangeHead>()
+        val collector = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            notifier.observeGlobal().collect { received += it }
+        }
+
+        coroutineScope {
+            repeat(4) { worker ->
+                launch(Dispatchers.Default) {
+                    repeat(50) { index ->
+                        notifier.onLatestDeliveryId("delivery-$worker-$index")
+                    }
+                }
+            }
+        }
+        runCurrent()
+
+        assertTrue(received.isNotEmpty())
+        val versions = received.map { it.version }
+        assertEquals(versions.size, versions.distinct().size)
+        assertTrue(versions.zipWithNext().all { (a, b) -> a < b })
+        assertEquals(received.size, received.map { it.entityId }.distinct().size)
         collector.cancel()
     }
 }

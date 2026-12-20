@@ -2,7 +2,7 @@
 
 package dev.usbharu.tolo_staff.streaming
 
-import dev.usbharu.tolo_staff.logging.AppLogger
+import io.ktor.client.HttpClient
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
@@ -29,11 +29,13 @@ open class ConnectCommunicationClient private constructor(
         metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
         timeout: Duration = DEFAULT_TIMEOUT,
         dpopProofProvider: GrpcDpopProofProvider? = null,
+        httpClient: HttpClient? = null,
     ) : this(
         ConnectRpcClient(
             gatewayUrlProvider = gatewayUrlProvider,
             metadataProvider = metadataProvider,
             timeout = timeout,
+            httpClient = httpClient ?: createConnectHttpClient(timeout.inWholeMilliseconds),
             dpopProofProvider = dpopProofProvider,
         )
     )
@@ -43,21 +45,40 @@ open class ConnectCommunicationClient private constructor(
         metadataProvider: GrpcMetadataProvider = NoOpGrpcMetadataProvider,
         timeout: Duration = DEFAULT_TIMEOUT,
         dpopProofProvider: GrpcDpopProofProvider? = null,
-    ) : this({ gatewayUrl }, metadataProvider, timeout, dpopProofProvider)
-
-    private val logger = AppLogger.withTag("ConnectCommunicationClient")
+        httpClient: HttpClient? = null,
+    ) : this({ gatewayUrl }, metadataProvider, timeout, dpopProofProvider, httpClient)
 
     fun withMetadataProvider(metadataProvider: GrpcMetadataProvider): ConnectCommunicationClient =
         ConnectCommunicationClient(rpc.withMetadataProvider(metadataProvider))
 
-    open val staffCommunicationService: StaffCommunicationService = ConnectStaffCommunicationService(rpc)
-    open val operationControlService: OperationControlService = ConnectOperationControlService(rpc)
-    open val deliveryCoordinationService: DeliveryCoordinationService = ConnectDeliveryCoordinationService(rpc)
-    open val digestService: DigestService = ConnectDigestService(rpc)
-    open val realtimeFetchService: RealtimeFetchService = ConnectRealtimeFetchService(rpc)
-    open val tenantService: TenantService = ConnectTenantService(rpc)
-    open val relationAdminService: RelationAdminService = ConnectRelationAdminService(rpc)
-    open val graphAuthoringService: GraphAuthoringService = ConnectGraphAuthoringService(rpc)
+    open val staffCommunicationService: StaffCommunicationService by lazy {
+        ConnectStaffCommunicationService(rpc)
+    }
+    open val operationControlService: OperationControlService by lazy {
+        ConnectOperationControlService(rpc)
+    }
+    open val deliveryCoordinationService: DeliveryCoordinationService by lazy {
+        ConnectDeliveryCoordinationService(rpc)
+    }
+    open val digestService: DigestService by lazy {
+        ConnectDigestService(rpc)
+    }
+    open val realtimeFetchService: RealtimeFetchService by lazy {
+        ConnectRealtimeFetchService(rpc)
+    }
+    open val tenantService: TenantService by lazy {
+        ConnectTenantService(rpc)
+    }
+    open val relationAdminService: RelationAdminService by lazy {
+        ConnectRelationAdminService(rpc)
+    }
+    open val graphAuthoringService: GraphAuthoringService by lazy {
+        ConnectGraphAuthoringService(rpc)
+    }
+
+    fun close() {
+        rpc.close()
+    }
 
     private companion object {
         val DEFAULT_TIMEOUT = 30.seconds

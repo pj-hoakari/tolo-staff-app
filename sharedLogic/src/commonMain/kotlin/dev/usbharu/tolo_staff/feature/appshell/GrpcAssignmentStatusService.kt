@@ -18,11 +18,8 @@ class GrpcAssignmentStatusService(
     override suspend fun updateStatus(assignId: String, status: OperationAssignmentStatus) {
         logger.trace { "updateStatus started: assignId=$assignId, status=$status" }
         val scope = session.current
-        if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
-            logger.warn {
-                "Skipping assignment status update because the operations session is not bound: assignId=$assignId"
-            }
-            return
+        require(scope.eventId.isNotBlank() && scope.tenantId.isNotBlank()) {
+            "Cannot update assignment status because the operations session is not bound: assignId=$assignId"
         }
         val service = grpcClient.operationControlService
         when (status) {

@@ -1,12 +1,25 @@
+@file:OptIn(ExperimentalRpcApi::class, InternalRpcApi::class)
+
 package dev.usbharu.tolo_staff.streaming
 
 import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.readByteArray
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
+import kotlinx.rpc.internal.utils.InternalRpcApi
 import tolo.graph.v1.GetPublishedGraphResponse
 import tolo.graph.v1.GraphDocument
 import tolo.graph.v1.GraphEdge
@@ -15,12 +28,18 @@ import tolo.graph.v1.invoke
 import tolo.kernel.v1.GraphAnchor
 import tolo.kernel.v1.invoke
 import tolo.operation.v1.Audience
+import tolo.operation.v1.ListReassignmentsResponse
+import tolo.operation.v1.ListReassignmentsResponseInternal
+import tolo.operation.v1.ListStaffMessagesResponse
+import tolo.operation.v1.ListStaffMessagesResponseInternal
 import tolo.operation.v1.Reassignment
 import tolo.operation.v1.ReassignmentStatus
 import tolo.operation.v1.ReportPriority
 import tolo.operation.v1.StaffMessage
 import tolo.operation.v1.StaffMessageKind
 import tolo.operation.v1.invoke
+import tolo.relation.v1.ListMembershipsResponse
+import tolo.relation.v1.ListMembershipsResponseInternal
 import tolo.relation.v1.Membership
 import tolo.relation.v1.Role
 import tolo.relation.v1.invoke
@@ -335,5 +354,84 @@ class GrpcOperationsPollingRemoteDataSourceTest {
         assertEquals("通路", points["edge-1"]?.description)
         assertEquals("連絡通路", points["edge-2"]?.name)
         assertEquals("graph.getPublishedGraph", points["node-a"]?.reason)
+    }
+
+    @Test
+    fun `zero timestamps format as empty strings`() {
+        assertEquals("", (null as Timestamp?).toIsoString())
+        assertEquals("", Timestamp { seconds = 0L; nanos = 0 }.toIsoString())
+        assertEquals(
+            Instant.fromEpochSeconds(1_750_324_800L).toString(),
+            Timestamp { seconds = 1_750_324_800L }.toIsoString(),
+        )
+    }
+
+    @Test
+    fun `staff snapshot fetches memberships and staff messages once`() = runTest {
+        val requestPaths = mutableListOf<String>()
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                val path = request.url.encodedPath
+                requestPaths += path
+                val bytes = when {
+                    path.endsWith("/ListMemberships") -> ListMembershipsResponseInternal.MARSHALLER
+                        .encode(ListMembershipsResponse {}, null)
+                        .readByteArray()
+
+                    path.endsWith("/ListReassignments") -> ListReassignmentsResponseInternal.MARSHALLER
+                        .encode(ListReassignmentsResponse {}, null)
+                        .readByteArray()
+
+                    path.endsWith("/ListStaffMessages") -> ListStaffMessagesResponseInternal.MARSHALLER
+                        .encode(
+                            ListStaffMessagesResponse {
+                                messages = listOf(
+                                    StaffMessage {
+                                        messageId = "message-1"
+                                        eventId = "event-1"
+                                        senderUserId = "tanaka"
+                                        audience = Audience.STAFF
+                                        body = "hello"
+                                        kind = StaffMessageKind.NORMAL
+                                        sentAt = Timestamp { seconds = 1_000L }
+                                    }
+                                )
+                            },
+                            null,
+                        )
+                        .readByteArray()
+
+                    else -> error("Unexpected request path: $path")
+                }
+                respond(
+                    content = ByteReadChannel(bytes),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val client = ConnectCommunicationClient(
+            gatewayUrl = "https://gateway.example",
+            httpClient = httpClient,
+        )
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = "token",
+            )
+        )
+        val remote = GrpcOperationsPollingRemoteDataSource(
+            grpcClient = client,
+            session = session,
+            tenantClient = client,
+        )
+
+        val snapshot = remote.fetchStaffSnapshot()
+
+        assertEquals(1, snapshot.messages.size)
+        assertEquals(1, requestPaths.count { it.endsWith("/ListMemberships") })
+        assertEquals(1, requestPaths.count { it.endsWith("/ListReassignments") })
+        assertEquals(2, requestPaths.count { it.endsWith("/ListStaffMessages") })
     }
 }

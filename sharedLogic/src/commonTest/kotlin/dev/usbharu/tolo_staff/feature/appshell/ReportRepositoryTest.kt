@@ -1,10 +1,24 @@
+@file:OptIn(ExperimentalRpcApi::class, InternalRpcApi::class)
+
 package dev.usbharu.tolo_staff.feature.appshell
 
 import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
+import dev.usbharu.tolo_staff.streaming.NoOpOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.OperationEntityType
 import dev.usbharu.tolo_staff.streaming.OperationsChangeHead
 import dev.usbharu.tolo_staff.streaming.OperationsChangeNotifier
+import dev.usbharu.tolo_staff.streaming.OperationsScope
+import dev.usbharu.tolo_staff.streaming.OperationsSession
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -13,9 +27,18 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.Buffer
+import kotlinx.io.readByteArray
+import kotlinx.io.write
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
+import kotlinx.rpc.internal.utils.InternalRpcApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import tolo.operation.v1.Audience
+import tolo.operation.v1.ListStaffMessagesRequestInternal
+import tolo.operation.v1.ListStaffMessagesResponse
+import tolo.operation.v1.ListStaffMessagesResponseInternal
 import tolo.operation.v1.ReportPriority
 import tolo.operation.v1.StaffMessage
 import tolo.operation.v1.StaffMessageKind
@@ -321,6 +344,60 @@ class ReportRepositoryTest {
         assertEquals(listOf("report-1", "report-3"), emissions.map { it.single().reportId })
         assertEquals(3, fetchCount)
         job.cancel()
+    }
+
+    @Test
+    fun `grpc report repository requests staff and both audiences`() = runTest {
+        val requestedAudiences = mutableListOf<Audience>()
+        val httpClient = HttpClient(
+            MockEngine { request ->
+                val decoded = ListStaffMessagesRequestInternal.MARSHALLER.decode(
+                    Buffer().apply { write(request.body.toByteArray()) },
+                    null,
+                )
+                requestedAudiences += decoded.audience
+                val reports = listOf(
+                    StaffMessage {
+                        messageId = "report-1"
+                        senderUserId = "tanaka"
+                        body = "混雑報告\n南口が混雑"
+                        kind = StaffMessageKind.REPORT
+                        priority = ReportPriority.HIGH
+                        sentAt = Timestamp { seconds = 1_000L }
+                    }
+                )
+                respond(
+                    content = ByteReadChannel(
+                        ListStaffMessagesResponseInternal.MARSHALLER
+                            .encode(ListStaffMessagesResponse { messages = reports }, null)
+                            .readByteArray()
+                    ),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "application/proto"),
+                )
+            },
+        )
+        val client = ConnectCommunicationClient(
+            gatewayUrl = "https://gateway.example",
+            httpClient = httpClient,
+        )
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = "token",
+            )
+        )
+        val repository = createGrpcReportRepository(
+            eventClient = client,
+            session = session,
+            changeNotifier = NoOpOperationsChangeNotifier(),
+        )
+
+        val reports = repository.listRelevantReports("tanaka")
+
+        assertEquals(listOf(Audience.STAFF, Audience.BOTH), requestedAudiences)
+        assertEquals(listOf("report-1"), reports.map { it.reportId })
     }
 }
 

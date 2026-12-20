@@ -34,7 +34,30 @@ class FirestoreTokenIssuerTest {
         assertEquals(emptyList(), realtime.requestedEventIds)
     }
 
-    private class FakeRealtime : RealtimeFetchService {
+    @Test
+    fun `rejects a blank custom token returned by the service`() = runTest {
+        val realtime = FakeRealtime(customToken = " ")
+
+        assertFailsWith<IllegalArgumentException> {
+            FirestoreTokenIssuer(realtime).issue("event-1")
+        }
+        assertEquals(listOf("event-1"), realtime.requestedEventIds)
+    }
+
+    @Test
+    fun `rejects a missing or past expiry returned by the service`() = runTest {
+        val realtime = FakeRealtime(expiresAtSeconds = 0L)
+
+        assertFailsWith<IllegalArgumentException> {
+            FirestoreTokenIssuer(realtime).issue("event-1")
+        }
+        assertEquals(listOf("event-1"), realtime.requestedEventIds)
+    }
+
+    private class FakeRealtime(
+        private val customToken: String = "custom-token",
+        private val expiresAtSeconds: Long = 1_800_000_000L,
+    ) : RealtimeFetchService {
         val requestedEventIds = mutableListOf<String>()
 
         override suspend fun fetchDeliveries(message: FetchDeliveriesRequest): FetchDeliveriesResponse =
@@ -43,9 +66,9 @@ class FirestoreTokenIssuerTest {
         override suspend fun issueFirestoreToken(message: IssueFirestoreTokenRequest): IssueFirestoreTokenResponse {
             requestedEventIds += message.eventId
             return IssueFirestoreTokenResponse {
-                firebaseCustomToken = "custom-token"
+                firebaseCustomToken = customToken
                 expiresAt = Timestamp {
-                    seconds = 1_800_000_000L
+                    seconds = expiresAtSeconds
                     nanos = 123
                 }
             }
