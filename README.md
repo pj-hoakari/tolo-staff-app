@@ -125,6 +125,12 @@ gateway / issuer / resource base を明示する場合は、それぞれ `tolo.s
 
 ```bash
 ./gradlew :sharedLogic:jvmTest :sharedLogic:testAndroidHostTest :sharedLogic:iosSimulatorArm64Test
-./gradlew :sharedUI:testAndroidHostTest
-./gradlew :androidApp:assembleDebug
+./gradlew :androidApp:testDebugUnitTest :androidApp:lintDebug :androidApp:assembleDebug
+xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:iosAppTests
 ```
+
+## モジュール構成
+
+- `androidApp/`: Android アプリ（Jetpack Compose UI）
+- `iosApp/`: iOS アプリ（SwiftUI）
+- `sharedLogic/`: 共通ビジネスロジック

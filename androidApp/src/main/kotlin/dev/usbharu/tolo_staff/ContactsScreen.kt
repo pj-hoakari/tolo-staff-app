@@ -98,7 +98,6 @@ internal fun ContactThreadListScreen(
 internal fun ContactTargetSelectionScreen(
     state: ContactsTabUiState,
     onTargetTypeSelected: (ContactTargetType) -> Unit,
-    onTargetSelected: (String) -> Unit,
     isLoading: Boolean = false,
 ) {
     val selectedTargets = remember(state.availableTargets, state.selectedTargetType) {
@@ -165,7 +164,7 @@ internal fun ContactTargetSelectionScreen(
             }
         } else {
             items(selectedTargets, key = { it.id }) { target ->
-                SectionCard(onClick = { onTargetSelected(target.id) }) {
+                SectionCard {
                     Text(target.displayName, fontWeight = FontWeight.SemiBold)
                     target.subtitle?.let {
                         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)

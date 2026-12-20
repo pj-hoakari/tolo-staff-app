@@ -270,12 +270,6 @@ internal class ToloStaffTestState(
             onReportUrgencySelected = {
                 state = state.copy(reportsTab = state.reportsTab.copy(draft = state.reportsTab.draft.copy(urgencyLabel = it)))
             },
-            onReportImageToggleChanged = {
-                state = state.copy(reportsTab = state.reportsTab.copy(draft = state.reportsTab.draft.copy(includesImage = it)))
-            },
-            onReportLocationToggleChanged = {
-                state = state.copy(reportsTab = state.reportsTab.copy(draft = state.reportsTab.draft.copy(includesLocation = it)))
-            },
             onReportSubmitted = {
                 state = state.copy(
                     selectedTab = AppTab.CONTACTS,
@@ -412,7 +406,6 @@ internal class ToloStaffTestState(
             onContactTargetTypeSelected = {
                 state = state.copy(contactsTab = state.contactsTab.copy(selectedTargetType = it))
             },
-            onContactTargetSelected = {},
             onContactDraftChanged = {
                 state = state.copy(
                     contactsTab = state.contactsTab.copy(

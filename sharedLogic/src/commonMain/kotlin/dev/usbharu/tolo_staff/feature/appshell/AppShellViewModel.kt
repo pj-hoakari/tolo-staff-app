@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.internal.SynchronizedObject
 import kotlinx.coroutines.internal.synchronized
 import kotlinx.coroutines.launch
-import org.koin.mp.KoinPlatform
 import kotlin.coroutines.CoroutineContext
 
 @OptIn(InternalCoroutinesApi::class)
@@ -41,7 +40,7 @@ class AppShellViewModel(
     private val currentStaffSession: CurrentStaffSession = AuthenticatedCurrentStaffSession(),
     private val reportRepository: ReportRepository = NoOpReportRepository(),
     private val assignmentStatusService: AssignmentStatusService = NoOpAssignmentStatusService(),
-    private val eventRepository: EventRepository = resolveEventRepository(),
+    private val eventRepository: EventRepository = NoOpEventRepository(),
     coroutineContext: CoroutineContext = Dispatchers.Default
 ) : StateEffectViewModel<AppShellUiState, Unit>(
     initialState = buildInitialAppShellUiState(
@@ -288,26 +287,6 @@ class AppShellViewModel(
             it.copy(
                 reportsTab = it.reportsTab.copy(
                     draft = it.reportsTab.draft.copy(urgencyLabel = label)
-                )
-            )
-        }
-    }
-
-    fun onReportImageToggleChanged(isEnabled: Boolean) {
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(
-                    draft = it.reportsTab.draft.copy(includesImage = isEnabled)
-                )
-            )
-        }
-    }
-
-    fun onReportLocationToggleChanged(isEnabled: Boolean) {
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(
-                    draft = it.reportsTab.draft.copy(includesLocation = isEnabled)
                 )
             )
         }
@@ -577,8 +556,6 @@ class AppShellViewModel(
             )
         }
     }
-
-    fun onContactTargetSelected(targetId: String) = Unit
 
     fun onContactDraftChanged(text: String) {
         updateState { state ->
@@ -998,9 +975,6 @@ class AppShellViewModel(
         const val REPORT_RELOAD_RETRY_BASE_DELAY_MILLIS = 1_000L
     }
 }
-
-private fun resolveEventRepository(): EventRepository =
-    KoinPlatform.getKoinOrNull()?.getOrNull<EventRepository>() ?: NoOpEventRepository()
 
 private val PlacementPhase.priority: Int
     get() = when (this) {

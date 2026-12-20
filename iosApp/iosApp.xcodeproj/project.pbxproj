@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		4C752CF1AE70B2C9D87C4687 /* SampleViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB5D137909EDF0D079A67484 /* SampleViewTests.swift */; };
-		8969D0F2B53D75C2F96B2A90 /* SnapshotTesting in Frameworks */ = {isa = PBXBuildFile; productRef = 8B442AEB8E7A585EC572267D /* SnapshotTesting */; };
 		A1D2592900DA1316BC96A97B /* SampleScenarioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51B008725EAF92AF2A9D7475 /* SampleScenarioTests.swift */; };
 		D1A000000000000000000001 /* AppAuth in Frameworks */ = {isa = PBXBuildFile; productRef = D1A000000000000000000003 /* AppAuth */; };
 		F1A000000000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = F1A000000000000000000021 /* FirebaseCore */; };
@@ -81,7 +80,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				8969D0F2B53D75C2F96B2A90 /* SnapshotTesting in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -169,7 +167,6 @@
 			);
 			name = iosAppTests;
 			packageProductDependencies = (
-				8B442AEB8E7A585EC572267D /* SnapshotTesting */,
 			);
 			productName = iosAppTests;
 			productReference = A1B02FCD6153D5B2F515CF70 /* iosAppTests.xctest */;
@@ -246,7 +243,6 @@
 			mainGroup = 4484A11BBF4050C2621392AC;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				167FA12C31B89F6BD8E0A58F /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */,
 				D1A000000000000000000002 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */,
 				F1A000000000000000000010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
@@ -363,6 +359,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.usbharu.tolostaff.ToloStaffUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TEST_TARGET_NAME = iosApp;
 				VALIDATE_PRODUCT = YES;
@@ -392,6 +389,7 @@
 					"@executable_path/Frameworks",
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -477,6 +475,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.usbharu.tolostaff.ToloStaffTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ToloStaff.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ToloStaff";
 				VALIDATE_PRODUCT = YES;
@@ -497,6 +496,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.usbharu.tolostaff.ToloStaffTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ToloStaff.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/ToloStaff";
 			};
@@ -574,6 +574,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = dev.usbharu.tolostaff.ToloStaffUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TEST_TARGET_NAME = iosApp;
 			};
@@ -601,6 +602,7 @@
 					"@executable_path/Frameworks",
 				);
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -648,14 +650,6 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		167FA12C31B89F6BD8E0A58F /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/pointfreeco/swift-snapshot-testing";
-			requirement = {
-				kind = exactVersion;
-				version = 1.19.2;
-			};
-		};
 		D1A000000000000000000002 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/openid/AppAuth-iOS.git";
@@ -675,11 +669,6 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		8B442AEB8E7A585EC572267D /* SnapshotTesting */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 167FA12C31B89F6BD8E0A58F /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
-			productName = SnapshotTesting;
-		};
 		D1A000000000000000000003 /* AppAuth */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D1A000000000000000000002 /* XCRemoteSwiftPackageReference "AppAuth-iOS" */;

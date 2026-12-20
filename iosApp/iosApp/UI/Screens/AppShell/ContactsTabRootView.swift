@@ -16,7 +16,6 @@ struct ContactsTabRootView: View {
     var onBackToList: () -> Void = {}
     var onNewThreadStarted: () -> Void = {}
     var onTargetTypeSelected: (ContactTargetType) -> Void = { _ in }
-    var onTargetSelected: (String) -> Void = { _ in }
     var onDraftChanged: (String) -> Void = { _ in }
     var onSendClicked: () -> Void = {}
     var onLogout: () -> Void = {}
@@ -49,8 +48,7 @@ struct ContactsTabRootView: View {
                     case .targetSelection:
                         ContactTargetSelectionView(
                             state: state,
-                            onTargetTypeSelected: onTargetTypeSelected,
-                            onTargetSelected: onTargetSelected
+                            onTargetTypeSelected: onTargetTypeSelected
                         )
                         .navigationTitle("app_shell_contacts_select_target")
                         .navigationBarTitleDisplayMode(.inline)
@@ -208,7 +206,6 @@ private struct ContactThreadListView: View {
 private struct ContactTargetSelectionView: View {
     let state: ContactsTabUiState
     let onTargetTypeSelected: (ContactTargetType) -> Void
-    let onTargetSelected: (String) -> Void
 
     private var filteredTargets: [ContactTargetUiModel] {
         guard let selectedTargetType = state.selectedTargetType else {
@@ -235,21 +232,16 @@ private struct ContactTargetSelectionView: View {
                             .accessibilityIdentifier("contact_target_empty_state")
                     } else {
                         ForEach(filteredTargets, id: \.id) { target in
-                            Button {
-                                onTargetSelected(target.id)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(target.displayName)
-                                    if let subtitle = target.subtitle {
-                                        Text(subtitle)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(target.displayName)
+                                if let subtitle = target.subtitle {
+                                    Text(subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
                                 }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .frame(minHeight: 44, alignment: .center)
-                                .contentShape(Rectangle())
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(minHeight: 44, alignment: .center)
                             .accessibilityIdentifier("contact_target_\(target.id)")
                         }
                     }

@@ -4,17 +4,20 @@
 
 This is a Kotlin Multiplatform project named `ToloStaff`.
 
-- `androidApp/` contains the Android application entry point, manifest, and Android resources.
+- `androidApp/` contains the Android application entry point (Jetpack Compose UI), manifest, and Android resources.
 - `iosApp/` contains the Xcode project and SwiftUI app entry point.
 - `sharedLogic/src/` contains cross-platform business logic. Put common code in `commonMain/kotlin`, shared tests in `commonTest/kotlin`, and platform-specific code in `androidMain`, `iosMain`, or related test source sets.
-- `sharedUI/src/` contains shared Compose Multiplatform UI and Compose resources under `commonMain/composeResources`.
 - Gradle configuration is centralized in `settings.gradle.kts`, root `build.gradle.kts`, and `gradle/libs.versions.toml`.
 
 ## Build, Test, and Development Commands
 
 - `./gradlew :androidApp:assembleDebug` builds the Android debug APK.
-- `./gradlew :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest` runs Android host tests for shared modules.
+- `./gradlew :androidApp:testDebugUnitTest` runs Android JVM unit tests.
+- `./gradlew :androidApp:lintDebug` runs Android Lint.
+- `./gradlew :sharedLogic:testAndroidHostTest` runs Android host tests for shared logic.
+- `./gradlew :sharedLogic:jvmTest` runs JVM tests for shared logic.
 - `./gradlew :sharedLogic:iosSimulatorArm64Test` runs iOS simulator tests for shared logic.
+- `xcodebuild test -project iosApp/iosApp.xcodeproj -scheme iosApp -destination 'platform=iOS Simulator,name=iPhone 16' -only-testing:iosAppTests` runs the iOS Swift unit tests (`iosAppTests`).
 - `./gradlew build` runs the full Gradle build when all configured targets are available.
 - Open `iosApp/` in Xcode to build and run the iOS app.
 

@@ -55,7 +55,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.1"
 
       - name: Run Android/JVM unit tests
-        run: ./gradlew :sharedLogic:jvmTest :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest --stacktrace
+        run: ./gradlew :sharedLogic:jvmTest :sharedLogic:testAndroidHostTest :androidApp:testDebugUnitTest --stacktrace
 
   unit-test-ios:
     runs-on: macos-latest
@@ -124,6 +124,9 @@ jobs:
       - name: Build Android debug APK
         run: ./gradlew :androidApp:assembleDebug --stacktrace
 
+      - name: Run Android Lint
+        run: ./gradlew :androidApp:lintDebug --stacktrace
+
   ios:
     runs-on: macos-latest
     steps:
@@ -148,6 +151,48 @@ jobs:
           -destination 'generic/platform=iOS Simulator'
           -derivedDataPath build/DerivedData
           build
+
+      - name: Run iOS Swift unit tests (iosAppTests)
+        shell: bash
+        run: |
+          set -euo pipefail
+          UDID="$(python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import sys
+
+          output = subprocess.check_output(
+              ["xcrun", "simctl", "list", "devices", "available", "-j"]
+          )
+          devices = json.loads(output).get("devices", {})
+          candidates = []
+          for runtime, runtime_devices in devices.items():
+              match = re.search(r"iOS-(\d+)(?:-(\d+))?$", runtime)
+              if not match:
+                  continue
+              version = (int(match.group(1)), int(match.group(2) or 0))
+              for device in runtime_devices:
+                  if not device.get("isAvailable", False):
+                      continue
+                  name = device.get("name", "")
+                  if "iPhone" in name:
+                      candidates.append((version, name, device["udid"]))
+          if not candidates:
+              sys.exit("No available iPhone simulator found")
+          candidates.sort(key=lambda item: item[0], reverse=True)
+          regular = [c for c in candidates if "Duo" not in c[1] and "Fold" not in c[1]]
+          print((regular or candidates)[0][2])
+          PY
+          )"
+          echo "Selected iOS simulator: $UDID"
+          xcodebuild test \
+            -project iosApp/iosApp.xcodeproj \
+            -scheme iosApp \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" \
+            -derivedDataPath build/DerivedData \
+            -only-testing:iosAppTests
 
   ci-status:
     name: CI Status

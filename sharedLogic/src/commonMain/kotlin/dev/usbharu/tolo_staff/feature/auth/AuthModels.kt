@@ -39,9 +39,3 @@ data class AuthUiState(
 
     override fun toString(): String = "AuthUiState(phase=$phase, subject=$subject, failure=$failure)"
 }
-
-data class EventAccessToken(
-    val eventId: String,
-    val accessToken: String,
-    val expiresAtEpochSeconds: Long,
-)

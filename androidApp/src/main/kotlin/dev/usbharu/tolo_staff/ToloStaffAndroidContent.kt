@@ -61,8 +61,6 @@ fun ToloStaffAndroidContent(
     onReportThreadOpened: () -> Unit = {},
     onReportCommentChanged: (String) -> Unit = {},
     onReportUrgencySelected: (String) -> Unit = {},
-    onReportImageToggleChanged: (Boolean) -> Unit = {},
-    onReportLocationToggleChanged: (Boolean) -> Unit = {},
     onReportSubmitted: () -> Unit = {},
     onReportBack: () -> Unit = {},
     onPlacementChangeConfirmed: () -> Unit = {},
@@ -73,7 +71,6 @@ fun ToloStaffAndroidContent(
     onContactBackToList: () -> Unit = {},
     onContactNewThreadStarted: () -> Unit = {},
     onContactTargetTypeSelected: (ContactTargetType) -> Unit = {},
-    onContactTargetSelected: (String) -> Unit = {},
     onContactDraftChanged: (String) -> Unit = {},
     onContactSendClicked: () -> Unit = {},
     onCurrentStaffSelected: (String) -> Unit = {},
@@ -324,7 +321,6 @@ fun ToloStaffAndroidContent(
                             ContactTargetSelectionScreen(
                                 state = state.contactsTab,
                                 onTargetTypeSelected = onContactTargetTypeSelected,
-                                onTargetSelected = onContactTargetSelected,
                                 isLoading = state.isLoading,
                             )
                         }

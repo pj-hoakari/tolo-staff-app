@@ -78,14 +78,6 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onReportUrgencySelected(label: label)
     }
 
-    func onReportImageToggleChanged(_ isEnabled: Bool) {
-        viewModel.onReportImageToggleChanged(isEnabled: isEnabled)
-    }
-
-    func onReportLocationToggleChanged(_ isEnabled: Bool) {
-        viewModel.onReportLocationToggleChanged(isEnabled: isEnabled)
-    }
-
     func onReportSubmitted() {
         viewModel.onReportSubmitted()
     }
@@ -112,10 +104,6 @@ final class AppShellViewModelWrapper: ObservableObject {
 
     func onContactTargetTypeSelected(_ targetType: ContactTargetType) {
         viewModel.onContactTargetTypeSelected(type: targetType)
-    }
-
-    func onContactTargetSelected(_ targetId: String) {
-        viewModel.onContactTargetSelected(targetId: targetId)
     }
 
     func onContactDraftChanged(_ text: String) {
@@ -185,9 +173,7 @@ final class AppShellViewModelWrapper: ObservableObject {
                     selectedTypeId: nil,
                     templateText: "",
                     comment: "",
-                    urgencyLabel: "通常",
-                    includesImage: false,
-                    includesLocation: false
+                    urgencyLabel: "通常"
                 ),
                 step: .typeSelection,
                 relatedReports: [],

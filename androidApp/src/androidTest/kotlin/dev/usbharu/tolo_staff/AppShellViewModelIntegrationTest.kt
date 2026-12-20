@@ -16,7 +16,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ReportRepository
 import dev.usbharu.tolo_staff.feature.appshell.SubmittedReport
 import dev.usbharu.tolo_staff.streaming.AppShellOperationsProjection
 import dev.usbharu.tolo_staff.streaming.CurrentStaffMember
-import dev.usbharu.tolo_staff.streaming.MockCurrentStaffSession
+import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.OperationAssignment
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
 import dev.usbharu.tolo_staff.streaming.OperationInstruction
@@ -31,9 +31,12 @@ import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 class AppShellViewModelIntegrationTest {
     @get:Rule
@@ -159,8 +162,6 @@ class AppShellViewModelIntegrationTest {
                 onReportThreadOpened = viewModel::onReportThreadOpened,
                 onReportCommentChanged = viewModel::onReportCommentChanged,
                 onReportUrgencySelected = viewModel::onReportUrgencySelected,
-                onReportImageToggleChanged = viewModel::onReportImageToggleChanged,
-                onReportLocationToggleChanged = viewModel::onReportLocationToggleChanged,
                 onReportSubmitted = viewModel::onReportSubmitted,
                 onReportBack = viewModel::onReportBack,
                 onPlacementChangeConfirmed = viewModel::onPlacementChangeConfirmed,
@@ -171,7 +172,6 @@ class AppShellViewModelIntegrationTest {
                 onContactBackToList = viewModel::onContactBackToList,
                 onContactNewThreadStarted = viewModel::onContactNewThreadStarted,
                 onContactTargetTypeSelected = viewModel::onContactTargetTypeSelected,
-                onContactTargetSelected = viewModel::onContactTargetSelected,
                 onContactDraftChanged = viewModel::onContactDraftChanged,
                 onContactSendClicked = viewModel::onContactSendClicked,
                 onCurrentStaffSelected = viewModel::onCurrentStaffSelected,
@@ -254,4 +254,25 @@ private class FakeOperationsStreamDataSource(
     override fun start() = Unit
 
     override fun stop() = Unit
+}
+
+private class MockCurrentStaffSession(
+    initialStaff: List<CurrentStaffMember> = emptyList(),
+    @Suppress("UNUSED_PARAMETER") coroutineContext: CoroutineContext = Dispatchers.Default,
+) : CurrentStaffSession {
+    private val _availableStaff = MutableStateFlow(initialStaff)
+    private val _currentStaff = MutableStateFlow(
+        initialStaff.firstOrNull { it.staffId == "tanaka" }
+            ?: initialStaff.firstOrNull()
+            ?: CurrentStaffMember("unknown", "未取得")
+    )
+    private val _isReady = MutableStateFlow(true)
+
+    override val currentStaff: StateFlow<CurrentStaffMember> = _currentStaff.asStateFlow()
+    override val availableStaff: StateFlow<List<CurrentStaffMember>> = _availableStaff.asStateFlow()
+    override val isReady: StateFlow<Boolean> = _isReady.asStateFlow()
+
+    override fun selectStaff(staffId: String) {
+        _availableStaff.value.firstOrNull { it.staffId == staffId }?.let { _currentStaff.value = it }
+    }
 }
