@@ -28,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,7 +56,7 @@ internal fun HomeOverviewContent(
                     Text(
                         text = it,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.semantics { contentDescription = "app_shell_home_error" }
+                        modifier = Modifier.testTag("app_shell_home_error")
                     )
                 }
             }
@@ -97,7 +95,7 @@ private fun HeroShiftCard(overview: AppShellHomeOverview) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics { contentDescription = "app_shell_home_event_card" },
+            .testTag("app_shell_home_event_card"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
@@ -149,7 +147,7 @@ private fun HeroShiftCard(overview: AppShellHomeOverview) {
 
 @Composable
 private fun PlacementSummaryCard(overview: AppShellHomeOverview) {
-    SectionCard(contentDescription = "app_shell_home_placement_map_card") {
+    SectionCard(testTag = "app_shell_home_placement_map_card") {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
@@ -175,7 +173,7 @@ private fun RelatedContactsCard(
     relatedContacts: List<ContactThreadSummaryUiModel>,
     onOpenContactThread: (String) -> Unit,
 ) {
-    SectionCard(contentDescription = "app_shell_home_related_contacts") {
+    SectionCard(testTag = "app_shell_home_related_contacts") {
         Text(
             text = "あなたに関連する連絡",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -207,7 +205,7 @@ private fun RelatedContactRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .semantics { contentDescription = "app_shell_home_contact_${thread.id}" }
+            .testTag("app_shell_home_contact_${thread.id}")
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,

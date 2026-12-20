@@ -20,8 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.feature.appshell.ReportDetailUiModel
@@ -38,7 +36,7 @@ internal fun ReportTypeSelectionScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "report_type_queue" },
+            .testTag("report_type_queue"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -58,7 +56,7 @@ internal fun ReportTypeSelectionScreen(
             items(state.reportTypes, key = { "report_type:${it.id}" }) { reportType ->
                 SectionCard(
                     onClick = { onTypeSelected(reportType.id) },
-                    contentDescription = "report_type_${reportType.id}",
+                    testTag = "report_type_${reportType.id}",
                 ) {
                     Text(reportType.title, fontWeight = FontWeight.SemiBold)
                     Text(reportType.detailText, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -94,7 +92,7 @@ internal fun ReportTypeSelectionScreen(
             else -> items(state.relatedReports, key = { "related_report:${it.reportId}" }) { report ->
                 SectionCard(
                     onClick = { onReportSelected(report.reportId) },
-                    contentDescription = "related_report_${report.reportId}",
+                    testTag = "related_report_${report.reportId}",
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -174,7 +172,7 @@ internal fun ReportDraftInputScreen(
         if (state.isSubmittingReport) {
             item {
                 Row(
-                    modifier = Modifier.semantics { contentDescription = "report_submitting_indicator" },
+                    modifier = Modifier.testTag("report_submitting_indicator"),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -191,7 +189,7 @@ internal fun ReportDraftInputScreen(
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { contentDescription = "report_error_message" }
+                    modifier = Modifier.testTag("report_error_message")
                 )
             }
         }
@@ -201,7 +199,7 @@ internal fun ReportDraftInputScreen(
                 enabled = !state.isSubmittingReport,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "report_draft_submit_button" }
+                    .testTag("report_draft_submit_button")
             ) {
                 Text("本部へ送信")
             }
@@ -217,7 +215,7 @@ internal fun ReportDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "report_detail_screen" },
+            .testTag("report_detail_screen"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -230,7 +228,7 @@ internal fun ReportDetailScreen(
                     Text(
                         report.title,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_title" }
+                        modifier = Modifier.testTag("report_detail_title")
                     )
                     if (report.priorityLabel.isNotBlank()) {
                         Text(report.priorityLabel, color = MaterialTheme.colorScheme.primary)
@@ -238,7 +236,7 @@ internal fun ReportDetailScreen(
                     Text(
                         report.summary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_summary" }
+                        modifier = Modifier.testTag("report_detail_summary")
                     )
                     Text(
                         "${report.targetLabel} / ${report.authorName}",
@@ -256,7 +254,7 @@ internal fun ReportDetailScreen(
                     Text(
                         report.detailPlaceholderMessage,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_placeholder" }
+                        modifier = Modifier.testTag("report_detail_placeholder")
                     )
                 }
             }
@@ -264,7 +262,7 @@ internal fun ReportDetailScreen(
         item {
             Button(
                 onClick = onOpenThread,
-                modifier = Modifier.semantics { contentDescription = "report_detail_open_thread_button" }
+                modifier = Modifier.testTag("report_detail_open_thread_button")
             ) {
                 Text("連絡スレッドを開く")
             }

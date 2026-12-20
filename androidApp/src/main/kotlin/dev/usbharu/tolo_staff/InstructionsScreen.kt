@@ -30,8 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -97,7 +96,7 @@ internal fun InstructionDetailScreen(
                 onClick = onThreadOpened,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "instruction_detail_open_thread_button" }
+                    .testTag("instruction_detail_open_thread_button")
             ) {
                 Text("スレッドを見る")
             }
@@ -112,7 +111,7 @@ private fun InstructionListRow(
 ) {
     SectionCard(
         onClick = { onInstructionSelected(instruction.id) },
-        contentDescription = "instruction_row_${instruction.id}",
+        testTag = "instruction_row_${instruction.id}",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

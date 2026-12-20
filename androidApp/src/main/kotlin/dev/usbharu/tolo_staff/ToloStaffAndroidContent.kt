@@ -28,8 +28,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -167,13 +165,19 @@ fun ToloStaffAndroidContent(
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         } else {
-                            IconButton(onClick = navigateBack) {
+                            IconButton(
+                                onClick = navigateBack,
+                                modifier = Modifier.testTag("app_shell_back_button"),
+                            ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
                             }
                         }
                     },
                     actions = {
-                        IconButton(onClick = onLogout) {
+                        IconButton(
+                            onClick = onLogout,
+                            modifier = Modifier.testTag("app_shell_logout_button"),
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Logout,
                                 contentDescription = "ログアウト",
@@ -187,10 +191,13 @@ fun ToloStaffAndroidContent(
             },
             floatingActionButton = {
                 if (currentRoute == AppShellRoutes.CONTACTS_LIST) {
-                    FloatingActionButton(onClick = onContactNewThreadStarted) {
+                    FloatingActionButton(
+                        onClick = onContactNewThreadStarted,
+                        modifier = Modifier.testTag("contact_new_thread_button"),
+                    ) {
                         Icon(
                             Icons.Default.AddComment,
-                            contentDescription = "contact_new_thread_button"
+                            contentDescription = "新しい連絡を開始"
                         )
                     }
                 }
@@ -232,7 +239,7 @@ fun ToloStaffAndroidContent(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.errorContainer)
                             .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .semantics { contentDescription = "app_shell_error_banner" }
+                            .testTag("app_shell_error_banner")
                     )
                 }
                 Surface(

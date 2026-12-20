@@ -18,8 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,7 +82,7 @@ internal fun ContactTargetSelectionScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "contact_target_selection" },
+            .testTag("contact_target_selection"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -132,7 +131,7 @@ internal fun ContactThreadDetailScreen(
         modifier = Modifier
             .fillMaxSize()
             .imePadding()
-            .semantics { contentDescription = "contact_thread_detail" }
+            .testTag("contact_thread_detail")
     ) {
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -169,7 +168,7 @@ internal fun ContactThreadDetailScreen(
                 onValueChange = onDraftChanged,
                 modifier = Modifier
                     .weight(1f)
-                    .semantics { contentDescription = "contact_chat_message_input" },
+                    .testTag("contact_chat_message_input"),
                 placeholder = { Text("メッセージ") },
                 enabled = thread.canReply,
                 maxLines = 4,
@@ -177,7 +176,7 @@ internal fun ContactThreadDetailScreen(
             Button(
                 onClick = onSendClicked,
                 enabled = thread.canReply && thread.draftMessage.isNotBlank(),
-                modifier = Modifier.semantics { contentDescription = "contact_chat_send_button" }
+                modifier = Modifier.testTag("contact_chat_send_button")
             ) {
                 Text("送信")
             }
@@ -192,7 +191,7 @@ private fun ContactThreadRow(
 ) {
     SectionCard(
         onClick = { onThreadSelected(thread.id) },
-        contentDescription = "contact_thread_${thread.id}",
+        testTag = "contact_thread_${thread.id}",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

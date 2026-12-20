@@ -46,8 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,7 +72,7 @@ internal fun CurrentStaffHeaderIcon(
                 .clip(RoundedCornerShape(999.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 8.dp, vertical = 4.dp)
-                .semantics { contentDescription = "current_staff_${currentStaff.staffId}" },
+                .testTag("current_staff_${currentStaff.staffId}"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -136,7 +134,7 @@ internal fun CurrentStaffHeaderIcon(
                     expanded = false
                     onChangeTenant()
                 },
-                modifier = Modifier.semantics { contentDescription = "app_shell_change_tenant" },
+                modifier = Modifier.testTag("app_shell_change_tenant"),
             )
         }
     }
@@ -215,15 +213,15 @@ internal fun ScreenHeader(
 internal fun SectionCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    contentDescription: String? = null,
+    testTag: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (contentDescription != null) {
-                    Modifier.semantics { this.contentDescription = contentDescription }
+                if (testTag != null) {
+                    Modifier.testTag(testTag)
                 } else {
                     Modifier
                 }
@@ -263,7 +261,7 @@ internal fun InstructionHeroCard(
 ) {
     SectionCard(
         onClick = onClick,
-        contentDescription = identifier,
+        testTag = identifier,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -333,7 +331,7 @@ internal fun EmptyInstructionCard(
     identifier: String,
 ) {
     SectionCard(
-        contentDescription = identifier,
+        testTag = identifier,
     ) {
         Text(
             "あなたへの指示",
@@ -544,7 +542,7 @@ internal fun ThreadMessageBubble(
             Column(
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
-                    .semantics { contentDescription = "contact_chat_message_${message.id}" },
+                    .testTag("contact_chat_message_${message.id}"),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
@@ -568,7 +566,7 @@ internal fun ThreadMessageBubble(
                 ),
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
-                    .semantics { contentDescription = "contact_chat_message_${message.id}" }
+                    .testTag("contact_chat_message_${message.id}")
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -626,7 +624,7 @@ private fun ContactReportMessageCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .clickable { onReportSelected(reportId) }
-            .semantics { contentDescription = "contact_report_message_$reportId" },
+            .testTag("contact_report_message_$reportId"),
         border = BorderStroke(
             width = 1.dp,
             color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
