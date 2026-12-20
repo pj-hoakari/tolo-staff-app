@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>ToloEnvironmentId</key>
+	<string>$(TOLO_ENVIRONMENT_ID)</string>
+	<key>ToloStackUrl</key>
+	<string>$(TOLO_STACK_URL)</string>
+	<key>ToloStackGatewayUrl</key>
+	<string>$(TOLO_STACK_GATEWAY_URL)</string>
+	<key>ToloStackIssuerUrl</key>
+	<string>$(TOLO_STACK_ISSUER_URL)</string>
+	<key>ToloStackResourceBaseUrl</key>
+	<string>$(TOLO_STACK_RESOURCE_BASE_URL)</string>
+	<key>ToloFirebaseProjectId</key>
+	<string>$(TOLO_FIREBASE_PROJECT_ID)</string>
+	<key>ToloFirebaseAppId</key>
+	<string>$(TOLO_FIREBASE_APP_ID)</string>
+	<key>ToloFirebaseApiKey</key>
+	<string>$(TOLO_FIREBASE_API_KEY)</string>
+	<key>ToloFirebaseSenderId</key>
+	<string>$(TOLO_FIREBASE_SENDER_ID)</string>
+	<key>ToloFirebaseUseEmulator</key>
+	<string>$(TOLO_FIREBASE_USE_EMULATOR)</string>
+	<key>ToloFirebaseEmulatorHost</key>
+	<string>$(TOLO_FIREBASE_EMULATOR_HOST)</string>
+	<key>ToloFirebaseFirestorePort</key>
+	<string>$(TOLO_FIREBASE_FIRESTORE_PORT)</string>
+	<key>ToloFirebaseAuthPort</key>
+	<string>$(TOLO_FIREBASE_AUTH_PORT)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>ローカルのFirebase Emulatorに接続して、配信の更新をリアルタイムに受け取るために使用します。</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>auth.tolo.localhost</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+				<key>NSIncludesSubdomains</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dev.usbharu.tolostaff.oidc</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dev.usbharu.tolostaff</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

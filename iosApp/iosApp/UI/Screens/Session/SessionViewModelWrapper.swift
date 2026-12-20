@@ -1,23 +1,39 @@
+import Combine
 import Foundation
 import SharedLogic
 
+extension SessionUiState {
+    var tenantResolved: Bool {
+        !tenantId.isEmpty && phase != .tenantInput
+    }
+}
+
+@MainActor
 final class SessionViewModelWrapper: ObservableObject {
     @Published var state: SessionUiState
 
     private let viewModel: SessionViewModel
-    private var stateJob: Kotlinx_coroutines_coreJob?
+    private var stateTask: Task<Void, Never>?
 
     init(viewModel: SessionViewModel = KoinHelper().getSessionViewModel()) {
         self.viewModel = viewModel
-        guard let initialState = viewModel.uiState.value else {
-            fatalError("SessionViewModel.uiState.value was unexpectedly nil")
-        }
-        self.state = initialState
+        self.state = viewModel.uiState.value ?? SessionUiState(
+            phase: .loading,
+            environmentName: "",
+            tenantSubdomain: "",
+            tenantId: "",
+            tenantUrlInput: "",
+            events: [],
+            selectedEventId: nil,
+            pendingEventId: nil,
+            errorMessage: nil
+        )
 
-        self.stateJob = viewModel.observeUiState { [weak self] state in
-            guard let state else { return }
-            DispatchQueue.main.async {
-                self?.state = state
+        self.stateTask = Task { @MainActor [weak self] in
+            for await next in viewModel.uiState {
+                guard !Task.isCancelled else { return }
+                guard let self, let next else { continue }
+                self.state = next
             }
         }
     }
@@ -47,7 +63,7 @@ final class SessionViewModelWrapper: ObservableObject {
     }
 
     deinit {
-        stateJob?.cancel(cause: nil)
+        stateTask?.cancel()
         viewModel.clear()
     }
 }

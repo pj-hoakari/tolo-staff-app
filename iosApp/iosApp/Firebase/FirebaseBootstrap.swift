@@ -9,6 +9,7 @@ import os
 /// The Firestore emulator requires an explicit host and `isSSLEnabled = false`
 /// on some SDK/Xcode combinations; setting both avoids the SSL handshake
 /// failure when the app connects to the local emulator.
+@MainActor
 enum FirebaseBootstrap {
     private static let logger = Logger(
         subsystem: Bundle.main.bundleIdentifier ?? "ToloStaff",
@@ -22,7 +23,18 @@ enum FirebaseBootstrap {
             return
         }
 
-        let environment = FirebaseEnvironment.load()
+        let environment: FirebaseEnvironment
+        do {
+            environment = try FirebaseEnvironment.load()
+        } catch {
+            logger.error("Invalid Firebase configuration: \(error.localizedDescription, privacy: .public)")
+            #if DEBUG
+            return
+            #else
+            preconditionFailure("Invalid Firebase configuration: \(error.localizedDescription)")
+            #endif
+        }
+
         let options = FirebaseOptions(
             googleAppID: environment.appId,
             gcmSenderID: environment.senderId
@@ -32,6 +44,7 @@ enum FirebaseBootstrap {
         FirebaseApp.configure(options: options)
         isConfigured = true
 
+        #if DEBUG
         if environment.useEmulator {
             Auth.auth().useEmulator(withHost: environment.emulatorHost, port: environment.authPort)
 
@@ -43,8 +56,10 @@ enum FirebaseBootstrap {
             logger.info(
                 "Configured Firebase emulators: projectId=\(environment.projectId, privacy: .public), host=\(environment.emulatorHost, privacy: .public), firestorePort=\(environment.firestorePort), authPort=\(environment.authPort)"
             )
-        } else {
-            logger.info("Configured Firebase: projectId=\(environment.projectId, privacy: .public)")
+            return
         }
+        #endif
+
+        logger.info("Configured Firebase: projectId=\(environment.projectId, privacy: .public)")
     }
 }

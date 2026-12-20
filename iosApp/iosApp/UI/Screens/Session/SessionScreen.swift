@@ -1,11 +1,21 @@
 import SwiftUI
 import SharedLogic
 
+@MainActor
+private final class DeliveryWatcherHolder: ObservableObject {
+    let watcher: FirestoreDeliveryWatcher
+
+    init() {
+        self.watcher = FirestoreDeliveryWatcher()
+    }
+}
+
 struct SessionRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var wrapper = SessionViewModelWrapper()
     @StateObject private var auth = AuthCoordinatorHolder()
-    @State private var deliveryWatcher = FirestoreDeliveryWatcher()
+    @StateObject private var deliveryWatcherHolder = DeliveryWatcherHolder()
+    private var deliveryWatcher: FirestoreDeliveryWatcher { deliveryWatcherHolder.watcher }
 
     var body: some View {
         Group {
@@ -27,7 +37,9 @@ struct SessionRootView: View {
                 EventSelectionView(
                     state: wrapper.state,
                     onEventSelected: wrapper.beginEventExchange,
-                    onRetry: wrapper.onRetry
+                    onRetry: wrapper.onRetry,
+                    onLogout: { auth.logout() },
+                    onChangeTenant: wrapper.showTenantInput
                 )
             case .ready:
                 AppShellScreen(
@@ -38,23 +50,33 @@ struct SessionRootView: View {
                 SessionErrorView(
                     state: wrapper.state,
                     onRetry: wrapper.onRetry,
+                    onLogout: { auth.logout() },
                     onChangeTenant: wrapper.showTenantInput
                 )
             default:
                 EmptyView()
             }
         }
-        .task(id: wrapper.state.pendingEventId) {
-            guard let eventId = wrapper.state.pendingEventId else { return }
+        .task(id: eventExchangeTaskId) {
+            guard let eventId = wrapper.state.pendingEventId, !eventId.isEmpty else { return }
+            let tenantId = wrapper.state.tenantId
             do {
                 let token = try await auth.exchangeEventAccess(
-                    tenantId: wrapper.state.tenantId,
+                    tenantId: tenantId,
                     eventId: eventId
                 )
+                guard !Task.isCancelled else { return }
                 wrapper.completeEventExchange(eventId, accessToken: token)
+            } catch is CancellationError {
+                return
             } catch {
+                guard !Task.isCancelled else { return }
                 wrapper.failEventExchange(error.localizedDescription)
             }
+        }
+        .onChange(of: wrapper.state.tenantResolved, initial: true) { _, resolved in
+            guard resolved else { return }
+            auth.restore(tenantId: wrapper.state.tenantId)
         }
         .onChange(of: deliveryWatcherKey, initial: true) { _, _ in
             updateDeliveryWatcher()
@@ -66,6 +88,10 @@ struct SessionRootView: View {
             deliveryWatcher.setAppActive(false)
             deliveryWatcher.stop()
         }
+    }
+
+    private var eventExchangeTaskId: String {
+        "\(wrapper.state.tenantId)|\(wrapper.state.pendingEventId ?? "")"
     }
 
     private var deliveryWatcherKey: String {
@@ -95,7 +121,7 @@ private struct SessionLoadingView: View {
     var body: some View {
         VStack(spacing: 16) {
             ProgressView()
-            Text("接続先を確認しています")
+            Text(loadingMessage)
                 .font(.headline)
             if !state.environmentName.isEmpty {
                 Text(state.environmentName)
@@ -104,6 +130,21 @@ private struct SessionLoadingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()
+    }
+
+    private var loadingMessage: String {
+        switch state.phase {
+        case .restoring:
+            return "ログイン状態を確認しています"
+        case .authorizing:
+            return "ログインを完了しています"
+        case .exchangingEvent:
+            return "イベントへの接続を準備しています"
+        case .loading:
+            return "接続先とイベント情報を読み込んでいます"
+        default:
+            return "読み込んでいます"
+        }
     }
 }
 
@@ -146,6 +187,10 @@ private struct TenantInputView: View {
     let onSubmit: (String) -> Void
     @State private var tenantUrl = ""
 
+    private var trimmedTenantUrl: String {
+        tenantUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
@@ -154,6 +199,16 @@ private struct TenantInputView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .textContentType(.URL)
+                        .submitLabel(.go)
+                        .onSubmit {
+                            submitIfPossible()
+                        }
+                        .onChange(of: state.tenantUrlInput) { _, newValue in
+                            if tenantUrl != newValue {
+                                tenantUrl = newValue
+                            }
+                        }
                         .accessibilityIdentifier("tenant_input_field")
                 } header: {
                     Text("接続先URL")
@@ -170,9 +225,9 @@ private struct TenantInputView: View {
 
                 Section {
                     Button("接続する") {
-                        onSubmit(tenantUrl)
+                        submitIfPossible()
                     }
-                    .disabled(tenantUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(trimmedTenantUrl.isEmpty)
                     .accessibilityIdentifier("tenant_input_submit")
                 }
             }
@@ -185,12 +240,19 @@ private struct TenantInputView: View {
             }
         }
     }
+
+    private func submitIfPossible() {
+        guard !trimmedTenantUrl.isEmpty else { return }
+        onSubmit(tenantUrl)
+    }
 }
 
 private struct EventSelectionView: View {
     let state: SessionUiState
     let onEventSelected: (String) -> Void
     let onRetry: () -> Void
+    let onLogout: () -> Void
+    let onChangeTenant: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -203,12 +265,15 @@ private struct EventSelectionView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(event.name.isEmpty ? event.eventId : event.name)
                                     .font(.headline)
+                                    .foregroundStyle(.primary)
                                 Text(event.status.sessionLabel)
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("session_event_\(event.eventId)")
                     }
                 } footer: {
@@ -224,6 +289,11 @@ private struct EventSelectionView: View {
 
                 Section {
                     Button("再読み込み", action: onRetry)
+                        .accessibilityIdentifier("session_event_retry_button")
+                    Button("接続先を変更", action: onChangeTenant)
+                        .accessibilityIdentifier("session_event_change_tenant_button")
+                    Button("ログアウト", role: .destructive, action: onLogout)
+                        .accessibilityIdentifier("session_event_logout_button")
                 }
             }
             .navigationTitle("イベントを選択")
@@ -235,6 +305,7 @@ private struct EventSelectionView: View {
 private struct SessionErrorView: View {
     let state: SessionUiState
     let onRetry: () -> Void
+    let onLogout: () -> Void
     let onChangeTenant: () -> Void
 
     var body: some View {
@@ -252,6 +323,9 @@ private struct SessionErrorView: View {
             Button("接続先を変更", action: onChangeTenant)
                 .buttonStyle(.bordered)
                 .accessibilityIdentifier("auth_error_change_tenant_button")
+            Button("ログアウト", role: .destructive, action: onLogout)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("auth_error_logout_button")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding()

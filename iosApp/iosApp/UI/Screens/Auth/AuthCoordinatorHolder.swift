@@ -16,6 +16,10 @@ final class AuthCoordinatorHolder: ObservableObject {
         coordinator.restore()
     }
 
+    func restore(tenantId: String? = nil) {
+        coordinator.restore(tenantId: tenantId)
+    }
+
     func login(tenantId: String) {
         coordinator.login(tenantId: tenantId)
     }
