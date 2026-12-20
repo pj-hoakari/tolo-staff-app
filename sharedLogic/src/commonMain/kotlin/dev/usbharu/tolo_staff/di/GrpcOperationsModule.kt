@@ -139,6 +139,7 @@ fun grpcOperationsModule(
                 tenantClient = clients.tenant,
             ),
             changeNotifier = get(),
+            session = session,
         )
     }
     single<ContactChatService> {

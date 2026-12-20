@@ -137,13 +137,15 @@ internal fun createGrpcReportRepository(
         if (scope.eventId.isBlank() || scope.tenantId.isBlank()) {
             emptyList()
         } else {
-            val messages = eventClient.staffCommunicationService.listStaffMessages(
-                ListStaffMessagesRequest {
-                    eventId = scope.eventId
-                    tenantId = scope.tenantId
-                    audience = Audience.STAFF
-                }
-            ).messages
+            val messages = listOf(Audience.STAFF, Audience.BOTH).flatMap { audience ->
+                eventClient.staffCommunicationService.listStaffMessages(
+                    ListStaffMessagesRequest {
+                        eventId = scope.eventId
+                        tenantId = scope.tenantId
+                        this.audience = audience
+                    }
+                ).messages
+            }
             messages.toRelevantReportsNewestFirst()
         }
     },

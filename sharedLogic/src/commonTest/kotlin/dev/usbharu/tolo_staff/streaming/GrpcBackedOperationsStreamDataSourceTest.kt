@@ -1,5 +1,7 @@
 package dev.usbharu.tolo_staff.streaming
 
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.invoke
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -11,6 +13,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import tolo.operation.v1.Audience
+import tolo.operation.v1.StaffMessage
+import tolo.operation.v1.StaffMessageKind
+import tolo.operation.v1.invoke
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GrpcBackedOperationsStreamDataSourceTest {
@@ -31,38 +37,45 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(1, remote.pointsCalls)
         assertEquals(1, remote.staffCalls)
         assertEquals(1, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
         val initialThreads = dataSource.observeThreads().first()
         assertEquals(listOf("tanaka"), initialThreads.single().members)
+        assertEquals(1, dataSource.observeInstructions().first().size)
 
         remote.reset()
         notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.INSTRUCTION))
         advanceUntilIdle()
         assertEquals(0, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(0, remote.staffCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         remote.reset()
         notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.MESSAGE, threadId = "staff"))
         advanceUntilIdle()
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         remote.reset()
         notifier.staffChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
         advanceUntilIdle()
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         remote.reset()
         notifier.globalChanges.tryEmit(OperationsChangeHead(entityType = OperationEntityType.ASSIGNMENT))
         advanceUntilIdle()
         assertEquals(1, remote.assignmentsCalls)
+        assertEquals(0, remote.snapshotCalls)
         assertEquals(0, remote.instructionsCalls)
 
         remote.reset()
@@ -71,6 +84,7 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(1, remote.pointsCalls)
         assertEquals(1, remote.staffCalls)
         assertEquals(1, remote.assignmentsCalls)
+        assertEquals(0, remote.snapshotCalls)
         assertEquals(0, remote.instructionsCalls)
         assertEquals(0, remote.threadsCalls)
         assertEquals(0, remote.threadMessagesCalls)
@@ -81,9 +95,10 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(0, remote.pointsCalls)
         assertEquals(0, remote.staffCalls)
         assertEquals(0, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         dataSource.stop()
     }
@@ -109,9 +124,10 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(1, remote.pointsCalls)
         assertEquals(1, remote.staffCalls)
         assertEquals(1, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         remote.reset()
         notifier.changes.tryEmit(OperationsChangeHead(entityType = OperationEntityType.REPORT))
@@ -120,9 +136,10 @@ class GrpcBackedOperationsStreamDataSourceTest {
         assertEquals(0, remote.pointsCalls)
         assertEquals(0, remote.staffCalls)
         assertEquals(0, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(1, remote.snapshotCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
 
         dataSource.stop()
     }
@@ -202,13 +219,68 @@ class GrpcBackedOperationsStreamDataSourceTest {
         dataSource.refreshNow("sato")
         advanceUntilIdle()
 
-        assertTrue(remote.staffCalls >= 1)
+        assertEquals(1, remote.snapshotCalls)
         assertEquals(1, remote.assignmentsCalls)
-        assertEquals(1, remote.instructionsCalls)
-        assertEquals(1, remote.threadsCalls)
-        assertEquals(1, remote.threadMessagesCalls)
+        assertEquals(0, remote.instructionsCalls)
+        assertEquals(0, remote.threadsCalls)
+        assertEquals(0, remote.threadMessagesCalls)
         val threadMessages = dataSource.observeThreadMessages("staff", "sato").first()
         assertEquals(1, threadMessages.size)
+        advanceUntilIdle()
+        assertEquals(1, remote.threadMessagesCalls)
+        dataSource.stop()
+    }
+
+    @Test
+    fun `scope change clears cached flows and reloads empty state`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val remote = FakeRemoteDataSource(
+            points = listOf(
+                OperationPoint(
+                    updatedAt = "2026-06-19T09:00:00Z",
+                    reason = "test",
+                    entityId = "gate-a",
+                    pointId = "gate-a",
+                    name = "Aゲート",
+                    description = "地点",
+                )
+            )
+        )
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = "token-1",
+            )
+        )
+        val dataSource = GrpcBackedOperationsStreamDataSource(
+            remoteDataSource = remote,
+            changeNotifier = NoOpOperationsChangeNotifier(),
+            coroutineContext = dispatcher,
+            session = session,
+        )
+
+        val relevantInstructionsFlow = dataSource.observeRelevantInstructions("tanaka")
+        val visibleMessagesFlow = dataSource.observeMessages("tanaka")
+        advanceUntilIdle()
+
+        assertEquals(1, dataSource.observePoints().first().size)
+        assertEquals(1, dataSource.observeThreads().first().size)
+        assertEquals(1, visibleMessagesFlow.first().size)
+        assertEquals(1, dataSource.observeInstructions().first().size)
+        assertEquals(1, relevantInstructionsFlow.first().size)
+
+        session.bind(tenantId = "tenant-1", eventId = "event-2", accessToken = "token-2")
+        advanceUntilIdle()
+
+        assertEquals(emptyList(), dataSource.observePoints().first())
+        assertEquals(emptyList(), dataSource.observeStaff().first())
+        assertEquals(emptyList(), dataSource.observeAssignments().first())
+        assertEquals(emptyList(), dataSource.observeThreads().first())
+        assertEquals(emptyList(), visibleMessagesFlow.first())
+        assertEquals(emptyList(), dataSource.observeMessages().first())
+        assertEquals(emptyList(), dataSource.observeInstructions().first())
+        assertEquals(emptyList(), relevantInstructionsFlow.first())
         dataSource.stop()
     }
 }
@@ -244,6 +316,7 @@ private class FakeRemoteDataSource(
     var failPoints: Boolean = false
     var staffCalls = 0
     var assignmentsCalls = 0
+    var snapshotCalls = 0
     var instructionsCalls = 0
     var threadsCalls = 0
     var threadMessagesCalls = 0
@@ -252,9 +325,28 @@ private class FakeRemoteDataSource(
         pointsCalls = 0
         staffCalls = 0
         assignmentsCalls = 0
+        snapshotCalls = 0
         instructionsCalls = 0
         threadsCalls = 0
         threadMessagesCalls = 0
+    }
+
+    override suspend fun fetchStaffSnapshot(): StaffOperationsSnapshot {
+        snapshotCalls += 1
+        return StaffOperationsSnapshot(
+            staff = emptyList(),
+            messages = listOf(
+                StaffMessage {
+                    messageId = "message-1"
+                    eventId = "event-1"
+                    senderUserId = "tanaka"
+                    audience = Audience.STAFF
+                    body = "hello"
+                    kind = StaffMessageKind.NORMAL
+                    sentAt = Timestamp { seconds = 1_750_324_800L }
+                }
+            ),
+        )
     }
 
     override suspend fun listPoints(): List<OperationPoint> {
