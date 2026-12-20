@@ -70,6 +70,9 @@ dependencies {
 
     androidTestImplementation(libs.androidx.testExt.junit)
     androidTestImplementation(libs.compose.uiTestJunit4)
+
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit)
 }
 
 val releaseVersionName = providers.environmentVariable("TOLO_RELEASE_VERSION")
