@@ -30,23 +30,6 @@
 	<string>$(TOLO_FIREBASE_FIRESTORE_PORT)</string>
 	<key>ToloFirebaseAuthPort</key>
 	<string>$(TOLO_FIREBASE_AUTH_PORT)</string>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>ローカルのFirebase Emulatorに接続して、配信の更新をリアルタイムに受け取るために使用します。</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>auth.tolo.localhost</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-				<key>NSIncludesSubdomains</key>
-				<true/>
-			</dict>
-		</dict>
-	</dict>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

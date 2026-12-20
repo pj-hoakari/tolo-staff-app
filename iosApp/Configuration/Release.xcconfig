@@ -1,0 +1,6 @@
+#include "Config.xcconfig"
+
+TOLO_ENVIRONMENT_ID=prod
+TOLO_FIREBASE_USE_EMULATOR=NO
+
+#include? "Config.local.xcconfig"
