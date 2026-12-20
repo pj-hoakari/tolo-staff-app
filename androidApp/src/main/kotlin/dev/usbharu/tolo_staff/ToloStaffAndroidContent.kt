@@ -1,6 +1,8 @@
 package dev.usbharu.tolo_staff
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +21,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -26,10 +30,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -76,7 +80,7 @@ fun ToloStaffAndroidContent(
     onLogout: () -> Unit = {},
     onChangeTenant: () -> Unit = {},
 ) {
-    MaterialTheme {
+    ToloStaffTheme {
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route
@@ -90,28 +94,52 @@ fun ToloStaffAndroidContent(
                 status
             }
         }
-        var previousRoute by remember { mutableStateOf<String?>(null) }
+        var showLogoutDialog by remember { mutableStateOf(false) }
 
-        LaunchedEffect(targetRoute, currentRoute) {
+        val navigateBack: () -> Unit = {
+            when (currentRoute) {
+                AppShellRoutes.INSTRUCTIONS_DETAIL -> onInstructionDetailClosed()
+                AppShellRoutes.REPORTS_DRAFT -> onReportBack()
+                AppShellRoutes.REPORTS_DETAIL -> onReportDetailClosed()
+                AppShellRoutes.CONTACTS_TARGET,
+                AppShellRoutes.CONTACTS_DETAIL -> onContactBackToList()
+                else -> if (currentTab != AppTab.HOME) onTabSelected(AppTab.HOME)
+            }
+        }
+
+        BackHandler(
+            enabled = currentRoute != null && currentRoute != AppShellRoutes.HOME,
+            onBack = navigateBack,
+        )
+
+        LaunchedEffect(targetRoute) {
             if (navController.currentDestination == null) {
                 return@LaunchedEffect
             }
-            if (currentRoute != null && currentRoute == targetRoute) {
+            val activeRoute = navController.currentDestination?.route
+            if (activeRoute == targetRoute) {
                 return@LaunchedEffect
             }
             val targetTab = routeToTab(targetRoute)
-            if (currentTab == targetTab) {
-                navController.navigate(targetRoute) {
-                    launchSingleTop = true
+            val activeTab = routeToTab(activeRoute)
+            if (activeTab == targetTab) {
+                if (isRootRoute(targetRoute)) {
+                    val popped = navController.popBackStack(targetRoute, inclusive = false)
+                    if (!popped) {
+                        navController.navigate(targetRoute) {
+                            launchSingleTop = true
+                        }
+                    }
+                } else {
+                    navController.navigate(targetRoute) {
+                        launchSingleTop = true
+                    }
                 }
             } else {
                 val rootRoute = rootRouteForTab(targetTab)
                 navController.navigate(rootRoute) {
                     launchSingleTop = true
-                    restoreState = true
-                    popUpTo(navController.graph.findStartDestination().id) {
-                        saveState = true
-                    }
+                    popUpTo(navController.graph.findStartDestination().id)
                 }
                 if (rootRoute != targetRoute) {
                     navController.navigate(targetRoute) {
@@ -119,30 +147,6 @@ fun ToloStaffAndroidContent(
                     }
                 }
             }
-        }
-
-        LaunchedEffect(currentRoute) {
-            val lastRoute = previousRoute
-            if (lastRoute != null && currentRoute != null) {
-                when {
-                    lastRoute == AppShellRoutes.INSTRUCTIONS_DETAIL && currentRoute == AppShellRoutes.INSTRUCTIONS_LIST -> {
-                        onInstructionDetailClosed()
-                    }
-                    lastRoute == AppShellRoutes.REPORTS_DRAFT && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
-                        onReportBack()
-                    }
-                    lastRoute == AppShellRoutes.REPORTS_DETAIL && currentRoute == AppShellRoutes.REPORTS_TYPE -> {
-                        onReportDetailClosed()
-                    }
-                    lastRoute == AppShellRoutes.CONTACTS_DETAIL && currentRoute == AppShellRoutes.CONTACTS_LIST -> {
-                        onContactBackToList()
-                    }
-                    lastRoute == AppShellRoutes.CONTACTS_TARGET && currentRoute == AppShellRoutes.CONTACTS_LIST -> {
-                        onContactBackToList()
-                    }
-                }
-            }
-            previousRoute = currentRoute
         }
 
         Scaffold(
@@ -162,28 +166,29 @@ fun ToloStaffAndroidContent(
                         if (isRootRoute(currentRoute)) {
                             CurrentStaffHeaderIcon(
                                 currentStaff = state.currentStaff,
-                                availableStaff = state.availableStaff,
-                                onCurrentStaffSelected = onCurrentStaffSelected,
                                 onChangeTenant = onChangeTenant,
                                 modifier = Modifier.padding(start = 8.dp)
                             )
                         } else {
                             IconButton(
-                                onClick = {
-                                    when (currentRoute) {
-                                        else -> navController.navigateUp()
-                                    }
-                                }
+                                onClick = navigateBack,
+                                modifier = Modifier.testTag("app_shell_back_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.app_bar_back_content_description),
+                                )
                             }
                         }
                     },
                     actions = {
-                        IconButton(onClick = onLogout) {
+                        IconButton(
+                            onClick = { showLogoutDialog = true },
+                            modifier = Modifier.testTag("app_shell_logout_button"),
+                        ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "ログアウト",
+                                contentDescription = stringResource(R.string.app_bar_logout_content_description),
                             )
                         }
                     },
@@ -194,10 +199,13 @@ fun ToloStaffAndroidContent(
             },
             floatingActionButton = {
                 if (currentRoute == AppShellRoutes.CONTACTS_LIST) {
-                    FloatingActionButton(onClick = onContactNewThreadStarted) {
+                    FloatingActionButton(
+                        onClick = onContactNewThreadStarted,
+                        modifier = Modifier.testTag("contact_new_thread_button"),
+                    ) {
                         Icon(
                             Icons.Default.AddComment,
-                            contentDescription = "contact_new_thread_button"
+                            contentDescription = stringResource(R.string.contact_new_thread_content_description)
                         )
                     }
                 }
@@ -213,13 +221,13 @@ fun ToloStaffAndroidContent(
                         )
                     }
                     NavigationBar {
-                        appShellTabs().forEach { item ->
+                        appShellTabs.forEach { item ->
                             NavigationBarItem(
                                 selected = displayedSelectedTab == item.tab,
                                 onClick = { onTabSelected(item.tab) },
                                 modifier = Modifier.testTag("app_shell_tab_${item.tab.name.lowercase()}"),
                                 icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(item.label) }
+                                label = { Text(stringResource(item.labelRes)) }
                             )
                         }
                     }
@@ -239,7 +247,7 @@ fun ToloStaffAndroidContent(
                             .fillMaxWidth()
                             .background(MaterialTheme.colorScheme.errorContainer)
                             .padding(horizontal = 20.dp, vertical = 10.dp)
-                            .semantics { contentDescription = "app_shell_error_banner" }
+                            .testTag("app_shell_error_banner")
                     )
                 }
                 Surface(
@@ -255,102 +263,154 @@ fun ToloStaffAndroidContent(
                         composable(AppShellRoutes.HOME) {
                             HomeOverviewContent(
                                 overview = state.homeOverview,
-                                errorMessage = null,
                                 isLoading = state.isLoading,
                                 onOpenInstruction = onHomeInstructionSelected,
                                 onOpenContactThread = onContactThreadSelected,
                             )
                         }
-                    composable(AppShellRoutes.INSTRUCTIONS_LIST) {
-                        InstructionsListScreen(
-                            state = state.instructionsTab,
-                            onInstructionSelected = onInstructionSelected,
-                        )
-                    }
-                    composable(AppShellRoutes.INSTRUCTIONS_DETAIL) {
-                        state.instructionsTab.selectedInstruction?.let { instruction ->
-                            InstructionDetailScreen(
-                                instruction = instruction,
-                                onThreadOpened = onInstructionThreadOpened,
+                        composable(AppShellRoutes.INSTRUCTIONS_LIST) {
+                            InstructionsListScreen(
+                                state = state.instructionsTab,
+                                onInstructionSelected = onInstructionSelected,
+                                isLoading = state.isLoading,
                             )
                         }
-                    }
-                    composable(AppShellRoutes.REPORTS_TYPE) {
-                        ReportTypeSelectionScreen(
-                            state = state.reportsTab,
-                            onTypeSelected = onReportTypeSelected,
-                            onReportSelected = onReportSelected,
-                        )
-                    }
-                    composable(AppShellRoutes.REPORTS_DETAIL) {
-                        state.reportsTab.selectedReport?.let { report ->
-                            ReportDetailScreen(
-                                report = report,
-                                onOpenThread = onReportThreadOpened,
+                        composable(AppShellRoutes.INSTRUCTIONS_DETAIL) {
+                            val instruction = state.instructionsTab.selectedInstruction
+                            if (instruction != null) {
+                                InstructionDetailScreen(
+                                    instruction = instruction,
+                                    onThreadOpened = onInstructionThreadOpened,
+                                )
+                            } else {
+                                DetailUnavailableContent()
+                            }
+                        }
+                        composable(AppShellRoutes.REPORTS_TYPE) {
+                            ReportTypeSelectionScreen(
+                                state = state.reportsTab,
+                                onTypeSelected = onReportTypeSelected,
+                                onReportSelected = onReportSelected,
+                                isLoading = state.isLoading,
                             )
                         }
-                    }
-                    composable(AppShellRoutes.REPORTS_DRAFT) {
-                        ReportDraftInputScreen(
-                            state = state.reportsTab,
-                            onCommentChanged = onReportCommentChanged,
-                            onUrgencySelected = onReportUrgencySelected,
-                            onImageToggleChanged = onReportImageToggleChanged,
-                            onLocationToggleChanged = onReportLocationToggleChanged,
-                            onReportSubmitted = onReportSubmitted,
-                        )
-                    }
-                    composable(AppShellRoutes.CONTACTS_LIST) {
-                        ContactThreadListScreen(
-                            state = state.contactsTab,
-                            onThreadSelected = onContactThreadSelected,
-                        )
-                    }
-                    composable(AppShellRoutes.CONTACTS_TARGET) {
-                        ContactTargetSelectionScreen(
-                            state = state.contactsTab,
-                            onTargetTypeSelected = onContactTargetTypeSelected,
-                            onTargetSelected = onContactTargetSelected,
-                        )
-                    }
-                    composable(AppShellRoutes.CONTACTS_DETAIL) {
-                        state.contactsTab.selectedThread?.let { thread ->
-                            ContactThreadDetailScreen(
-                                thread = thread,
-                                onReportSelected = onContactReportMessageSelected,
-                                onDraftChanged = onContactDraftChanged,
-                                onSendClicked = onContactSendClicked,
+                        composable(AppShellRoutes.REPORTS_DETAIL) {
+                            val report = state.reportsTab.selectedReport
+                            if (report != null) {
+                                ReportDetailScreen(
+                                    report = report,
+                                    onOpenThread = onReportThreadOpened,
+                                )
+                            } else {
+                                DetailUnavailableContent()
+                            }
+                        }
+                        composable(AppShellRoutes.REPORTS_DRAFT) {
+                            ReportDraftInputScreen(
+                                state = state.reportsTab,
+                                onCommentChanged = onReportCommentChanged,
+                                onUrgencySelected = onReportUrgencySelected,
+                                onReportSubmitted = onReportSubmitted,
                             )
+                        }
+                        composable(AppShellRoutes.CONTACTS_LIST) {
+                            ContactThreadListScreen(
+                                state = state.contactsTab,
+                                onThreadSelected = onContactThreadSelected,
+                                isLoading = state.isLoading,
+                            )
+                        }
+                        composable(AppShellRoutes.CONTACTS_TARGET) {
+                            ContactTargetSelectionScreen(
+                                state = state.contactsTab,
+                                onTargetTypeSelected = onContactTargetTypeSelected,
+                                onTargetSelected = onContactTargetSelected,
+                                isLoading = state.isLoading,
+                            )
+                        }
+                        composable(AppShellRoutes.CONTACTS_DETAIL) {
+                            val thread = state.contactsTab.selectedThread
+                            if (thread != null) {
+                                ContactThreadDetailScreen(
+                                    thread = thread,
+                                    onReportSelected = onContactReportMessageSelected,
+                                    onDraftChanged = onContactDraftChanged,
+                                    onSendClicked = onContactSendClicked,
+                                )
+                            } else {
+                                DetailUnavailableContent()
+                            }
                         }
                     }
                 }
             }
         }
+
+        if (showLogoutDialog) {
+            AlertDialog(
+                onDismissRequest = { showLogoutDialog = false },
+                title = { Text(stringResource(R.string.logout_dialog_title)) },
+                text = { Text(stringResource(R.string.logout_dialog_message)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showLogoutDialog = false
+                            onLogout()
+                        },
+                        modifier = Modifier.testTag("logout_confirm_button"),
+                    ) {
+                        Text(stringResource(R.string.logout_dialog_confirm))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { showLogoutDialog = false },
+                        modifier = Modifier.testTag("logout_cancel_button"),
+                    ) {
+                        Text(stringResource(R.string.logout_dialog_cancel))
+                    }
+                },
+            )
+        }
     }
 }
+
+@Composable
+private fun DetailUnavailableContent() {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.detail_unavailable),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private fun isRootRoute(route: String?): Boolean =
-        route == AppShellRoutes.HOME ||
+    route == AppShellRoutes.HOME ||
         route == AppShellRoutes.INSTRUCTIONS_LIST ||
         route == AppShellRoutes.REPORTS_TYPE ||
         route == AppShellRoutes.CONTACTS_LIST
 
+@Composable
 private fun appBarTitle(
     route: String?,
     state: AppShellUiState,
 ): String =
     when (route) {
-        AppShellRoutes.HOME -> "ホーム"
-        AppShellRoutes.INSTRUCTIONS_LIST -> "指示"
-        AppShellRoutes.INSTRUCTIONS_DETAIL -> "指示詳細"
-        AppShellRoutes.REPORTS_TYPE -> "報告"
-        AppShellRoutes.REPORTS_DETAIL -> "報告詳細"
+        AppShellRoutes.HOME -> stringResource(R.string.home_title)
+        AppShellRoutes.INSTRUCTIONS_LIST -> stringResource(R.string.instructions_title)
+        AppShellRoutes.INSTRUCTIONS_DETAIL -> stringResource(R.string.instruction_detail_title)
+        AppShellRoutes.REPORTS_TYPE -> stringResource(R.string.reports_title)
+        AppShellRoutes.REPORTS_DETAIL -> stringResource(R.string.report_detail_title)
         AppShellRoutes.REPORTS_DRAFT -> reportTitleForStep(state.reportsTab.step)
-        AppShellRoutes.CONTACTS_LIST -> "連絡"
-        AppShellRoutes.CONTACTS_TARGET -> "宛先を選択"
-        AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title ?: "連絡"
-        else -> "ToloStaff"
+        AppShellRoutes.CONTACTS_LIST -> stringResource(R.string.contacts_title)
+        AppShellRoutes.CONTACTS_TARGET -> stringResource(R.string.contact_target_title)
+        AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title
+            ?: stringResource(R.string.contacts_title)
+        else -> stringResource(R.string.app_name)
     }
 
 @Preview

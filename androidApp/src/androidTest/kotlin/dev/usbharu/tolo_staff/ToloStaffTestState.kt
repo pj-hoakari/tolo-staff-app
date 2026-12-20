@@ -49,6 +49,7 @@ internal class ToloStaffTestState(
     )
     val instructionDetail = InstructionDetailUiModel(
         id = otherInstruction.id,
+        threadId = "thread-1",
         title = otherInstruction.title,
         body = "予備バッテリーの残数を確認して本部へ共有してください",
         target = ContactTargetUiModel(
@@ -168,7 +169,7 @@ internal class ToloStaffTestState(
     }
 
     @Composable
-    fun Content() {
+    fun Content(onLogout: () -> Unit = {}) {
         ToloStaffAndroidContent(
             state = state,
             onTabSelected = { tab -> state = state.copy(selectedTab = tab) },
@@ -421,6 +422,7 @@ internal class ToloStaffTestState(
             },
             onContactSendClicked = {},
             onCurrentStaffSelected = {},
+            onLogout = onLogout,
         )
     }
 }

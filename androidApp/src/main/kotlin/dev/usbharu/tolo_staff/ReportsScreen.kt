@@ -12,44 +12,57 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.feature.appshell.ReportDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportFlowStep
-import dev.usbharu.tolo_staff.feature.appshell.ReportTypeUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ReportsTabUiState
+
+private val ReportUrgencyOptions = listOf(
+    R.string.urgency_low,
+    R.string.urgency_normal,
+    R.string.urgency_high,
+    R.string.urgency_critical,
+)
 
 @Composable
 internal fun ReportTypeSelectionScreen(
     state: ReportsTabUiState,
     onTypeSelected: (String) -> Unit,
     onReportSelected: (String) -> Unit,
+    isLoading: Boolean = false,
 ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "report_type_queue" },
+            .testTag("report_type_queue"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            ScreenHeader("報告", "本部へ送る報告種別を選択します。")
+            ScreenHeader(
+                title = stringResource(R.string.reports_title),
+                description = stringResource(R.string.reports_type_description),
+            )
         }
-        if (state.reportTypes.isEmpty()) {
+        if (isLoading && state.reportTypes.isEmpty()) {
+            item {
+                LoadingCard(message = stringResource(R.string.loading_message))
+            }
+        } else if (state.reportTypes.isEmpty()) {
             item {
                 SectionCard {
                     Text(
-                        "報告機能は現在利用できません",
+                        stringResource(R.string.reports_unavailable),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -58,7 +71,7 @@ internal fun ReportTypeSelectionScreen(
             items(state.reportTypes, key = { "report_type:${it.id}" }) { reportType ->
                 SectionCard(
                     onClick = { onTypeSelected(reportType.id) },
-                    contentDescription = "report_type_${reportType.id}",
+                    testTag = "report_type_${reportType.id}",
                 ) {
                     Text(reportType.title, fontWeight = FontWeight.SemiBold)
                     Text(reportType.detailText, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -66,16 +79,14 @@ internal fun ReportTypeSelectionScreen(
             }
         }
         item {
-            ScreenHeader("関連報告一覧", "自分が作成した報告と担当に関連する報告を表示します。")
+            ScreenHeader(
+                title = stringResource(R.string.reports_related_title),
+                description = stringResource(R.string.reports_related_description),
+            )
         }
         when {
-            state.isLoadingRelatedReports -> item {
-                SectionCard {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        CircularProgressIndicator()
-                        Text("関連報告を読み込んでいます")
-                    }
-                }
+            isLoading || state.isLoadingRelatedReports -> item {
+                LoadingCard(message = stringResource(R.string.reports_related_loading))
             }
 
             state.reportsErrorMessage != null -> item {
@@ -87,34 +98,34 @@ internal fun ReportTypeSelectionScreen(
 
             state.relatedReports.isEmpty() -> item {
                 SectionCard {
-                    Text("関連する報告はまだありません")
+                    Text(stringResource(R.string.reports_related_empty))
                 }
             }
 
             else -> items(state.relatedReports, key = { "related_report:${it.reportId}" }) { report ->
+                val ownReportBadge: (@Composable () -> Unit)? = if (report.isAuthoredByCurrentStaff) {
+                    {
+                        Text(
+                            text = stringResource(R.string.reports_own_report),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                } else {
+                    null
+                }
                 SectionCard(
                     onClick = { onReportSelected(report.reportId) },
-                    contentDescription = "related_report_${report.reportId}",
+                    testTag = "related_report_${report.reportId}",
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(report.title, fontWeight = FontWeight.SemiBold)
-                            if (report.isAuthoredByCurrentStaff) {
-                                Text("自分の報告", color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        if (report.priorityLabel.isNotBlank()) {
-                            Text(report.priorityLabel, color = MaterialTheme.colorScheme.primary)
-                        }
-                        Text(report.summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${report.targetLabel} / ${report.authorName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        report.timeLabel?.let { timeLabel ->
-                            Text(timeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    ReportMetadataBlock(
+                        title = report.title,
+                        priorityLabel = report.priorityLabel,
+                        summary = report.summary,
+                        targetLabel = report.targetLabel,
+                        authorName = report.authorName,
+                        timeLabel = report.timeLabel,
+                        titleTrailing = ownReportBadge,
+                    )
                 }
             }
         }
@@ -126,8 +137,6 @@ internal fun ReportDraftInputScreen(
     state: ReportsTabUiState,
     onCommentChanged: (String) -> Unit,
     onUrgencySelected: (String) -> Unit,
-    onImageToggleChanged: (Boolean) -> Unit,
-    onLocationToggleChanged: (Boolean) -> Unit,
     onReportSubmitted: () -> Unit,
 ) {
     LazyColumn(
@@ -138,24 +147,29 @@ internal fun ReportDraftInputScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            ScreenHeader("報告内容入力", state.draft.templateText.ifBlank { "定型文を元に報告内容を整えます。" })
+            val defaultDescription = stringResource(R.string.report_draft_default_description)
+            ScreenHeader(
+                title = stringResource(R.string.report_draft_title),
+                description = state.draft.templateText.ifBlank { defaultDescription },
+            )
         }
         item {
             LabeledTextField(
-                label = "コメント",
+                label = stringResource(R.string.report_comment_label),
                 value = state.draft.comment,
                 onValueChanged = onCommentChanged,
-                placeholder = "現場の状況を入力"
+                placeholder = stringResource(R.string.report_comment_placeholder),
             )
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("緊急度", fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.report_urgency_label), fontWeight = FontWeight.SemiBold)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("低", "通常", "高", "緊急").forEach { label ->
+                    ReportUrgencyOptions.forEach { labelRes ->
+                        val label = stringResource(labelRes)
                         FilterChip(
                             selected = state.draft.urgencyLabel == label,
                             onClick = { onUrgencySelected(label) },
@@ -165,16 +179,10 @@ internal fun ReportDraftInputScreen(
                 }
             }
         }
-        item {
-            SectionCard {
-                ToggleRow("画像を添付", state.draft.includesImage, onImageToggleChanged)
-                ToggleRow("位置情報を添付", state.draft.includesLocation, onLocationToggleChanged)
-            }
-        }
         if (state.isSubmittingReport) {
             item {
                 Row(
-                    modifier = Modifier.semantics { contentDescription = "report_submitting_indicator" },
+                    modifier = Modifier.testTag("report_submitting_indicator"),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -182,7 +190,10 @@ internal fun ReportDraftInputScreen(
                         modifier = Modifier.size(20.dp),
                         strokeWidth = 2.dp
                     )
-                    Text("報告を送信しています", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.report_submitting),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }
@@ -191,7 +202,7 @@ internal fun ReportDraftInputScreen(
                 Text(
                     text = errorMessage,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.semantics { contentDescription = "report_error_message" }
+                    modifier = Modifier.testTag("report_error_message")
                 )
             }
         }
@@ -201,9 +212,9 @@ internal fun ReportDraftInputScreen(
                 enabled = !state.isSubmittingReport,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { contentDescription = "report_draft_submit_button" }
+                    .testTag("report_draft_submit_button")
             ) {
-                Text("本部へ送信")
+                Text(stringResource(R.string.report_submit_button))
             }
         }
     }
@@ -217,37 +228,28 @@ internal fun ReportDetailScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .semantics { contentDescription = "report_detail_screen" },
+            .testTag("report_detail_screen"),
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            ScreenHeader("報告詳細", "報告の概要と連絡スレッドへの導線を表示します。")
+            ScreenHeader(
+                title = stringResource(R.string.report_detail_title),
+                description = stringResource(R.string.report_detail_description),
+            )
         }
         item {
             SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        report.title,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_title" }
-                    )
-                    if (report.priorityLabel.isNotBlank()) {
-                        Text(report.priorityLabel, color = MaterialTheme.colorScheme.primary)
-                    }
-                    Text(
-                        report.summary,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_summary" }
-                    )
-                    Text(
-                        "${report.targetLabel} / ${report.authorName}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    report.timeLabel?.let { timeLabel ->
-                        Text(timeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                ReportMetadataBlock(
+                    title = report.title,
+                    priorityLabel = report.priorityLabel,
+                    summary = report.summary,
+                    targetLabel = report.targetLabel,
+                    authorName = report.authorName,
+                    timeLabel = report.timeLabel,
+                    titleModifier = Modifier.testTag("report_detail_title"),
+                    summaryModifier = Modifier.testTag("report_detail_summary"),
+                )
             }
         }
         if (report.detailPlaceholderMessage.isNotBlank()) {
@@ -256,7 +258,7 @@ internal fun ReportDetailScreen(
                     Text(
                         report.detailPlaceholderMessage,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { contentDescription = "report_detail_placeholder" }
+                        modifier = Modifier.testTag("report_detail_placeholder")
                     )
                 }
             }
@@ -264,16 +266,17 @@ internal fun ReportDetailScreen(
         item {
             Button(
                 onClick = onOpenThread,
-                modifier = Modifier.semantics { contentDescription = "report_detail_open_thread_button" }
+                modifier = Modifier.testTag("report_detail_open_thread_button")
             ) {
-                Text("連絡スレッドを開く")
+                Text(stringResource(R.string.report_open_thread))
             }
         }
     }
 }
 
+@Composable
 internal fun reportTitleForStep(step: ReportFlowStep): String =
     when (step) {
-        ReportFlowStep.TYPE_SELECTION -> "報告"
-        ReportFlowStep.DRAFT_INPUT -> "報告内容入力"
+        ReportFlowStep.TYPE_SELECTION -> stringResource(R.string.reports_title)
+        ReportFlowStep.DRAFT_INPUT -> stringResource(R.string.report_draft_title)
     }
