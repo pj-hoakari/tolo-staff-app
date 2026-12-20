@@ -17,13 +17,17 @@ import dev.usbharu.tolo_staff.streaming.OperationThread
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
@@ -709,7 +713,7 @@ class AppShellViewModelTest {
     }
 
     @Test
-    fun `clearing the view model stops the shared stream data source`() = runTest {
+    fun `clearing the view model does not stop the shared stream data source`() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val dataSource = FakeOperationsStreamDataSource()
         val viewModel = AppShellViewModel(
@@ -721,7 +725,237 @@ class AppShellViewModelTest {
 
         viewModel.clear()
 
-        assertEquals(1, dataSource.stopCalls)
+        assertEquals(0, dataSource.stopCalls)
+    }
+
+    @Test
+    fun `placement confirmation refreshes the shared data source after success`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource()
+        val repository = FakeOperationsOverviewRepository(
+            projections = mapOf(
+                "tanaka" to AppShellOperationsProjection(
+                    homeOverview = AppShellHomeOverview(placementName = "Gate D"),
+                    currentPlacementName = "Gate D",
+                    currentAssignmentId = "assign-local",
+                    currentAssignmentStatus = OperationAssignmentStatus.PENDING,
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            dataSource = dataSource,
+            assignmentStatusService = FakeAssignmentStatusService(),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onPlacementChangeConfirmed()
+
+        assertEquals(PlacementPhase.EN_ROUTE, viewModel.uiState.value.homeOverview.placementStatus.phase)
+        assertEquals(1, dataSource.refreshCalls)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `dismissing an error clears the error message`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repository = FakeOperationsOverviewRepository(
+            projections = mapOf(
+                "tanaka" to AppShellOperationsProjection(
+                    homeOverview = AppShellHomeOverview(placementName = "Gate G"),
+                    currentPlacementName = "Gate G",
+                    currentAssignmentId = "assign-fail",
+                    currentAssignmentStatus = OperationAssignmentStatus.PENDING,
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            assignmentStatusService = FakeAssignmentStatusService(errorMessage = "network error"),
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onPlacementChangeConfirmed()
+        assertEquals("network error", viewModel.uiState.value.errorMessage)
+
+        viewModel.onDismissError()
+
+        assertEquals(null, viewModel.uiState.value.errorMessage)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `retry overview resubscribes overview and reports`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repository = FakeOperationsOverviewRepository()
+        val reportRepository = FakeReportRepository()
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onRetryOverview()
+
+        assertEquals(listOf("tanaka", "tanaka"), repository.observedStaffIds)
+        assertEquals(listOf("tanaka", "tanaka"), reportRepository.observedStaffIds)
+        assertEquals(false, viewModel.uiState.value.isLoading)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `fallback instruction summary can be selected and opened from home`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repository = FakeOperationsOverviewRepository(
+            projections = mapOf(
+                "tanaka" to AppShellOperationsProjection(
+                    homeOverview = AppShellHomeOverview(
+                        currentInstruction = "No matching id",
+                        currentInstructionId = "missing-id",
+                        currentInstructionTitle = "本部指示",
+                    ),
+                    currentPlacementName = "未配属"
+                )
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = repository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onHomeInstructionSelected()
+
+        assertEquals(AppTab.INSTRUCTIONS, viewModel.uiState.value.selectedTab)
+        assertEquals("missing-id", viewModel.uiState.value.instructionsTab.selectedInstruction?.id)
+        assertEquals("本部指示", viewModel.uiState.value.instructionsTab.selectedInstruction?.title)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `contact send failure restores failed message only when draft is still blank`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource(
+            threads = listOf(
+                OperationThread(
+                    updatedAt = "",
+                    reason = "test",
+                    entityId = "thread-1",
+                    threadId = "thread-1",
+                    members = listOf("tanaka", "sato"),
+                    displayTitle = "Aゲート連絡",
+                )
+            )
+        )
+        val immediateFailureService = FakeContactChatService(errorMessage = "send failed")
+        val immediateFailureViewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            contactChatService = immediateFailureService,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+        immediateFailureViewModel.onContactThreadSelected("thread-1")
+        immediateFailureViewModel.onContactDraftChanged("最初の下書き")
+        immediateFailureViewModel.onContactSendClicked()
+
+        assertEquals("最初の下書き", immediateFailureViewModel.uiState.value.contactsTab.selectedThread?.draftMessage)
+        assertEquals("send failed", immediateFailureViewModel.uiState.value.errorMessage)
+        immediateFailureViewModel.clear()
+
+        val gate = CompletableDeferred<Unit>()
+        val delayedFailureService = FakeContactChatService(errorMessage = "send failed", sendGate = gate)
+        val delayedFailureViewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = dataSource,
+            contactChatService = delayedFailureService,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+        delayedFailureViewModel.onContactThreadSelected("thread-1")
+        delayedFailureViewModel.onContactDraftChanged("送信する下書き")
+        delayedFailureViewModel.onContactSendClicked()
+        delayedFailureViewModel.onContactDraftChanged("新しく入力した下書き")
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals("新しく入力した下書き", delayedFailureViewModel.uiState.value.contactsTab.selectedThread?.draftMessage)
+        assertEquals("send failed", delayedFailureViewModel.uiState.value.errorMessage)
+        delayedFailureViewModel.clear()
+    }
+
+    @Test
+    fun `local created report is pruned after remote snapshot confirms it`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reportRepository = FakeReportRepository(
+            submittedReport = SubmittedReport(
+                reportId = "report-created-1",
+                threadId = "staff",
+                createdAtLabel = "2026-06-22T00:00:00Z",
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            dataSource = FakeOperationsStreamDataSource(
+                threads = listOf(
+                    OperationThread(
+                        reason = "test",
+                        entityId = "staff",
+                        threadId = "staff",
+                        displayTitle = "スタッフ連絡",
+                    )
+                )
+            ),
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        viewModel.onReportTypeSelected("crowding")
+        viewModel.onReportCommentChanged("南口が混雑しています")
+        viewModel.onReportSubmitted()
+        assertEquals("report-created-1", viewModel.uiState.value.reportsTab.relatedReports.single().reportId)
+
+        reportRepository.emit(
+            listOf(
+                RelevantReport(
+                    reportId = "report-created-1",
+                    threadId = "staff",
+                    authorStaffId = "tanaka",
+                    title = "混雑報告",
+                    summary = "南口が混雑しています",
+                    priorityLabel = "通常",
+                    createdAtLabel = "2026-06-22T00:00:00Z",
+                )
+            )
+        )
+
+        assertEquals("report-created-1", viewModel.uiState.value.reportsTab.relatedReports.single().reportId)
+        assertEquals("staff", viewModel.uiState.value.contactsTab.threads.single().id)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `related report loading retries with bounded backoff`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val reportRepository = FakeReportRepository(errorMessage = "load failed")
+        val viewModel = AppShellViewModel(
+            overviewRepository = FakeOperationsOverviewRepository(),
+            reportRepository = reportRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher
+        )
+
+        assertEquals(1, reportRepository.observeCalls)
+        advanceTimeBy(10_000)
+        runCurrent()
+
+        assertEquals(4, reportRepository.observeCalls)
+        assertEquals("load failed", viewModel.uiState.value.reportsTab.reportsErrorMessage)
+        viewModel.clear()
     }
 
     @Test
@@ -1482,7 +1716,10 @@ private class FakeOperationsOverviewRepository(
     }
 }
 
-private class FakeContactChatService : ContactChatService {
+private class FakeContactChatService(
+    private val errorMessage: String? = null,
+    private val sendGate: CompletableDeferred<Unit>? = null,
+) : ContactChatService {
     val sentMessages = mutableListOf<Triple<String, String, String>>()
 
     override fun observeRooms(currentStaffId: String): Flow<List<ChatRoom>> = flowOf(emptyList())
@@ -1491,6 +1728,8 @@ private class FakeContactChatService : ContactChatService {
 
     override suspend fun sendSimpleMessage(roomId: String, currentStaffId: String, text: String) {
         sentMessages += Triple(roomId, currentStaffId, text)
+        sendGate?.await()
+        errorMessage?.let { error(it) }
     }
 }
 
@@ -1512,13 +1751,25 @@ private class FakeReportRepository(
     private val observeDelayMillis: Long = 0,
 ) : ReportRepository {
     val submittedRequests = mutableListOf<SubmittedReportRequest>()
+    val observedStaffIds = mutableListOf<String>()
+    var observeCalls: Int = 0
+        private set
+    private var reportsFlow = MutableStateFlow(reports)
 
-    override fun observeRelevantReports(currentStaffId: String): Flow<List<RelevantReport>> = flow {
-        if (observeDelayMillis > 0) {
-            delay(observeDelayMillis)
+    fun emit(nextReports: List<RelevantReport>) {
+        reportsFlow.value = nextReports
+    }
+
+    override fun observeRelevantReports(currentStaffId: String): Flow<List<RelevantReport>> {
+        observedStaffIds += currentStaffId
+        return flow {
+            observeCalls += 1
+            if (observeDelayMillis > 0) {
+                delay(observeDelayMillis)
+            }
+            errorMessage?.let { error(it) }
+            emitAll(reportsFlow)
         }
-        errorMessage?.let { error(it) }
-        emit(reports)
     }
 
     override suspend fun listRelevantReports(currentStaffId: String): List<RelevantReport> {
