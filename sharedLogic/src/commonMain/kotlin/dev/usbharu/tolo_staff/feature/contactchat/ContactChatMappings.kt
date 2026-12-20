@@ -15,6 +15,14 @@ private val logger = AppLogger.withTag("ContactChatMappings")
 internal fun OperationThread.deriveTitle(
     currentStaffId: String,
     staff: List<OperationStaff>,
+): String = deriveTitle(
+    currentStaffId = currentStaffId,
+    staffById = staff.associateBy { it.staffId },
+)
+
+internal fun OperationThread.deriveTitle(
+    currentStaffId: String,
+    staffById: Map<String, OperationStaff>,
 ): String {
     displayTitle
         .takeUnless { it.equals("null", ignoreCase = true) || it.isBlank() }
@@ -24,11 +32,10 @@ internal fun OperationThread.deriveTitle(
         return STAFF_CONVERSATION_TITLE
     }
 
-    val namesById = staff.associate { it.staffId to it.name }
     val otherMembers = members
         .filterNot { it == currentStaffId }
         .distinct()
-        .map { memberId -> namesById[memberId] ?: memberId }
+        .map { memberId -> staffById[memberId]?.name ?: memberId }
     return otherMembers.joinToString(", ").ifBlank { threadId }
 }
 
@@ -52,14 +59,21 @@ internal fun List<OperationThread>.sortedByLatestMessage(messages: List<Operatio
 internal fun OperationMessage.toUiMessage(
     currentStaffId: String,
     staff: List<OperationStaff>,
+): ChatMessage = toUiMessage(
+    currentStaffId = currentStaffId,
+    staffById = staff.associateBy { it.staffId },
+)
+
+internal fun OperationMessage.toUiMessage(
+    currentStaffId: String,
+    staffById: Map<String, OperationStaff>,
 ): ChatMessage {
-    logger.trace {
-        "toUiMessage started: messageId=$messageId, threadId=$threadId, currentStaffId=$currentStaffId, rawSenderStaffId=$staffId, rawSenderName=$senderName"
-    }
     val effectiveSenderStaffId = normalizedSenderStaffId()
     val effectiveSenderName = senderName
         ?.takeUnless { it.equals("null", ignoreCase = true) || it.isBlank() }
-    val resolvedSenderName = staff.firstOrNull { it.staffId == effectiveSenderStaffId }?.name
+    val resolvedSenderName = effectiveSenderStaffId
+        ?.let(staffById::get)
+        ?.name
         ?.takeUnless { it.equals("null", ignoreCase = true) || it.isBlank() }
         ?: effectiveSenderName
         ?: effectiveSenderStaffId
@@ -69,9 +83,6 @@ internal fun OperationMessage.toUiMessage(
         logger.warn {
             "Unable to resolve sender for chat message: messageId=$messageId, threadId=$threadId, currentStaffId=$currentStaffId, rawSenderStaffId=$staffId, normalizedSenderStaffId=$effectiveSenderStaffId, rawSenderName=$senderName, messageType=$messageType"
         }
-    }
-    logger.debug {
-        "Mapped chat message: messageId=$messageId, threadId=$threadId, senderStaffId=$staffId, effectiveSenderStaffId=$effectiveSenderStaffId, currentStaffId=$currentStaffId, senderName=$resolvedSenderName, isFromCurrentUser=$isFromCurrentUser"
     }
 
     return ChatMessage(

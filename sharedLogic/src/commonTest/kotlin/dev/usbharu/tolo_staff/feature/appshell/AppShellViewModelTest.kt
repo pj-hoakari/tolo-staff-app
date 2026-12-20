@@ -15,6 +15,7 @@ import dev.usbharu.tolo_staff.streaming.OperationPoint
 import dev.usbharu.tolo_staff.streaming.OperationStaff
 import dev.usbharu.tolo_staff.streaming.OperationThread
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
+import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.OperationsStreamDataSource
 import dev.usbharu.tolo_staff.streaming.OperationAssignmentStatus
 import kotlinx.coroutines.CompletableDeferred
@@ -81,6 +82,73 @@ class AppShellViewModelTest {
         assertEquals(0, viewModel.uiState.value.contactsTab.threads.size)
         assertEquals(AppTab.HOME, viewModel.uiState.value.selectedTab)
         assertEquals(false, viewModel.uiState.value.isLoading)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `production overview path builds projection from streamed data and event repository`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val dataSource = FakeOperationsStreamDataSource(
+            points = listOf(
+                OperationPoint(
+                    pointId = "gate-a",
+                    name = "Gate A",
+                    description = "North entrance",
+                )
+            ),
+            staff = listOf(
+                OperationStaff(
+                    staffId = "tanaka",
+                    name = "田中",
+                    roles = listOf("Aゲート担当"),
+                )
+            ),
+            assignments = listOf(
+                OperationAssignment(
+                    assignId = "assign-1",
+                    pointId = "gate-a",
+                    staffId = "tanaka",
+                    status = OperationAssignmentStatus.ACTIVE,
+                )
+            ),
+            instructions = listOf(
+                OperationInstruction(
+                    instructionId = "inst-1",
+                    pointIds = listOf("gate-a"),
+                    staffIds = listOf("tanaka"),
+                    title = "Shift update",
+                    description = "Move barricades",
+                    status = dev.usbharu.tolo_staff.streaming.OperationInstructionStatus.ACTIVE,
+                )
+            ),
+        )
+        val eventRepository = FakeEventRepository(
+            OperationEvent(
+                eventId = "event-1",
+                name = "Tolo Staff Demo 2026",
+                venueName = "Main Hall",
+            )
+        )
+        val viewModel = AppShellViewModel(
+            overviewRepository = OperationsOverviewRepositoryImpl(
+                dataSource = dataSource,
+                eventRepository = eventRepository,
+            ),
+            dataSource = dataSource,
+            eventRepository = eventRepository,
+            currentStaffSession = createSession(dispatcher),
+            coroutineContext = dispatcher,
+        )
+
+        val state = viewModel.uiState.value
+        assertEquals("Tolo Staff Demo 2026", state.homeOverview.eventName)
+        assertEquals("Gate A", state.homeOverview.placementName)
+        assertEquals("Gate A", state.currentPlacementName)
+        assertEquals("assign-1", state.homeOverview.placementStatus.assignId)
+        assertEquals(PlacementPhase.ACTIVE, state.homeOverview.placementStatus.phase)
+        assertEquals("Shift update: Move barricades", state.homeOverview.currentInstruction)
+        assertEquals("inst-1", state.homeOverview.currentInstructionId)
+        assertEquals("inst-1", state.instructionsTab.featuredInstruction?.id)
         viewModel.clear()
     }
 
@@ -1689,6 +1757,12 @@ class AppShellViewModelTest {
         ),
         coroutineContext = dispatcher
     )
+}
+
+private class FakeEventRepository(
+    private val event: OperationEvent = OperationEvent(),
+) : EventRepository {
+    override fun observeCurrentEvent(): Flow<OperationEvent> = flowOf(event)
 }
 
 private class FakeOperationsOverviewRepository(
