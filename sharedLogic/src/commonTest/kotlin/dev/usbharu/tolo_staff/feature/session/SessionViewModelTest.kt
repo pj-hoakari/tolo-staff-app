@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -287,12 +288,13 @@ class SessionViewModelTest {
     fun `switching to another stack URL discards the previous session`() = runTest {
         val provider = StackEndpointProvider()
         val authRepository = authenticatedRepository()
+        val currentStaffSession = AuthenticatedCurrentStaffSession()
         val viewModel = SessionViewModel(
             environment = EnvironmentCatalog.local(tenantUrl = ""),
             tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
             membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
             authRepository = authRepository,
-            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            currentStaffSession = currentStaffSession,
             operationsSession = OperationsSession(OperationsScope()),
             endpointProvider = provider,
             coroutineContext = StandardTestDispatcher(testScheduler),
@@ -302,6 +304,7 @@ class SessionViewModelTest {
         viewModel.submitTenantUrl("https://first.trycloudflare.com")
         advanceUntilIdle()
         assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        assertEquals("user-1", currentStaffSession.currentStaff.value.staffId)
 
         viewModel.submitTenantUrl("https://second.trycloudflare.com")
         advanceUntilIdle()
@@ -309,6 +312,8 @@ class SessionViewModelTest {
         assertEquals("https://second.trycloudflare.com", provider.current?.gatewayUrl)
         assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
         assertEquals(dev.usbharu.tolo_staff.feature.auth.AuthPhase.SIGNED_OUT, authRepository.state.value.phase)
+        assertEquals("unknown", currentStaffSession.currentStaff.value.staffId)
+        assertEquals(false, currentStaffSession.isReady.value)
         viewModel.clear()
     }
 
@@ -357,6 +362,40 @@ class SessionViewModelTest {
     fun `logout clears the event scope and access tokens`() = runTest {
         val operationsSession = OperationsSession(OperationsScope())
         val authRepository = authenticatedRepository()
+        val currentStaffSession = AuthenticatedCurrentStaffSession()
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = currentStaffSession,
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        viewModel.completeEventExchange("event-1", "event-token")
+        assertEquals("event-1", operationsSession.current.eventId)
+        assertEquals("event-token", operationsSession.current.accessToken)
+        assertEquals("tenant-token", operationsSession.current.tenantAccessToken)
+        assertEquals("user-1", currentStaffSession.currentStaff.value.staffId)
+
+        authRepository.logout()
+        advanceUntilIdle()
+
+        assertEquals("", operationsSession.current.eventId)
+        assertEquals("", operationsSession.current.accessToken)
+        assertEquals("", operationsSession.current.tenantAccessToken)
+        assertEquals("tenant-1", operationsSession.current.tenantId)
+        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        assertEquals("unknown", currentStaffSession.currentStaff.value.staffId)
+        assertEquals(false, currentStaffSession.isReady.value)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `propagates refreshed tenant tokens to the operations session while authenticated`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val authRepository = authenticatedRepository()
         val viewModel = SessionViewModel(
             environment = environment,
             tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
@@ -367,19 +406,157 @@ class SessionViewModelTest {
             coroutineContext = StandardTestDispatcher(testScheduler),
         )
         advanceUntilIdle()
-        viewModel.completeEventExchange("event-1", "event-token")
-        assertEquals("event-1", operationsSession.current.eventId)
-        assertEquals("event-token", operationsSession.current.accessToken)
         assertEquals("tenant-token", operationsSession.current.tenantAccessToken)
 
-        authRepository.logout()
+        authRepository.updateTokens(
+            AuthTokens(
+                tenantAccessToken = "tenant-token-refreshed",
+                tenantExpiresAtEpochSeconds = Long.MAX_VALUE,
+                refreshToken = "refresh-token-2",
+                subject = "user-1",
+            )
+        )
         advanceUntilIdle()
 
-        assertEquals("", operationsSession.current.eventId)
-        assertEquals("", operationsSession.current.accessToken)
-        assertEquals("", operationsSession.current.tenantAccessToken)
-        assertEquals("tenant-1", operationsSession.current.tenantId)
-        assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        assertEquals("tenant-token-refreshed", operationsSession.current.tenantAccessToken)
+        assertEquals(dev.usbharu.tolo_staff.feature.auth.AuthPhase.AUTHENTICATED, authRepository.state.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `submitting a new tenant URL cancels an in-flight resolution`() = runTest {
+        val tenantDirectory = FakeTenantDirectory(
+            events = listOf(event("event-1", "One")),
+            suspendForeverSubdomain = "slow",
+        )
+        val viewModel = SessionViewModel(
+            environment = environment.copy(tenantUrl = "https://slow.example.com"),
+            tenantDirectory = tenantDirectory,
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        assertEquals("slow", tenantDirectory.lastSubdomain)
+
+        viewModel.submitTenantUrl("https://fast.example.com")
+        advanceUntilIdle()
+
+        assertEquals("fast", tenantDirectory.lastSubdomain)
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        assertEquals("https://fast.example.com", viewModel.uiState.value.tenantUrlInput)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `retry resolves the user-entered tenant URL instead of the environment URL`() = runTest {
+        val tenantDirectory = FakeTenantDirectory(
+            events = listOf(event("event-1", "One")),
+            error = IllegalStateException("temporary failure"),
+        )
+        val viewModel = SessionViewModel(
+            environment = environment.copy(tenantUrl = ""),
+            tenantDirectory = tenantDirectory,
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        assertEquals(SessionPhase.TENANT_INPUT, viewModel.uiState.value.phase)
+
+        viewModel.submitTenantUrl("https://custom.example.com")
+        advanceUntilIdle()
+        assertEquals(SessionPhase.TENANT_INPUT, viewModel.uiState.value.phase)
+        assertEquals("https://custom.example.com", viewModel.uiState.value.tenantUrlInput)
+
+        tenantDirectory.error = null
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals("custom", tenantDirectory.lastSubdomain)
+        assertEquals("https://custom.example.com", viewModel.uiState.value.tenantUrlInput)
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `completeEventExchange rejects blank tokens and mismatched pending events`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(
+                events = listOf(event("event-1", "One"), event("event-2", "Two")),
+            ),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1", "event-2")),
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+
+        viewModel.beginEventExchange("event-1")
+        viewModel.completeEventExchange("event-1", "  ")
+        assertEquals(SessionPhase.EVENT_SELECTION, viewModel.uiState.value.phase)
+        assertEquals(false, operationsSession.current.isBound)
+
+        viewModel.beginEventExchange("event-1")
+        viewModel.completeEventExchange("event-2", "event-token")
+        assertEquals(SessionPhase.EVENT_SELECTION, viewModel.uiState.value.phase)
+        assertEquals(false, operationsSession.current.isBound)
+
+        viewModel.beginEventExchange("event-1")
+        viewModel.completeEventExchange("event-1", "event-token")
+        assertEquals(SessionPhase.READY, viewModel.uiState.value.phase)
+        assertEquals("event-1", operationsSession.current.eventId)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `retry reloads membership after a failed load`() = runTest {
+        var attempts = 0
+        val expectedTenantIds = mutableListOf<String?>()
+        val membershipDirectory = object : MembershipDirectory {
+            override suspend fun getMyMembership(): TenantMembership = TenantMembership(
+                userId = "user-1",
+                tenantId = "tenant-1",
+                tenantRole = TenantRole.STAFF,
+                displayName = "User One",
+                assignedEventIds = setOf("event-1"),
+            )
+
+            override suspend fun getMyMembership(expectedTenantId: String?): TenantMembership {
+                expectedTenantIds += expectedTenantId
+                attempts++
+                if (attempts == 1) {
+                    error("temporary membership failure")
+                }
+                return getMyMembership()
+            }
+        }
+        val viewModel = SessionViewModel(
+            environment = environment,
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = membershipDirectory,
+            authRepository = authenticatedRepository(),
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = OperationsSession(OperationsScope()),
+            coroutineContext = StandardTestDispatcher(testScheduler),
+        )
+        advanceUntilIdle()
+        assertEquals(SessionPhase.ERROR, viewModel.uiState.value.phase)
+
+        viewModel.retry()
+        advanceUntilIdle()
+
+        assertEquals(SessionPhase.EXCHANGING_EVENT, viewModel.uiState.value.phase)
+        assertEquals(2, expectedTenantIds.size)
+        assertEquals("tenant-1", expectedTenantIds[0])
+        assertEquals("tenant-1", expectedTenantIds[1])
         viewModel.clear()
     }
 
@@ -526,6 +703,9 @@ class SessionViewModelTest {
     private class FakeMembershipDirectory(
         private val assignedEventIds: Set<String>,
     ) : MembershipDirectory {
+        var lastExpectedTenantId: String? = null
+            private set
+
         override suspend fun getMyMembership(): TenantMembership = TenantMembership(
             userId = "user-1",
             tenantId = "tenant-1",
@@ -533,11 +713,17 @@ class SessionViewModelTest {
             displayName = "User One",
             assignedEventIds = assignedEventIds,
         )
+
+        override suspend fun getMyMembership(expectedTenantId: String?): TenantMembership {
+            lastExpectedTenantId = expectedTenantId
+            return getMyMembership()
+        }
     }
 
     private class FakeTenantDirectory(
         private val events: List<TenantEvent> = emptyList(),
-        private val error: Throwable? = null,
+        var error: Throwable? = null,
+        private val suspendForeverSubdomain: String? = null,
     ) : TenantDirectory {
         var lastSubdomain: String? = null
             private set
@@ -545,6 +731,9 @@ class SessionViewModelTest {
         override suspend fun resolveTenant(subdomain: String): TenantIdentity {
             lastSubdomain = subdomain
             error?.let { throw it }
+            if (subdomain == suspendForeverSubdomain) {
+                awaitCancellation()
+            }
             return TenantIdentity(subdomain = subdomain, tenantId = "tenant-1")
         }
 

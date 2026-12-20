@@ -84,7 +84,7 @@ class StackUrlResolverTest {
     }
 
     @Test
-    fun `uses the configured resource override for an arbitrary staging URL`() {
+    fun `does not leak the configured resource override onto an unrelated staging URL`() {
         val environment = stagingEnvironment.copy(
             resourceBaseUrlOverride = "https://resource.example.net",
         )
@@ -92,6 +92,21 @@ class StackUrlResolverTest {
         val urls = resolver.resolve("https://acme.example.com", environment)
 
         assertEquals("acme", urls.tenantSubdomain)
+        assertEquals("https://api.example.com", urls.gatewayUrl)
+        assertEquals("https://auth.example.com", urls.issuerUrl)
+        assertEquals("https://api.example.com", urls.resourceBaseUrl)
+    }
+
+    @Test
+    fun `uses the configured resource override when the configured target matches`() {
+        val environment = stagingEnvironment.copy(
+            tenantUrl = "https://test.example.com",
+            resourceBaseUrlOverride = "https://resource.example.net",
+        )
+
+        val urls = resolver.resolve("https://test.example.com", environment)
+
+        assertEquals("test", urls.tenantSubdomain)
         assertEquals("https://api.example.com", urls.gatewayUrl)
         assertEquals("https://auth.example.com", urls.issuerUrl)
         assertEquals("https://resource.example.net", urls.resourceBaseUrl)
@@ -144,5 +159,44 @@ class StackUrlResolverTest {
         assertFailsWith<IllegalArgumentException> {
             resolver.resolve("https://example.com", stagingEnvironment)
         }
+    }
+
+    @Test
+    fun `rejects userinfo and invalid ports`() {
+        assertFailsWith<IllegalArgumentException> {
+            resolver.resolve("https://user@acme.example.com", stagingEnvironment)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            resolver.resolve("https://acme.example.com:0", stagingEnvironment)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            resolver.resolve("https://acme.example.com:70000", stagingEnvironment)
+        }
+    }
+
+    @Test
+    fun `rejects cleartext URLs in non-debug environments`() {
+        assertFailsWith<IllegalArgumentException> {
+            resolver.resolve("http://acme.example.com", stagingEnvironment)
+        }
+    }
+
+    @Test
+    fun `preserves the port in derived subdomain URLs`() {
+        val urls = resolver.resolve("https://acme.example.com:8443", stagingEnvironment)
+
+        assertEquals("acme", urls.tenantSubdomain)
+        assertEquals("https://api.example.com:8443", urls.gatewayUrl)
+        assertEquals("https://auth.example.com:8443", urls.issuerUrl)
+        assertEquals("https://api.example.com:8443", urls.resourceBaseUrl)
+    }
+
+    @Test
+    fun `single-origin stacks allow two-label hosts with a port`() {
+        val urls = resolver.resolve("https://demo.localhost:3000", localEnvironment)
+
+        assertEquals("demo", urls.tenantSubdomain)
+        assertEquals("https://demo.localhost:3000", urls.gatewayUrl)
+        assertEquals("https://demo.localhost:3000", urls.issuerUrl)
     }
 }

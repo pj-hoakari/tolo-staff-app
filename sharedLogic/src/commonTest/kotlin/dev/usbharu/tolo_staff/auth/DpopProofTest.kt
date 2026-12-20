@@ -94,6 +94,61 @@ class DpopProofTest {
     }
 
     @Test
+    fun `emits nonce claim when supplied`() {
+        val keyStore = FakeDpopKeyStore(jwk)
+        val factory = DpopProofFactory(
+            keyStore = keyStore,
+            nowEpochSeconds = { 1_700_000_000L },
+            jtiFactory = { "test-jti" },
+        )
+
+        val proof = factory.proof(
+            method = "POST",
+            url = "https://issuer.example/oauth2/token",
+            nonce = "server-nonce",
+        )
+
+        val payload = Json.parseToJsonElement(decodeSegment(proof.split(".")[1])).jsonObject
+        assertEquals("server-nonce", payload["nonce"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun `omits nonce claim when null or blank and forwards through key store default`() {
+        val keyStore = FakeDpopKeyStore(jwk)
+        val factory = DpopProofFactory(keyStore)
+
+        val nullNonceProof = factory.proof(
+            method = "POST",
+            url = "https://issuer.example/oauth2/token",
+            nonce = null,
+        )
+        val blankNonceProof = keyStore.proof(
+            method = "POST",
+            url = "https://issuer.example/oauth2/token",
+            nonce = "   ",
+        )
+        val storeNonceProof = keyStore.proof(
+            method = "POST",
+            url = "https://issuer.example/oauth2/token",
+            nonce = "store-nonce",
+        )
+
+        assertNull(
+            Json.parseToJsonElement(decodeSegment(nullNonceProof.split(".")[1]))
+                .jsonObject["nonce"],
+        )
+        assertNull(
+            Json.parseToJsonElement(decodeSegment(blankNonceProof.split(".")[1]))
+                .jsonObject["nonce"],
+        )
+        assertEquals(
+            "store-nonce",
+            Json.parseToJsonElement(decodeSegment(storeNonceProof.split(".")[1]))
+                .jsonObject["nonce"]?.jsonPrimitive?.content,
+        )
+    }
+
+    @Test
     fun `normalizes htu by removing query and fragment`() {
         val factory = DpopProofFactory(FakeDpopKeyStore(jwk))
 

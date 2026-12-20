@@ -45,17 +45,18 @@ class GrpcTenantDirectory(
     private val logger = AppLogger.withTag("GrpcTenantDirectory")
 
     override suspend fun resolveTenant(subdomain: String): TenantIdentity {
-        require(subdomain.isNotBlank()) { "subdomain must not be blank" }
-        logger.info { "Resolving tenant subdomain: subdomain=$subdomain" }
+        val normalized = subdomain.trim().lowercase()
+        require(normalized.isNotBlank()) { "subdomain must not be blank" }
+        logger.info { "Resolving tenant subdomain: subdomain=$normalized" }
         val response = publicClient.tenantService.resolveTenantSubdomain(
             ResolveTenantSubdomainRequest {
-                this.subdomain = subdomain
+                this.subdomain = normalized
             }
         )
         val tenantId = response.tenantId
         require(tenantId.isNotBlank()) { "Tenant Management returned a blank tenant id" }
-        logger.info { "Resolved tenant subdomain: subdomain=$subdomain, tenantId=$tenantId" }
-        return TenantIdentity(subdomain = subdomain, tenantId = tenantId)
+        logger.info { "Resolved tenant subdomain: subdomain=$normalized, tenantId=$tenantId" }
+        return TenantIdentity(subdomain = normalized, tenantId = tenantId)
     }
 
     override suspend fun listEvents(tenantId: String): List<TenantEvent> {
@@ -94,5 +95,16 @@ private fun Timestamp.toIsoStringOrEmpty(): String {
     if (seconds == 0L && nanos == 0) {
         return ""
     }
-    return Instant.fromEpochSeconds(seconds, nanos).toString()
+    if (seconds !in MIN_TIMESTAMP_SECONDS..MAX_TIMESTAMP_SECONDS) {
+        return ""
+    }
+    if (nanos !in 0..MAX_TIMESTAMP_NANOS) {
+        return ""
+    }
+    return runCatching { Instant.fromEpochSeconds(seconds, nanos).toString() }
+        .getOrDefault("")
 }
+
+private const val MIN_TIMESTAMP_SECONDS = -62_135_596_800L
+private const val MAX_TIMESTAMP_SECONDS = 253_402_300_799L
+private const val MAX_TIMESTAMP_NANOS = 999_999_999

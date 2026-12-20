@@ -10,6 +10,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CurrentStaffSessionTest {
@@ -136,6 +138,24 @@ class CurrentStaffSessionTest {
         advanceUntilIdle()
 
         assertEquals("suzuki", session.currentStaffSnapshot.staffId)
+    }
+
+    @Test
+    fun `authenticated session clear resets current staff state`() {
+        val session = AuthenticatedCurrentStaffSession()
+        assertFalse(session.isReady.value)
+        assertEquals("unknown", session.currentStaffSnapshot.staffId)
+
+        session.updateAuthenticatedStaff("sato", "佐藤", "巡回担当")
+        assertTrue(session.isReady.value)
+        assertEquals("sato", session.currentStaffSnapshot.staffId)
+        assertEquals(listOf("sato"), session.availableStaff.value.map { it.staffId })
+
+        session.clear()
+
+        assertFalse(session.isReady.value)
+        assertEquals("unknown", session.currentStaffSnapshot.staffId)
+        assertEquals(emptyList(), session.availableStaff.value)
     }
 }
 

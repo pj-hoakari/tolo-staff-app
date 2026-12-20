@@ -302,7 +302,7 @@ final class IOSOidcCoordinator: NSObject, ASWebAuthenticationPresentationContext
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue(
-            dpopKeyStore.proof(method: "POST", url: endpoint.absoluteString, accessToken: nil),
+            dpopKeyStore.proof(method: "POST", url: endpoint.absoluteString, accessToken: nil, nonce: nil),
             forHTTPHeaderField: "DPoP"
         )
         request.httpBody = parameters.map { key, value in

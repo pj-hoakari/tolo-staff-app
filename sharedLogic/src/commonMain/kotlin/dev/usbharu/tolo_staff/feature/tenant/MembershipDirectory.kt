@@ -26,6 +26,9 @@ enum class TenantRole {
 
 interface MembershipDirectory {
     suspend fun getMyMembership(): TenantMembership
+
+    suspend fun getMyMembership(expectedTenantId: String?): TenantMembership =
+        getMyMembership()
 }
 
 class GrpcMembershipDirectory(
@@ -34,26 +37,35 @@ class GrpcMembershipDirectory(
 ) : MembershipDirectory {
     private val logger = AppLogger.withTag("GrpcMembershipDirectory")
 
-    override suspend fun getMyMembership(): TenantMembership = try {
+    override suspend fun getMyMembership(): TenantMembership =
+        getMyMembership(expectedTenantId = null)
+
+    override suspend fun getMyMembership(expectedTenantId: String?): TenantMembership = try {
         val response = grpcClient.relationAdminService.getMyMembership(GetMyMembershipRequest {})
         response.membership.toTenantMembership(source = "GetMyMembership")
     } catch (failure: ConnectRpcException) {
-        if (failure.code != UNIMPLEMENTED_CODE) {
+        if (!failure.code.equals(UNIMPLEMENTED_CODE, ignoreCase = true)) {
             throw failure
         }
         logger.warn {
             "GetMyMembership is not implemented by this deployment; falling back to ListMemberships for the current subject"
         }
-        getMyMembershipByListingSelf()
+        getMyMembershipByListingSelf(expectedTenantId = expectedTenantId)
     }
 
-    private suspend fun getMyMembershipByListingSelf(): TenantMembership {
+    private suspend fun getMyMembershipByListingSelf(
+        expectedTenantId: String? = null,
+    ): TenantMembership {
         val subject = currentSubject()?.takeIf(String::isNotBlank)
             ?: error("Cannot resolve the current membership without an authenticated subject")
         val response = grpcClient.relationAdminService.listMemberships(
             ListMembershipsRequest { filter = ListMembershipsRequest.Filter.UserId(subject) }
         )
-        val membership = response.memberships.firstOrNull { it.userId == subject }
+        val expectedTenant = expectedTenantId?.takeIf(String::isNotBlank)
+        val membership = response.memberships.firstOrNull { candidate ->
+            candidate.userId == subject &&
+                (expectedTenant == null || candidate.tenantId == expectedTenant)
+        }
         return membership.toTenantMembership(source = "ListMemberships")
     }
 
