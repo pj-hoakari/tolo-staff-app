@@ -7,6 +7,28 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
+fun javaStringLiteral(value: String): String = buildString {
+    append('"')
+    value.forEach { ch ->
+        when (ch) {
+            '\\' -> append("\\\\")
+            '"' -> append("\\\"")
+            '\n' -> append("\\n")
+            '\r' -> append("\\r")
+            '\t' -> append("\\t")
+            '\b' -> append("\\b")
+            '\u000C' -> append("\\f")
+            else -> if (ch.code < 0x20 || ch.code > 0x7e) {
+                append("\\u")
+                append(ch.code.toString(16).padStart(4, '0'))
+            } else {
+                append(ch)
+            }
+        }
+    }
+    append('"')
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_17
@@ -30,12 +52,17 @@ dependencies {
     }
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.lifecycle.viewmodelCompose)
+    implementation(libs.androidx.lifecycle.runtimeCompose)
     implementation(libs.appauth.android)
     implementation(libs.koin.core)
 
     implementation(libs.compose.material3)
     implementation(libs.compose.uiToolingPreview)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.gitlive.firebase.auth)
     implementation(compose.materialIconsExtended)
     debugImplementation(libs.compose.uiTooling)
     debugImplementation(libs.compose.uiTestManifest)
@@ -43,20 +70,37 @@ dependencies {
 
     androidTestImplementation(libs.androidx.testExt.junit)
     androidTestImplementation(libs.compose.uiTestJunit4)
+
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit)
 }
 
-val releaseVersionName = System.getenv("TOLO_RELEASE_VERSION")?.takeIf { it.isNotBlank() } ?: "1.0"
-val releaseVersionCode = System.getenv("TOLO_VERSION_CODE")?.takeIf { it.isNotBlank() }?.let { raw ->
-    raw.toIntOrNull()?.takeIf { it > 0 }
-        ?: throw GradleException("TOLO_VERSION_CODE must be a positive integer, but was '$raw'")
-} ?: 1
-val releaseSigningEnv = mapOf(
-    "ANDROID_KEYSTORE_PATH" to System.getenv("ANDROID_KEYSTORE_PATH"),
-    "ANDROID_KEYSTORE_PASSWORD" to System.getenv("ANDROID_KEYSTORE_PASSWORD"),
-    "ANDROID_KEY_ALIAS" to System.getenv("ANDROID_KEY_ALIAS"),
-    "ANDROID_KEY_PASSWORD" to System.getenv("ANDROID_KEY_PASSWORD"),
-)
-val missingReleaseSigningEnv = releaseSigningEnv.filterValues { it.isNullOrBlank() }.keys
+val releaseVersionName = providers.environmentVariable("TOLO_RELEASE_VERSION")
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .orElse("1.0")
+    .get()
+val releaseVersionCode = providers.environmentVariable("TOLO_VERSION_CODE")
+    .orElse("")
+    .get()
+    .trim()
+    .let { raw ->
+        if (raw.isEmpty()) {
+            1
+        } else {
+            raw.toIntOrNull()?.takeIf { it > 0 }
+                ?: throw GradleException("TOLO_VERSION_CODE must be a positive integer, but was '$raw'")
+        }
+    }
+val releaseSigningEnv = listOf(
+    "ANDROID_KEYSTORE_PATH",
+    "ANDROID_KEYSTORE_PASSWORD",
+    "ANDROID_KEY_ALIAS",
+    "ANDROID_KEY_PASSWORD",
+).associateWith { name ->
+    providers.environmentVariable(name).orNull?.trim()?.takeIf { it.isNotEmpty() }
+}
+val missingReleaseSigningEnv = releaseSigningEnv.filterValues { it == null }.keys
 if (missingReleaseSigningEnv.isNotEmpty() && missingReleaseSigningEnv.size < releaseSigningEnv.size) {
     throw GradleException(
         "Release signing is partially configured; missing environment variable(s): " +
@@ -68,6 +112,18 @@ val releaseKeystorePath = releaseSigningEnv.getValue("ANDROID_KEYSTORE_PATH")
 val releaseKeystorePassword = releaseSigningEnv.getValue("ANDROID_KEYSTORE_PASSWORD")
 val releaseKeyAlias = releaseSigningEnv.getValue("ANDROID_KEY_ALIAS")
 val releaseKeyPassword = releaseSigningEnv.getValue("ANDROID_KEY_PASSWORD")
+
+val localPropertiesProvider = providers.fileContents(
+    rootProject.layout.projectDirectory.file("local.properties")
+).asText
+    .orElse("")
+    .map { text ->
+        Properties().apply {
+            if (text.isNotEmpty()) {
+                text.reader().use(::load)
+            }
+        }
+    }
 
 android {
     namespace = "dev.usbharu.tolo_staff"
@@ -85,12 +141,16 @@ android {
         versionName = releaseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appAuthRedirectScheme"] = "dev.usbharu.tolostaff"
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
 
-        val localProperties = Properties().apply {
-            rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(::load)
+        val localProperties = localPropertiesProvider.get()
+        fun configValue(field: String, key: String, default: String = ""): String {
+            val environmentValue = providers.environmentVariable(field).orNull?.trim()
+            if (!environmentValue.isNullOrEmpty()) {
+                return environmentValue
+            }
+            return localProperties.getProperty(key)?.trim()?.takeIf { it.isNotEmpty() } ?: default
         }
-        fun localValue(key: String, default: String = ""): String =
-            localProperties.getProperty(key)?.takeIf { it.isNotBlank() } ?: default
 
         listOf(
             "TOLO_ENVIRONMENT_ID" to "tolo.environmentId",
@@ -107,8 +167,8 @@ android {
             "TOLO_FIREBASE_FIRESTORE_PORT" to "tolo.firebase.firestorePort",
             "TOLO_FIREBASE_AUTH_PORT" to "tolo.firebase.authPort",
         ).forEach { (field, key) ->
-            val value = localValue(key, if (field == "TOLO_ENVIRONMENT_ID") "local" else "")
-            buildConfigField("String", field, "\"$value\"")
+            val value = configValue(field, key, if (field == "TOLO_ENVIRONMENT_ID") "local" else "")
+            buildConfigField("String", field, javaStringLiteral(value))
         }
     }
     buildFeatures {
@@ -130,8 +190,16 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

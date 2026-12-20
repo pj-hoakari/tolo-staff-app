@@ -1,54 +1,74 @@
 package dev.usbharu.tolo_staff
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.usbharu.tolo_staff.di.KoinHelper
 import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
+
+internal class AppShellAndroidViewModel(
+    val viewModel: AppShellViewModel,
+) : ViewModel() {
+    override fun onCleared() {
+        viewModel.clear()
+    }
+}
+
+private fun appShellViewModelFactory() = viewModelFactory {
+    initializer {
+        AppShellAndroidViewModel(KoinHelper().getAppShellViewModel())
+    }
+}
 
 @Composable
 fun ToloStaffAndroidApp(
     onLogout: () -> Unit = {},
     onChangeTenant: () -> Unit = {},
-    viewModel: AppShellViewModel = remember { KoinHelper().getAppShellViewModel() }
+    previewViewModel: AppShellViewModel? = null,
 ) {
-    val state by viewModel.uiState.collectAsState()
-
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.clear() }
+    val shellViewModel = if (previewViewModel != null) {
+        previewViewModel
+    } else {
+        val factory = remember { appShellViewModelFactory() }
+        val holder: AppShellAndroidViewModel = viewModel(factory = factory)
+        holder.viewModel
     }
+    val state by shellViewModel.uiState.collectAsStateWithLifecycle()
 
     ToloStaffAndroidContent(
         state = state,
-        onTabSelected = viewModel::onTabSelected,
-        onHomeInstructionSelected = viewModel::onHomeInstructionSelected,
-        onInstructionSelected = viewModel::onInstructionSelected,
-        onInstructionThreadOpened = viewModel::onInstructionThreadOpened,
-        onInstructionDetailClosed = viewModel::onInstructionDetailClosed,
-        onReportTypeSelected = viewModel::onReportTypeSelected,
-        onReportSelected = viewModel::onReportSelected,
-        onReportDetailClosed = viewModel::onReportDetailClosed,
-        onReportThreadOpened = viewModel::onReportThreadOpened,
-        onReportCommentChanged = viewModel::onReportCommentChanged,
-        onReportUrgencySelected = viewModel::onReportUrgencySelected,
-        onReportImageToggleChanged = viewModel::onReportImageToggleChanged,
-        onReportLocationToggleChanged = viewModel::onReportLocationToggleChanged,
-        onReportSubmitted = viewModel::onReportSubmitted,
-        onReportBack = viewModel::onReportBack,
-        onPlacementChangeConfirmed = viewModel::onPlacementChangeConfirmed,
-        onPlacementArrivalConfirmed = viewModel::onPlacementArrivalConfirmed,
-        onPlacementReportSelected = viewModel::onPlacementReportSelected,
-        onContactThreadSelected = viewModel::onContactThreadSelected,
-        onContactReportMessageSelected = viewModel::onContactReportMessageSelected,
-        onContactBackToList = viewModel::onContactBackToList,
-        onContactNewThreadStarted = viewModel::onContactNewThreadStarted,
-        onContactTargetTypeSelected = viewModel::onContactTargetTypeSelected,
-        onContactTargetSelected = viewModel::onContactTargetSelected,
-        onContactDraftChanged = viewModel::onContactDraftChanged,
-        onContactSendClicked = viewModel::onContactSendClicked,
-        onCurrentStaffSelected = viewModel::onCurrentStaffSelected,
+        onTabSelected = shellViewModel::onTabSelected,
+        onHomeInstructionSelected = shellViewModel::onHomeInstructionSelected,
+        onInstructionSelected = shellViewModel::onInstructionSelected,
+        onInstructionThreadOpened = shellViewModel::onInstructionThreadOpened,
+        onInstructionDetailClosed = shellViewModel::onInstructionDetailClosed,
+        onReportTypeSelected = shellViewModel::onReportTypeSelected,
+        onReportSelected = shellViewModel::onReportSelected,
+        onReportDetailClosed = shellViewModel::onReportDetailClosed,
+        onReportThreadOpened = shellViewModel::onReportThreadOpened,
+        onReportCommentChanged = shellViewModel::onReportCommentChanged,
+        onReportUrgencySelected = shellViewModel::onReportUrgencySelected,
+        onReportImageToggleChanged = shellViewModel::onReportImageToggleChanged,
+        onReportLocationToggleChanged = shellViewModel::onReportLocationToggleChanged,
+        onReportSubmitted = shellViewModel::onReportSubmitted,
+        onReportBack = shellViewModel::onReportBack,
+        onPlacementChangeConfirmed = shellViewModel::onPlacementChangeConfirmed,
+        onPlacementArrivalConfirmed = shellViewModel::onPlacementArrivalConfirmed,
+        onPlacementReportSelected = shellViewModel::onPlacementReportSelected,
+        onContactThreadSelected = shellViewModel::onContactThreadSelected,
+        onContactReportMessageSelected = shellViewModel::onContactReportMessageSelected,
+        onContactBackToList = shellViewModel::onContactBackToList,
+        onContactNewThreadStarted = shellViewModel::onContactNewThreadStarted,
+        onContactTargetTypeSelected = shellViewModel::onContactTargetTypeSelected,
+        onContactTargetSelected = shellViewModel::onContactTargetSelected,
+        onContactDraftChanged = shellViewModel::onContactDraftChanged,
+        onContactSendClicked = shellViewModel::onContactSendClicked,
+        onCurrentStaffSelected = shellViewModel::onCurrentStaffSelected,
         onLogout = onLogout,
         onChangeTenant = onChangeTenant,
     )

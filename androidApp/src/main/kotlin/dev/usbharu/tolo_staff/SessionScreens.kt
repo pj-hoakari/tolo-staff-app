@@ -1,5 +1,6 @@
 package dev.usbharu.tolo_staff
 
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -21,19 +22,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.usbharu.tolo_staff.di.KoinHelper
 import dev.usbharu.tolo_staff.feature.session.SessionEventOption
 import dev.usbharu.tolo_staff.feature.session.SessionPhase
@@ -41,46 +49,96 @@ import dev.usbharu.tolo_staff.feature.session.SessionUiState
 import dev.usbharu.tolo_staff.feature.session.SessionViewModel
 import dev.usbharu.tolo_staff.feature.tenant.TenantEventStatus
 import dev.usbharu.tolo_staff.streaming.EventAccessTokenRefresher
+import dev.usbharu.tolo_staff.streaming.OperationsSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+internal class SessionAndroidViewModel(
+    val sessionViewModel: SessionViewModel,
+    val oidcCoordinator: AndroidOidcCoordinator,
+    operationsSession: OperationsSession,
+) : ViewModel() {
+    private var restoredTenantId: String? = null
+
+    private val refresherJob = viewModelScope.launch(Dispatchers.IO) {
+        EventAccessTokenRefresher(
+            session = operationsSession,
+            refreshAccessToken = { tenantId, eventId ->
+                oidcCoordinator.exchangeEventAccess(tenantId, eventId)
+            },
+        ).run()
+    }
+
+    fun onTenantStateChanged(tenantId: String) {
+        if (tenantId.isBlank()) {
+            restoredTenantId = null
+            return
+        }
+        if (restoredTenantId == tenantId) {
+            return
+        }
+        restoredTenantId = tenantId
+        oidcCoordinator.restore(tenantId)
+    }
+
+    override fun onCleared() {
+        refresherJob.cancel()
+        sessionViewModel.clear()
+        oidcCoordinator.close()
+    }
+}
+
+internal fun sessionAndroidViewModelFactory(context: Context): ViewModelProvider.Factory {
+    val appContext = context.applicationContext
+    return viewModelFactory {
+        initializer {
+            val koin = KoinHelper()
+            SessionAndroidViewModel(
+                sessionViewModel = koin.getSessionViewModel(),
+                oidcCoordinator = AndroidOidcCoordinator(
+                    context = appContext,
+                    endpointProvider = koin.getStackEndpointProvider(),
+                    repository = koin.getAuthRepository(),
+                    dpopKeyStore = koin.getDpopKeyStore(),
+                ),
+                operationsSession = koin.getOperationsSession(),
+            )
+        }
+    }
+}
 
 @Composable
-internal fun ToloStaffAndroidRoot(
-    oidcCoordinator: AndroidOidcCoordinator,
-    sessionViewModel: SessionViewModel = remember { KoinHelper().getSessionViewModel() },
-) {
-    val state by sessionViewModel.uiState.collectAsState()
+internal fun ToloStaffAndroidRoot() {
+    val context = LocalContext.current.applicationContext
+    val factory = remember(context) { sessionAndroidViewModelFactory(context) }
+    val holder: SessionAndroidViewModel = viewModel(factory = factory)
+    val sessionViewModel = holder.sessionViewModel
+    val oidcCoordinator = holder.oidcCoordinator
+    val state by sessionViewModel.uiState.collectAsStateWithLifecycle()
     val authLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         oidcCoordinator.handleAuthorizationResult(result.data)
     }
 
-    DisposableEffect(sessionViewModel, oidcCoordinator) {
-        onDispose {
-            sessionViewModel.clear()
-            oidcCoordinator.close()
-        }
+    val tenantResolved = state.tenantId.isNotBlank()
+    LaunchedEffect(tenantResolved, state.tenantId) {
+        holder.onTenantStateChanged(if (tenantResolved) state.tenantId else "")
     }
 
     LaunchedEffect(state.pendingEventId, state.tenantId) {
         val eventId = state.pendingEventId ?: return@LaunchedEffect
-        runCatching {
-            oidcCoordinator.exchangeEventAccess(state.tenantId, eventId)
-        }.onSuccess { accessToken ->
+        try {
+            val accessToken = oidcCoordinator.exchangeEventAccess(state.tenantId, eventId)
             sessionViewModel.completeEventExchange(eventId, accessToken)
-        }.onFailure { throwable ->
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
             sessionViewModel.failEventExchange(
                 throwable.message ?: "イベントの認可に失敗しました"
             )
         }
-    }
-
-    LaunchedEffect(oidcCoordinator) {
-        EventAccessTokenRefresher(
-            session = KoinHelper().getOperationsSession(),
-            refreshAccessToken = { tenantId, eventId ->
-                oidcCoordinator.exchangeEventAccess(tenantId, eventId)
-            },
-        ).run()
     }
 
     when (state.phase) {
@@ -110,6 +168,8 @@ internal fun ToloStaffAndroidRoot(
             state = state,
             onEventSelected = sessionViewModel::beginEventExchange,
             onRetry = sessionViewModel::retry,
+            onLogout = oidcCoordinator::logout,
+            onChangeTenant = sessionViewModel::showTenantInput,
         )
 
         SessionPhase.READY -> ToloStaffAndroidApp(
@@ -119,6 +179,7 @@ internal fun ToloStaffAndroidRoot(
         SessionPhase.ERROR -> SessionErrorScreen(
             state = state,
             onRetry = sessionViewModel::retry,
+            onLogout = oidcCoordinator::logout,
             onChangeTenant = sessionViewModel::showTenantInput,
         )
     }
@@ -175,7 +236,7 @@ private fun TenantInputScreen(
     state: SessionUiState,
     onSubmit: (String) -> Unit,
 ) {
-    var tenantUrl by remember(state.tenantUrlInput) { mutableStateOf(state.tenantUrlInput) }
+    var tenantUrl by rememberSaveable(state.tenantUrlInput) { mutableStateOf(state.tenantUrlInput) }
     MaterialTheme {
         Scaffold { padding ->
             Column(
@@ -218,6 +279,14 @@ private fun TenantInputScreen(
 private fun sessionTenantReady(state: SessionUiState): Boolean =
     state.tenantId.isNotBlank()
 
+internal fun loadingMessage(phase: SessionPhase): String = when (phase) {
+    SessionPhase.RESTORING -> "セッションを復元しています"
+    SessionPhase.AUTHORIZING -> "ログインを確認しています"
+    SessionPhase.LOADING -> "接続先とイベント情報を読み込んでいます"
+    SessionPhase.EXCHANGING_EVENT -> "イベントへのアクセスを準備しています"
+    else -> "読み込んでいます"
+}
+
 @Composable
 private fun SessionLoadingScreen(state: SessionUiState) {
     MaterialTheme {
@@ -232,7 +301,10 @@ private fun SessionLoadingScreen(state: SessionUiState) {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 CircularProgressIndicator()
-                Text("接続先を確認しています", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    loadingMessage(state.phase),
+                    style = MaterialTheme.typography.titleMedium,
+                )
                 if (state.environmentName.isNotBlank()) {
                     Text(
                         state.environmentName,
@@ -249,6 +321,8 @@ private fun EventSelectionScreen(
     state: SessionUiState,
     onEventSelected: (String) -> Unit,
     onRetry: () -> Unit,
+    onLogout: () -> Unit,
+    onChangeTenant: () -> Unit,
 ) {
     MaterialTheme {
         Scaffold { padding ->
@@ -295,6 +369,18 @@ private fun EventSelectionScreen(
                 ) {
                     Text("再読み込み")
                 }
+                Button(
+                    onClick = onChangeTenant,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("接続先を変更")
+                }
+                Button(
+                    onClick = onLogout,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("ログアウト")
+                }
             }
         }
     }
@@ -336,6 +422,7 @@ private fun EventSelectionCard(
 private fun SessionErrorScreen(
     state: SessionUiState,
     onRetry: () -> Unit,
+    onLogout: () -> Unit,
     onChangeTenant: () -> Unit,
 ) {
     MaterialTheme {
@@ -363,6 +450,9 @@ private fun SessionErrorScreen(
                 }
                 Button(onClick = onChangeTenant) {
                     Text("接続先を変更")
+                }
+                Button(onClick = onLogout) {
+                    Text("ログアウト")
                 }
             }
         }
