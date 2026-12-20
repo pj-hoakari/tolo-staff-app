@@ -235,6 +235,8 @@ struct AppShellContentView: View {
 }
 
 struct PlacementBar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let placementStatus: PlacementStatusUiModel
     var onPlacementChangeConfirmed: () -> Void = {}
     var onPlacementArrivalConfirmed: () -> Void = {}
@@ -242,10 +244,7 @@ struct PlacementBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbolName)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(iconColor)
-                .symbolEffect(.bounce, value: placementStatus.phase)
+            statusIcon
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(placementStatus.headline)
@@ -273,12 +272,7 @@ struct PlacementBar: View {
                 }
                 .buttonStyle(PlacementActionButtonStyle(phase: placementStatus.phase))
                 .accessibilityIdentifier("app_shell_placement_action_button")
-                .transition(
-                    .asymmetric(
-                        insertion: .move(edge: .bottom).combined(with: .opacity),
-                        removal: .opacity
-                    )
-                )
+                .transition(placementTransition)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -292,13 +286,35 @@ struct PlacementBar: View {
         }
         .contentShape(Rectangle())
         .id("\(placementStatus.assignId ?? "none")-\(placementStatus.phase)")
-        .transition(
-            .asymmetric(
-                insertion: .move(edge: .bottom).combined(with: .opacity),
-                removal: .opacity
-            )
+        .transition(placementTransition)
+        .animation(reduceMotion ? nil : .spring(duration: 0.45, bounce: 0.14), value: placementStatus.phase)
+    }
+
+    @ViewBuilder
+    private var statusIcon: some View {
+        if reduceMotion {
+            statusIconBase
+        } else {
+            statusIconBase
+                .symbolEffect(.bounce, value: placementStatus.phase)
+        }
+    }
+
+    private var statusIconBase: some View {
+        Image(systemName: symbolName)
+            .font(.title3.weight(.semibold))
+            .foregroundStyle(iconColor)
+            .accessibilityHidden(true)
+    }
+
+    private var placementTransition: AnyTransition {
+        if reduceMotion {
+            return .opacity
+        }
+        return .asymmetric(
+            insertion: .move(edge: .bottom).combined(with: .opacity),
+            removal: .opacity
         )
-        .animation(.spring(duration: 0.45, bounce: 0.14), value: placementStatus.phase)
     }
 
     private var symbolName: String {
@@ -381,6 +397,8 @@ struct PlacementBar: View {
 }
 
 private struct PlacementActionButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     let phase: PlacementPhase
 
     func makeBody(configuration: Configuration) -> some View {
@@ -389,8 +407,8 @@ private struct PlacementActionButtonStyle: ButtonStyle {
             .padding(.vertical, 8)
             .background(buttonBackground, in: Capsule())
             .foregroundStyle(buttonForeground)
-            .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(duration: 0.22, bounce: 0.28), value: configuration.isPressed)
+            .scaleEffect(reduceMotion ? 1.0 : (configuration.isPressed ? 0.96 : 1.0))
+            .animation(reduceMotion ? nil : .spring(duration: 0.22, bounce: 0.28), value: configuration.isPressed)
     }
 
     private var buttonBackground: Color {
@@ -424,6 +442,16 @@ struct CurrentStaffHeaderIconView: View {
                 transaction.animation = nil
             }
             .accessibilityIdentifier("current_staff_\(currentStaff.staffId)")
-            .accessibilityLabel("current_staff_\(currentStaff.staffId)")
+            .accessibilityLabel(staffAccessibilityLabel)
+    }
+
+    private var staffAccessibilityLabel: String {
+        let displayName = currentStaff.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = displayName.isEmpty ? String(localized: "スタッフ") : displayName
+        if let roleLabel = currentStaff.roleLabel?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !roleLabel.isEmpty {
+            return String(localized: "スタッフ: \(name)（\(roleLabel)）")
+        }
+        return String(localized: "スタッフ: \(name)")
     }
 }

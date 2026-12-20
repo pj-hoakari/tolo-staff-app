@@ -43,7 +43,6 @@ struct HomeTabContentView: View {
                     overview: overview,
                     action: onOpenInstruction
                 )
-                .accessibilityIdentifier("app_shell_home_instruction_card")
 
                 HomeRelatedContactsCard(
                     relatedContacts: overview.relatedContacts,
@@ -120,10 +119,12 @@ private struct HomeRelatedContactsCard: View {
                             Spacer(minLength: 8)
                             if thread.unreadCount > 0 {
                                 Text("\(thread.unreadCount)")
-                                    .font(.caption)
+                                    .font(.caption.weight(.semibold))
                                     .foregroundStyle(.white)
-                                    .padding(6)
-                                    .background(.blue, in: Circle())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 4)
+                                    .background(.blue, in: Capsule())
+                                    .accessibilityLabel(Text("未読 \(thread.unreadCount)件"))
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -358,6 +359,7 @@ struct InstructionMetaSummaryView: View {
                 }
                 if unreadCount > 0 {
                     InstructionInfoPill(text: "\(unreadCount) 件", systemImage: "envelope.badge", tint: .red)
+                        .accessibilityLabel(Text("未読 \(unreadCount)件"))
                 }
             }
         }

@@ -174,9 +174,13 @@ private struct InstructionListView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     if instruction.unreadCount > 0 {
-                        Text("未読 \(instruction.unreadCount)")
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                        Text("未読 \(instruction.unreadCount)件")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(.red, in: Capsule())
+                            .accessibilityLabel(Text("未読 \(instruction.unreadCount)件"))
                     }
                 }
             }
@@ -230,8 +234,8 @@ private struct InstructionDetailView: View {
         .background(
             LinearGradient(
                 colors: [
-                    Color(red: 0.96, green: 0.98, blue: 1.0),
-                    Color(red: 0.99, green: 0.99, blue: 0.97)
+                    Color(uiColor: .systemGroupedBackground),
+                    Color(uiColor: .secondarySystemGroupedBackground)
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
@@ -288,7 +292,7 @@ private struct InstructionDetailHeroCard: View {
         )
         .overlay {
             RoundedRectangle(cornerRadius: 28)
-                .strokeBorder(.white.opacity(0.7), lineWidth: 1)
+                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
         }
     }
 }

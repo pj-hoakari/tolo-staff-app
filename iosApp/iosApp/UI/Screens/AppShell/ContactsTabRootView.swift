@@ -178,10 +178,12 @@ private struct ContactThreadListView: View {
                 Spacer()
                 if thread.unreadCount > 0 {
                     Text("\(thread.unreadCount)")
-                        .font(.caption)
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(.white)
-                        .padding(6)
-                        .background(.blue, in: Circle())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(.blue, in: Capsule())
+                        .accessibilityLabel(Text("未読 \(thread.unreadCount)件"))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,6 +375,7 @@ struct ThreadMessageBubble: View {
                                 Image(systemName: "chevron.right")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
                             }
                             Text(reportTitle)
                                 .font(.headline)
