@@ -7,8 +7,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.tooling.preview.Preview
-import dev.usbharu.tolo_staff.di.KoinHelper
+import dev.usbharu.tolo_staff.feature.appshell.AppShellViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,15 +18,8 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
-        val oidcCoordinator = AndroidOidcCoordinator(
-            context = applicationContext,
-            endpointProvider = KoinHelper().getStackEndpointProvider(),
-            repository = KoinHelper().getAuthRepository(),
-            dpopKeyStore = KoinHelper().getDpopKeyStore(),
-        )
-
         setContent {
-            ToloStaffAndroidRoot(oidcCoordinator = oidcCoordinator)
+            ToloStaffAndroidRoot()
         }
     }
 }
@@ -33,5 +27,6 @@ class MainActivity : ComponentActivity() {
 @Preview
 @Composable
 fun AppAndroidPreview() {
-    ToloStaffAndroidApp()
+    val previewViewModel = remember { AppShellViewModel() }
+    ToloStaffAndroidApp(previewViewModel = previewViewModel)
 }
