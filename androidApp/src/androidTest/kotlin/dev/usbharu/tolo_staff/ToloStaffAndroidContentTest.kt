@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import dev.usbharu.tolo_staff.feature.appshell.ContactTargetUiModel
 import dev.usbharu.tolo_staff.feature.appshell.PlacementPhase
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -202,6 +203,79 @@ class ToloStaffAndroidContentTest {
         composeRule.onAllNodesWithTag("contact_new_thread_button").assertCountEquals(0)
     }
 
+    @Test
+    fun systemBackFromNonHomeRootTabsReturnsToHome() {
+        setTestContent()
+
+        listOf(
+            "app_shell_tab_instructions" to "その他の指示",
+            "app_shell_tab_reports" to "本部へ送る報告種別を選択します。",
+            "app_shell_tab_contacts" to "現在のスレッドと新規連絡の開始",
+        ).forEach { (tabTag, rootText) ->
+            composeRule.onNodeWithTag(tabTag).performClick()
+            composeRule.onNodeWithText(rootText).assertExists()
+
+            pressBack()
+
+            composeRule.onNodeWithTag("app_shell_home_list").assertExists()
+        }
+    }
+
+    @Test
+    fun multipleBackPressesReturnToRootAndHomeWithoutBlankScreens() {
+        setTestContent()
+
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
+        composeRule.onNodeWithTag("related_report_report-1").performClick()
+        composeRule.onNodeWithTag("report_detail_screen").assertExists()
+        composeRule.onNodeWithTag("report_detail_open_thread_button").performClick()
+        composeRule.onNodeWithTag("contact_thread_detail").assertExists()
+
+        pressBack()
+        composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
+        composeRule.onNodeWithTag("contact_thread_detail").assertDoesNotExist()
+
+        pressBack()
+        composeRule.onNodeWithTag("app_shell_home_list").assertExists()
+        composeRule.onNodeWithText("表示できる内容がありません").assertDoesNotExist()
+    }
+
+    @Test
+    fun topAppBarBackReturnsFromDetailToRootScreen() {
+        setTestContent()
+
+        composeRule.onNodeWithTag("app_shell_tab_instructions").performClick()
+        composeRule.onNodeWithTag("instruction_row_instruction-2").performClick()
+        composeRule.onNodeWithText("概要を確認して、必要なら関連スレッドに移動できます。").assertExists()
+
+        composeRule.onNodeWithTag("app_shell_back_button").performClick()
+        composeRule.onNodeWithText("その他の指示").assertExists()
+
+        composeRule.onNodeWithTag("app_shell_tab_reports").performClick()
+        composeRule.onNodeWithTag("related_report_report-1").performClick()
+        composeRule.onNodeWithTag("report_detail_screen").assertExists()
+
+        composeRule.onNodeWithTag("app_shell_back_button").performClick()
+        composeRule.onNodeWithText("本部へ送る報告種別を選択します。").assertExists()
+    }
+
+    @Test
+    fun logoutRequiresConfirmation() {
+        var logoutCount = 0
+        setTestContent(onLogout = { logoutCount += 1 })
+
+        composeRule.onNodeWithTag("app_shell_logout_button").performClick()
+        composeRule.onNodeWithText("ログアウトしますか？").assertExists()
+        composeRule.onNodeWithTag("logout_cancel_button").performClick()
+        composeRule.onNodeWithText("ログアウトしますか？").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(0, logoutCount) }
+
+        composeRule.onNodeWithTag("app_shell_logout_button").performClick()
+        composeRule.onNodeWithTag("logout_confirm_button").performClick()
+        composeRule.onNodeWithText("ログアウトしますか？").assertDoesNotExist()
+        composeRule.runOnIdle { assertEquals(1, logoutCount) }
+    }
+
     private fun pressBack() {
         composeRule.runOnUiThread {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
@@ -212,13 +286,14 @@ class ToloStaffAndroidContentTest {
     private fun setTestContent(
         initialPlacementPhase: PlacementPhase = PlacementPhase.ACTIVE,
         availableContactTargets: List<ContactTargetUiModel>? = null,
+        onLogout: () -> Unit = {},
     ) {
         val testState = ToloStaffTestState(
             initialPlacementPhase = initialPlacementPhase,
             availableContactTargets = availableContactTargets,
         )
         composeRule.setContent {
-            testState.Content()
+            testState.Content(onLogout = onLogout)
         }
     }
 }

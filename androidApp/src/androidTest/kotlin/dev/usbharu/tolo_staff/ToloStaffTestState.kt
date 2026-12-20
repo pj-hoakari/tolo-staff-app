@@ -169,7 +169,7 @@ internal class ToloStaffTestState(
     }
 
     @Composable
-    fun Content() {
+    fun Content(onLogout: () -> Unit = {}) {
         ToloStaffAndroidContent(
             state = state,
             onTabSelected = { tab -> state = state.copy(selectedTab = tab) },
@@ -422,6 +422,7 @@ internal class ToloStaffTestState(
             },
             onContactSendClicked = {},
             onCurrentStaffSelected = {},
+            onLogout = onLogout,
         )
     }
 }
