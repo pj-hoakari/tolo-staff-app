@@ -286,9 +286,7 @@ struct UITestAppShellView: View {
             selectedTypeId: current.selectedTypeId,
             templateText: current.templateText,
             comment: comment ?? current.comment,
-            urgencyLabel: urgencyLabel ?? current.urgencyLabel,
-            includesImage: current.includesImage,
-            includesLocation: current.includesLocation
+            urgencyLabel: urgencyLabel ?? current.urgencyLabel
         )
         state = UITestFixture.makeState(
             selectedTab: state.selectedTab,
@@ -583,17 +581,13 @@ private enum UITestFixture {
         selectedTypeId: String? = nil,
         templateText: String = "",
         comment: String = "",
-        urgencyLabel: String = "通常",
-        includesImage: Bool = false,
-        includesLocation: Bool = false
+        urgencyLabel: String = "通常"
     ) -> ReportDraftUiModel {
         ReportDraftUiModel(
             selectedTypeId: selectedTypeId,
             templateText: templateText,
             comment: comment,
-            urgencyLabel: urgencyLabel,
-            includesImage: includesImage,
-            includesLocation: includesLocation
+            urgencyLabel: urgencyLabel
         )
     }
 

@@ -292,26 +292,6 @@ class AppShellViewModel(
         }
     }
 
-    fun onReportImageToggleChanged(isEnabled: Boolean) {
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(
-                    draft = it.reportsTab.draft.copy(includesImage = isEnabled)
-                )
-            )
-        }
-    }
-
-    fun onReportLocationToggleChanged(isEnabled: Boolean) {
-        updateState {
-            it.copy(
-                reportsTab = it.reportsTab.copy(
-                    draft = it.reportsTab.draft.copy(includesLocation = isEnabled)
-                )
-            )
-        }
-    }
-
     fun onReportSubmitted() {
         val reportsTab = currentState.reportsTab
         if (reportsTab.isSubmittingReport) {
@@ -576,8 +556,6 @@ class AppShellViewModel(
             )
         }
     }
-
-    fun onContactTargetSelected(targetId: String) = Unit
 
     fun onContactDraftChanged(text: String) {
         updateState { state ->

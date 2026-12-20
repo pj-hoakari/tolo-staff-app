@@ -1214,7 +1214,6 @@ class AppShellViewModelTest {
 
         viewModel.onContactNewThreadStarted()
         viewModel.onContactTargetTypeSelected(ContactTargetType.USER)
-        viewModel.onContactTargetSelected("user-sato")
 
         assertEquals(false, viewModel.uiState.value.contactsTab.isChoosingTargetType)
         assertEquals("staff", viewModel.uiState.value.contactsTab.selectedThread?.id)

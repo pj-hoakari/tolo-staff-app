@@ -43,7 +43,6 @@ struct AppShellScreen: View {
             onContactBackToList: wrapper.onContactBackToList,
             onContactNewThreadStarted: wrapper.onContactNewThreadStarted,
             onContactTargetTypeSelected: wrapper.onContactTargetTypeSelected,
-            onContactTargetSelected: wrapper.onContactTargetSelected,
             onContactDraftChanged: wrapper.onContactDraftChanged,
             onContactSendClicked: wrapper.onContactSendClicked
         )
@@ -75,7 +74,6 @@ struct AppShellContentView: View {
     var onContactBackToList: () -> Void = {}
     var onContactNewThreadStarted: () -> Void = {}
     var onContactTargetTypeSelected: (ContactTargetType) -> Void = { _ in }
-    var onContactTargetSelected: (String) -> Void = { _ in }
     var onContactDraftChanged: (String) -> Void = { _ in }
     var onContactSendClicked: () -> Void = {}
 
@@ -238,7 +236,6 @@ struct AppShellContentView: View {
                         onBackToList: onContactBackToList,
                         onNewThreadStarted: onContactNewThreadStarted,
                         onTargetTypeSelected: onContactTargetTypeSelected,
-                        onTargetSelected: onContactTargetSelected,
                         onDraftChanged: onContactDraftChanged,
                         onSendClicked: onContactSendClicked,
                         onLogout: requestLogout

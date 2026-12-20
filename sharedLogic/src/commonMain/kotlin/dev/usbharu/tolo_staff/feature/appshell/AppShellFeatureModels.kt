@@ -87,8 +87,6 @@ data class ReportDraftUiModel(
     val templateText: String = "",
     val comment: String = "",
     val urgencyLabel: String = "通常",
-    val includesImage: Boolean = false,
-    val includesLocation: Boolean = false,
 )
 
 data class RelatedReportUiModel(
