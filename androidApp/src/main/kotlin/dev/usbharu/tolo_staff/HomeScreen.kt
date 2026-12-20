@@ -23,13 +23,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.usbharu.tolo_staff.feature.appshell.AppShellHomeOverview
 import dev.usbharu.tolo_staff.feature.appshell.ContactThreadSummaryUiModel
@@ -81,28 +83,29 @@ internal fun HomeOverviewContent(
 
 @Composable
 private fun HeroShiftCard(overview: AppShellHomeOverview) {
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val surfaceContainerLow = MaterialTheme.colorScheme.surfaceContainerLow
+    val gradient = remember(primaryContainer, surfaceContainerLow) {
+        Brush.verticalGradient(listOf(primaryContainer, surfaceContainerLow))
+    }
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("app_shell_home_event_card"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+        colors = CardDefaults.cardColors(containerColor = surfaceContainerLow)
     ) {
         Column(
             modifier = Modifier
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.surfaceContainerLow,
-                        )
-                    )
-                )
+                .background(gradient)
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Campaign, contentDescription = null)
-                Text("本日のイベント", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.home_event_card_title),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Text(
                 text = overview.eventName,
@@ -147,7 +150,10 @@ private fun PlacementSummaryCard(overview: AppShellHomeOverview) {
                 Icon(Icons.Default.LocationOn, contentDescription = null)
             }
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("配置場所", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    stringResource(R.string.home_placement_card_title),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Text(overview.placementName, fontWeight = FontWeight.SemiBold)
             }
         }
@@ -164,21 +170,23 @@ private fun RelatedContactsCard(
 ) {
     SectionCard(testTag = "app_shell_home_related_contacts") {
         Text(
-            text = "あなたに関連する連絡",
+            text = stringResource(R.string.home_related_contacts_title),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
         )
         if (relatedContacts.isEmpty()) {
             Text(
-                text = "表示できる連絡はありません",
+                text = stringResource(R.string.contacts_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             relatedContacts.forEach { thread ->
-                RelatedContactRow(
-                    thread = thread,
-                    onClick = { onOpenContactThread(thread.id) },
-                )
+                key(thread.id) {
+                    RelatedContactRow(
+                        thread = thread,
+                        onClick = { onOpenContactThread(thread.id) },
+                    )
+                }
             }
         }
     }
@@ -196,31 +204,8 @@ private fun RelatedContactRow(
             .clickable(onClick = onClick)
             .testTag("app_shell_home_contact_${thread.id}")
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(thread.title, fontWeight = FontWeight.SemiBold)
-            if (thread.lastMessagePreview.isNotBlank()) {
-                Text(
-                    text = thread.lastMessagePreview,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (thread.unreadCount > 0) {
-            Text(
-                text = thread.unreadCount.toString(),
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelMedium,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
+        ContactThreadSummaryContent(thread = thread)
     }
 }
 

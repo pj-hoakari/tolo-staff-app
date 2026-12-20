@@ -1,5 +1,6 @@
 package dev.usbharu.tolo_staff
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mail
@@ -24,16 +25,16 @@ internal object AppShellRoutes {
 
 internal data class AppShellTabItem(
     val tab: AppTab,
-    val label: String,
+    @StringRes val labelRes: Int,
     val icon: ImageVector,
     val rootRoute: String,
 )
 
-internal fun appShellTabs(): List<AppShellTabItem> = listOf(
-    AppShellTabItem(AppTab.HOME, "ホーム", Icons.Default.Home, AppShellRoutes.HOME),
-    AppShellTabItem(AppTab.INSTRUCTIONS, "指示", Icons.Default.Summarize, AppShellRoutes.INSTRUCTIONS_LIST),
-    AppShellTabItem(AppTab.REPORTS, "報告", Icons.Default.Mail, AppShellRoutes.REPORTS_TYPE),
-    AppShellTabItem(AppTab.CONTACTS, "連絡", Icons.Default.Message, AppShellRoutes.CONTACTS_LIST),
+internal val appShellTabs: List<AppShellTabItem> = listOf(
+    AppShellTabItem(AppTab.HOME, R.string.tab_home, Icons.Default.Home, AppShellRoutes.HOME),
+    AppShellTabItem(AppTab.INSTRUCTIONS, R.string.tab_instructions, Icons.Default.Summarize, AppShellRoutes.INSTRUCTIONS_LIST),
+    AppShellTabItem(AppTab.REPORTS, R.string.tab_reports, Icons.Default.Mail, AppShellRoutes.REPORTS_TYPE),
+    AppShellTabItem(AppTab.CONTACTS, R.string.tab_contacts, Icons.Default.Message, AppShellRoutes.CONTACTS_LIST),
 )
 
 internal fun AppShellUiState.navigationRoute(): String =

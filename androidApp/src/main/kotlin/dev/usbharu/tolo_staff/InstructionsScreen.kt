@@ -5,32 +5,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -53,14 +50,7 @@ internal fun InstructionsListScreen(
     ) {
         if (isLoading && state.featuredInstruction == null && state.otherInstructions.isEmpty()) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 32.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
+                LoadingCard(message = stringResource(R.string.loading_message))
             }
         } else {
             state.featuredInstruction?.let { instruction ->
@@ -79,7 +69,10 @@ internal fun InstructionsListScreen(
             }
             if (state.otherInstructions.isNotEmpty()) {
                 item {
-                    Text("その他の指示", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        stringResource(R.string.instructions_other_title),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 items(state.otherInstructions, key = { it.id }) { instruction ->
                     InstructionListRow(instruction = instruction, onInstructionSelected = onInstructionSelected)
@@ -100,7 +93,10 @@ internal fun InstructionDetailScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            ScreenHeader("指示詳細", "概要を確認して、必要なら関連スレッドに移動できます。")
+            ScreenHeader(
+                title = stringResource(R.string.instruction_detail_title),
+                description = stringResource(R.string.instruction_detail_description),
+            )
         }
         item {
             InstructionDetailHero(instruction = instruction)
@@ -113,7 +109,7 @@ internal fun InstructionDetailScreen(
                         .fillMaxWidth()
                         .testTag("instruction_detail_open_thread_button")
                 ) {
-                    Text("スレッドを見る")
+                    Text(stringResource(R.string.instruction_open_thread))
                 }
             }
         }
@@ -159,13 +155,16 @@ private fun InstructionListRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            CompactInfoChip(instruction.targetName)
-            CompactInfoChip(instruction.statusLabel)
+            InfoPill(instruction.targetName)
+            InfoPill(instruction.statusLabel)
             if (instruction.priorityLabel.isNotBlank()) {
-                CompactInfoChip(instruction.priorityLabel)
+                InfoPill(instruction.priorityLabel)
             }
             if (instruction.unreadCount > 0) {
-                CompactInfoChip("未読 ${instruction.unreadCount}", emphasized = true)
+                InfoPill(
+                    text = stringResource(R.string.instruction_unread_badge, instruction.unreadCount),
+                    emphasized = true,
+                )
             }
         }
     }
@@ -191,9 +190,9 @@ private fun InstructionDetailHero(instruction: InstructionDetailUiModel) {
                 )
             }
 
-            CompactInfoChip(
-                instruction.statusLabel,
-                emphasized = instruction.statusLabel == "対応中" || instruction.statusLabel == "完了"
+            InfoPill(
+                text = instruction.statusLabel,
+                emphasized = instruction.statusLabel == "対応中" || instruction.statusLabel == "完了",
             )
         }
 
@@ -201,12 +200,12 @@ private fun InstructionDetailHero(instruction: InstructionDetailUiModel) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            CompactInfoChip(instruction.target.displayName)
+            InfoPill(instruction.target.displayName)
             if (instruction.priorityLabel.isNotBlank()) {
-                CompactInfoChip(instruction.priorityLabel)
+                InfoPill(instruction.priorityLabel)
             }
             instruction.locationLabel?.let { locationLabel ->
-                CompactInfoChip(locationLabel)
+                InfoPill(locationLabel)
             }
         }
 
@@ -216,37 +215,19 @@ private fun InstructionDetailHero(instruction: InstructionDetailUiModel) {
         )
 
         instruction.locationLabel?.let {
-            DetailInfoRow(icon = Icons.Default.Place, label = "場所", value = it)
+            DetailInfoRow(
+                icon = Icons.Default.Place,
+                label = stringResource(R.string.instruction_location_label),
+                value = it,
+            )
         }
         instruction.attachmentSummary?.let {
-            DetailInfoRow(icon = Icons.Default.TaskAlt, label = "共有物", value = it)
+            DetailInfoRow(
+                icon = Icons.Default.TaskAlt,
+                label = stringResource(R.string.instruction_attachment_label),
+                value = it,
+            )
         }
-    }
-}
-
-@Composable
-private fun CompactInfoChip(
-    text: String,
-    emphasized: Boolean = false,
-) {
-    Surface(
-        shape = RoundedCornerShape(999.dp),
-        color = if (emphasized) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant
-        }
-    ) {
-        Text(
-            text = text,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            color = if (emphasized) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            style = MaterialTheme.typography.labelMedium,
-        )
     }
 }
 

@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -173,7 +174,10 @@ fun ToloStaffAndroidContent(
                                 onClick = navigateBack,
                                 modifier = Modifier.testTag("app_shell_back_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "戻る")
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.app_bar_back_content_description),
+                                )
                             }
                         }
                     },
@@ -184,7 +188,7 @@ fun ToloStaffAndroidContent(
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = "ログアウト",
+                                contentDescription = stringResource(R.string.app_bar_logout_content_description),
                             )
                         }
                     },
@@ -201,7 +205,7 @@ fun ToloStaffAndroidContent(
                     ) {
                         Icon(
                             Icons.Default.AddComment,
-                            contentDescription = "新しい連絡を開始"
+                            contentDescription = stringResource(R.string.contact_new_thread_content_description)
                         )
                     }
                 }
@@ -217,13 +221,13 @@ fun ToloStaffAndroidContent(
                         )
                     }
                     NavigationBar {
-                        appShellTabs().forEach { item ->
+                        appShellTabs.forEach { item ->
                             NavigationBarItem(
                                 selected = displayedSelectedTab == item.tab,
                                 onClick = { onTabSelected(item.tab) },
                                 modifier = Modifier.testTag("app_shell_tab_${item.tab.name.lowercase()}"),
                                 icon = { Icon(item.icon, contentDescription = null) },
-                                label = { Text(item.label) }
+                                label = { Text(stringResource(item.labelRes)) }
                             )
                         }
                     }
@@ -345,8 +349,8 @@ fun ToloStaffAndroidContent(
         if (showLogoutDialog) {
             AlertDialog(
                 onDismissRequest = { showLogoutDialog = false },
-                title = { Text("ログアウト") },
-                text = { Text("ログアウトしますか？") },
+                title = { Text(stringResource(R.string.logout_dialog_title)) },
+                text = { Text(stringResource(R.string.logout_dialog_message)) },
                 confirmButton = {
                     TextButton(
                         onClick = {
@@ -355,7 +359,7 @@ fun ToloStaffAndroidContent(
                         },
                         modifier = Modifier.testTag("logout_confirm_button"),
                     ) {
-                        Text("ログアウト")
+                        Text(stringResource(R.string.logout_dialog_confirm))
                     }
                 },
                 dismissButton = {
@@ -363,7 +367,7 @@ fun ToloStaffAndroidContent(
                         onClick = { showLogoutDialog = false },
                         modifier = Modifier.testTag("logout_cancel_button"),
                     ) {
-                        Text("キャンセル")
+                        Text(stringResource(R.string.logout_dialog_cancel))
                     }
                 },
             )
@@ -378,7 +382,7 @@ private fun DetailUnavailableContent() {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "表示できる内容がありません",
+            text = stringResource(R.string.detail_unavailable),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -390,21 +394,23 @@ private fun isRootRoute(route: String?): Boolean =
         route == AppShellRoutes.REPORTS_TYPE ||
         route == AppShellRoutes.CONTACTS_LIST
 
+@Composable
 private fun appBarTitle(
     route: String?,
     state: AppShellUiState,
 ): String =
     when (route) {
-        AppShellRoutes.HOME -> "ホーム"
-        AppShellRoutes.INSTRUCTIONS_LIST -> "指示"
-        AppShellRoutes.INSTRUCTIONS_DETAIL -> "指示詳細"
-        AppShellRoutes.REPORTS_TYPE -> "報告"
-        AppShellRoutes.REPORTS_DETAIL -> "報告詳細"
+        AppShellRoutes.HOME -> stringResource(R.string.home_title)
+        AppShellRoutes.INSTRUCTIONS_LIST -> stringResource(R.string.instructions_title)
+        AppShellRoutes.INSTRUCTIONS_DETAIL -> stringResource(R.string.instruction_detail_title)
+        AppShellRoutes.REPORTS_TYPE -> stringResource(R.string.reports_title)
+        AppShellRoutes.REPORTS_DETAIL -> stringResource(R.string.report_detail_title)
         AppShellRoutes.REPORTS_DRAFT -> reportTitleForStep(state.reportsTab.step)
-        AppShellRoutes.CONTACTS_LIST -> "連絡"
-        AppShellRoutes.CONTACTS_TARGET -> "宛先を選択"
-        AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title ?: "連絡"
-        else -> "ToloStaff"
+        AppShellRoutes.CONTACTS_LIST -> stringResource(R.string.contacts_title)
+        AppShellRoutes.CONTACTS_TARGET -> stringResource(R.string.contact_target_title)
+        AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title
+            ?: stringResource(R.string.contacts_title)
+        else -> stringResource(R.string.app_name)
     }
 
 @Preview
