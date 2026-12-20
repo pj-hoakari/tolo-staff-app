@@ -19,6 +19,12 @@ class FirestoreTokenIssuer(
         val response = realtime.issueFirestoreToken(
             IssueFirestoreTokenRequest { this.eventId = eventId },
         )
+        require(response.firebaseCustomToken.isNotBlank()) {
+            "RealtimeFetchService returned a blank Firebase custom token"
+        }
+        require(response.expiresAt.seconds > 0) {
+            "RealtimeFetchService returned an invalid Firestore token expiry: seconds=${response.expiresAt.seconds}"
+        }
         return FirestoreAuthToken(
             customToken = response.firebaseCustomToken,
             expiresAtEpochSeconds = response.expiresAt.seconds,
