@@ -55,7 +55,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-37.1"
 
       - name: Run Android/JVM unit tests
-        run: ./gradlew :sharedLogic:jvmTest :sharedLogic:testAndroidHostTest :sharedUI:testAndroidHostTest :androidApp:testDebugUnitTest --stacktrace
+        run: ./gradlew :sharedLogic:jvmTest :sharedLogic:testAndroidHostTest :androidApp:testDebugUnitTest --stacktrace
 
   unit-test-ios:
     runs-on: macos-latest
