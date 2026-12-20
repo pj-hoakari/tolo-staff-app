@@ -49,10 +49,14 @@ class SessionViewModel(
 
     init {
         observeAuthState()
+        observeTenantTokens()
         if (environment.tenantUrl.isBlank()) {
             updateState { it.copy(phase = SessionPhase.TENANT_INPUT) }
         } else {
-            resolveTenant()
+            resolveTenant(
+                tenantUrl = environment.tenantUrl,
+                returnToInputOnError = false,
+            )
         }
     }
 
@@ -61,7 +65,13 @@ class SessionViewModel(
         if (tenantResolved) {
             onTenantResolved()
         } else {
-            resolveTenant()
+            val tenantUrl = currentState.tenantUrlInput.ifBlank { environment.tenantUrl }
+            val returnToInputOnError = currentState.phase == SessionPhase.TENANT_INPUT ||
+                tenantUrl != environment.tenantUrl
+            resolveTenant(
+                tenantUrl = tenantUrl,
+                returnToInputOnError = returnToInputOnError,
+            )
         }
     }
 
@@ -70,6 +80,7 @@ class SessionViewModel(
         loadJob?.cancel()
         tenantResolved = false
         loadedSubject = null
+        currentStaffSession.clear()
         operationsSession.clear()
         updateState {
             it.copy(
@@ -94,6 +105,7 @@ class SessionViewModel(
             }
             return
         }
+        resolveJob?.cancel()
         updateState {
             it.copy(
                 phase = SessionPhase.TENANT_INPUT,
@@ -101,7 +113,10 @@ class SessionViewModel(
                 errorMessage = null,
             )
         }
-        resolveTenant(normalized)
+        resolveTenant(
+            tenantUrl = normalized,
+            returnToInputOnError = true,
+        )
     }
 
     private fun normalizeTenantUrl(input: String): String {
@@ -144,6 +159,18 @@ class SessionViewModel(
     fun completeEventExchange(eventId: String, accessToken: String) {
         val event = currentState.events.firstOrNull { it.eventId == eventId } ?: run {
             failEventExchange("イベント情報を取得できませんでした")
+            return
+        }
+        if (accessToken.isBlank()) {
+            logger.warn { "Event access exchange returned a blank token: eventId=$eventId" }
+            failEventExchange("イベントのアクセストークンを取得できませんでした")
+            return
+        }
+        if (currentState.pendingEventId != eventId) {
+            logger.warn {
+                "Event access exchange completed for an unexpected event: eventId=$eventId, pendingEventId=${currentState.pendingEventId}"
+            }
+            failEventExchange("イベント選択が一致しません")
             return
         }
         operationsSession.bind(
@@ -197,6 +224,8 @@ class SessionViewModel(
                     AuthPhase.ERROR,
                     -> {
                         loadedSubject = null
+                        loadJob?.cancel()
+                        currentStaffSession.clear()
                         operationsSession.clearAuth()
                         if (currentState.phase != SessionPhase.TENANT_INPUT) {
                             updateState {
@@ -214,6 +243,19 @@ class SessionViewModel(
                             }
                         }
                     }
+                }
+            }
+            .launchIn(viewModelScope)
+    }
+
+    private fun observeTenantTokens() {
+        authRepository.tokensFlow
+            .onEach { tokens ->
+                if (tokens != null &&
+                    tenantResolved &&
+                    authRepository.state.value.phase == AuthPhase.AUTHENTICATED
+                ) {
+                    operationsSession.updateTenantAccessToken(tokens.tenantAccessToken)
                 }
             }
             .launchIn(viewModelScope)
@@ -244,10 +286,11 @@ class SessionViewModel(
         }
     }
 
-    private fun resolveTenant(tenantUrl: String = environment.tenantUrl) {
-        if (resolveJob?.isActive == true) {
-            return
-        }
+    private fun resolveTenant(
+        tenantUrl: String = environment.tenantUrl,
+        returnToInputOnError: Boolean,
+    ) {
+        resolveJob?.cancel()
         resolveJob = viewModelScope.launch {
             updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
             val previousTenantId = currentState.tenantId
@@ -260,21 +303,24 @@ class SessionViewModel(
                         previousUrls.resourceBaseUrl != urls.resourceBaseUrl)
                 endpointProvider.update(urls)
                 stackResolved = true
+                var sessionDiscarded = false
                 if (stackChanged) {
                     logger.info {
                         "Stack changed; discarding the previous session: previousIssuer=${previousUrls.issuerUrl}, issuer=${urls.issuerUrl}"
                     }
-                    operationsSession.clear()
-                    authRepository.logout()
+                    discardSessionForNewTarget()
+                    sessionDiscarded = true
                 }
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
-                if (previousTenantId.isNotEmpty() && previousTenantId != tenant.tenantId) {
+                if (!sessionDiscarded &&
+                    previousTenantId.isNotEmpty() &&
+                    previousTenantId != tenant.tenantId
+                ) {
                     logger.info {
                         "Tenant changed; discarding the previous session: previousTenantId=$previousTenantId, tenantId=${tenant.tenantId}"
                     }
-                    operationsSession.clear()
-                    authRepository.logout()
+                    discardSessionForNewTarget()
                 }
                 operationsSession.bindTenant(tenant.tenantId)
                 updateState {
@@ -295,7 +341,7 @@ class SessionViewModel(
                 logger.warn(throwable) { "Failed to resolve the app session: environment=${environment.id}, tenantUrl=$tenantUrl" }
                 updateState {
                     it.copy(
-                        phase = if (tenantUrl != environment.tenantUrl) {
+                        phase = if (returnToInputOnError) {
                             SessionPhase.TENANT_INPUT
                         } else {
                             SessionPhase.ERROR
@@ -307,13 +353,22 @@ class SessionViewModel(
         }
     }
 
+    private fun discardSessionForNewTarget() {
+        loadJob?.cancel()
+        loadJob = null
+        loadedSubject = null
+        currentStaffSession.clear()
+        operationsSession.clear()
+        authRepository.logout()
+    }
+
     private fun loadMembershipAndEvents() {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             updateState { it.copy(phase = SessionPhase.LOADING, errorMessage = null) }
             try {
                 val tenantId = currentState.tenantId
-                val membership = membershipDirectory.getMyMembership()
+                val membership = membershipDirectory.getMyMembership(expectedTenantId = tenantId)
                 require(membership.tenantId == tenantId) {
                     "Membership tenant does not match the resolved tenant: membershipTenantId=${membership.tenantId}, resolvedTenantId=$tenantId"
                 }
@@ -367,6 +422,7 @@ class SessionViewModel(
             } catch (cancellation: kotlinx.coroutines.CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
+                loadedSubject = null
                 logger.warn(throwable) { "Failed to load membership and events: tenantId=${currentState.tenantId}" }
                 updateState {
                     it.copy(

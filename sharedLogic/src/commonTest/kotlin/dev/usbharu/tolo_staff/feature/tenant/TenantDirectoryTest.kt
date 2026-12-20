@@ -2,10 +2,12 @@ package dev.usbharu.tolo_staff.feature.tenant
 
 import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
+import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import tolo.tenant.v1.Event
-import tolo.tenant.v1.EventStatus
+import kotlin.test.assertFailsWith
+import kotlinx.coroutines.test.runTest
+import tolo.tenant.v1.*
 import tolo.tenant.v1.invoke
 
 class TenantDirectoryTest {
@@ -63,4 +65,75 @@ class TenantDirectoryTest {
         assertEquals("", mapped.startTimeIso)
         assertEquals("", mapped.endTimeIso)
     }
+
+    @Test
+    fun `leaves out-of-range timestamps blank`() {
+        val event = Event {
+            eventId = "event-1"
+            name = "Event"
+            status = EventStatus.OPEN
+            startsAt = Timestamp { seconds = Long.MAX_VALUE }
+            endsAt = Timestamp { seconds = Long.MIN_VALUE }
+        }
+
+        val mapped = event.toTenantEvent()
+
+        assertEquals("", mapped.startTimeIso)
+        assertEquals("", mapped.endTimeIso)
+    }
+
+    @Test
+    fun `normalizes the tenant subdomain before calling the rpc`() = runTest {
+        val service = FakeTenantService()
+        val client = object : ConnectCommunicationClient("https://gateway.example") {
+            override val tenantService: TenantService = service
+        }
+        val directory = GrpcTenantDirectory(publicClient = client, tenantClient = client)
+
+        val identity = directory.resolveTenant("  AcMe  ")
+
+        assertEquals(listOf("acme"), service.requestedSubdomains)
+        assertEquals(TenantIdentity(subdomain = "acme", tenantId = "tenant-1"), identity)
+        assertFailsWith<IllegalArgumentException> {
+            directory.resolveTenant("   ")
+        }
+    }
+}
+
+private class FakeTenantService : TenantService {
+    val requestedSubdomains = mutableListOf<String>()
+
+    override suspend fun resolveTenantSubdomain(
+        message: ResolveTenantSubdomainRequest,
+    ): ResolveTenantSubdomainResponse {
+        requestedSubdomains += message.subdomain
+        return ResolveTenantSubdomainResponse { tenantId = "tenant-1" }
+    }
+
+    override suspend fun startTenantRegistration(message: StartTenantRegistrationRequest): StartTenantRegistrationResponse =
+        error("unused")
+
+    override suspend fun claimTenantOwnership(message: ClaimTenantOwnershipRequest): ClaimTenantOwnershipResponse =
+        error("unused")
+
+    override suspend fun changeTenantContract(message: ChangeTenantContractRequest): ChangeTenantContractResponse =
+        error("unused")
+
+    override suspend fun archiveTenant(message: ArchiveTenantRequest): ArchiveTenantResponse =
+        error("unused")
+
+    override suspend fun createEvent(message: CreateEventRequest): CreateEventResponse =
+        error("unused")
+
+    override suspend fun transitionEventStatus(message: TransitionEventStatusRequest): TransitionEventStatusResponse =
+        error("unused")
+
+    override suspend fun updateEvent(message: UpdateEventRequest): UpdateEventResponse =
+        error("unused")
+
+    override suspend fun getEvent(message: GetEventRequest): GetEventResponse =
+        error("unused")
+
+    override suspend fun listEvents(message: ListEventsRequest): ListEventsResponse =
+        error("unused")
 }
