@@ -88,6 +88,7 @@ android {
         versionName = releaseVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appAuthRedirectScheme"] = "dev.usbharu.tolostaff"
+        manifestPlaceholders["usesCleartextTraffic"] = "false"
 
         val localProperties = Properties().apply {
             rootProject.file("local.properties").takeIf { it.exists() }?.reader()?.use(::load)
@@ -133,6 +134,9 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (hasReleaseSigning) {

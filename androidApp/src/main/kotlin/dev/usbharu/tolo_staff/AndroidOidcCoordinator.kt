@@ -66,7 +66,7 @@ internal class AndroidOidcCoordinator(
     }
     private val appAuthConfiguration = AppAuthConfiguration.Builder()
         .setConnectionBuilder(connectionBuilder)
-        .setSkipIssuerHttpsCheck(true)
+        .setSkipIssuerHttpsCheck(BuildConfig.DEBUG)
         .build()
     private val service = AuthorizationService(context, appAuthConfiguration)
     private val vault = AndroidAuthVault(context)
@@ -237,7 +237,7 @@ internal class AndroidOidcCoordinator(
 
     private fun openConnection(uri: Uri): HttpURLConnection {
         val issuer = Uri.parse(currentUrls().issuerUrl)
-        return if (issuer.scheme == "http") {
+        return if (BuildConfig.DEBUG && issuer.scheme == "http") {
             LocalDevelopmentConnectionBuilder(issuer).openConnection(uri)
         } else {
             DefaultConnectionBuilder.INSTANCE.openConnection(uri)
