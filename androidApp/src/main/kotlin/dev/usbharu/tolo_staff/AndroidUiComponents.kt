@@ -3,6 +3,7 @@ package dev.usbharu.tolo_staff
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -58,8 +59,6 @@ import dev.usbharu.tolo_staff.feature.appshell.ThreadMessageUiModel
 @Composable
 internal fun CurrentStaffHeaderIcon(
     currentStaff: CurrentStaffUiModel,
-    availableStaff: List<CurrentStaffUiModel>,
-    onCurrentStaffSelected: (String) -> Unit,
     onChangeTenant: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -68,23 +67,23 @@ internal fun CurrentStaffHeaderIcon(
     Box(modifier = modifier) {
         Row(
             modifier = Modifier
-                .widthIn(max = 132.dp)
+                .widthIn(max = 148.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .clickable { expanded = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp)
                 .testTag("current_staff_${currentStaff.staffId}"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.AccountCircle,
                 contentDescription = null,
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
                 tint = MaterialTheme.colorScheme.primary
             )
             Column(
-                modifier = Modifier.widthIn(max = 80.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                modifier = Modifier.widthIn(max = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
                 Text(
                     text = currentStaff.displayName,
@@ -108,26 +107,6 @@ internal fun CurrentStaffHeaderIcon(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            availableStaff.forEach { staff ->
-                DropdownMenuItem(
-                    text = {
-                        Column {
-                            Text(staff.displayName)
-                            staff.roleLabel?.takeIf { it.isNotBlank() }?.let { roleLabel ->
-                                Text(
-                                    text = roleLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    onClick = {
-                        expanded = false
-                        onCurrentStaffSelected(staff.staffId)
-                    }
-                )
-            }
             DropdownMenuItem(
                 text = { Text("接続先を変更") },
                 onClick = {
@@ -501,22 +480,19 @@ internal fun ToggleRow(
     onCheckedChanged: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChanged,
+            )
+            .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label)
-        Switch(checked = checked, onCheckedChange = onCheckedChanged)
-    }
-}
-
-@Composable
-internal fun StatusButton(title: String, action: () -> Unit) {
-    Button(
-        onClick = action,
-        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-    ) {
-        Text(title, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -589,7 +565,7 @@ internal fun ThreadMessageBubble(
                             MaterialTheme.colorScheme.onSecondaryContainer
                         }
                     )
-                    message.timeLabel?.let {
+                    AndroidTimestampFormatter.format(message.timeLabel)?.let {
                         Text(
                             text = it,
                             color = if (message.isCurrentUser) {
@@ -675,7 +651,7 @@ private fun ContactReportMessageCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            message.reportTimeLabel?.let {
+            AndroidTimestampFormatter.format(message.reportTimeLabel)?.let {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelSmall,

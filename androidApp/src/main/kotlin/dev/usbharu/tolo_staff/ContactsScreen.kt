@@ -7,15 +7,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -31,6 +34,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ContactsTabUiState
 internal fun ContactThreadListScreen(
     state: ContactsTabUiState,
     onThreadSelected: (String) -> Unit,
+    isLoading: Boolean = false,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -43,7 +47,22 @@ internal fun ContactThreadListScreen(
                 description = "現在のスレッドと新規連絡の開始",
             )
         }
-        if (state.threads.isEmpty() && state.formerAssignments.isEmpty()) {
+        if (isLoading && state.threads.isEmpty() && state.formerAssignments.isEmpty()) {
+            item {
+                SectionCard {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text("読み込んでいます", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else if (state.threads.isEmpty() && state.formerAssignments.isEmpty()) {
             item {
                 SectionCard {
                     Text(
@@ -76,6 +95,7 @@ internal fun ContactTargetSelectionScreen(
     state: ContactsTabUiState,
     onTargetTypeSelected: (ContactTargetType) -> Unit,
     onTargetSelected: (String) -> Unit,
+    isLoading: Boolean = false,
 ) {
     val selectedTargets = state.availableTargets.filter { it.type == state.selectedTargetType }
 
@@ -109,11 +129,37 @@ internal fun ContactTargetSelectionScreen(
                 }
             }
         }
-        items(selectedTargets, key = { it.id }) { target ->
-            SectionCard(onClick = { onTargetSelected(target.id) }) {
-                Text(target.displayName, fontWeight = FontWeight.SemiBold)
-                target.subtitle?.let {
-                    Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (isLoading) {
+            item {
+                SectionCard {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text("読み込んでいます", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else if (selectedTargets.isEmpty()) {
+            item {
+                SectionCard {
+                    Text(
+                        "選択できる宛先はありません",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            items(selectedTargets, key = { it.id }) { target ->
+                SectionCard(onClick = { onTargetSelected(target.id) }) {
+                    Text(target.displayName, fontWeight = FontWeight.SemiBold)
+                    target.subtitle?.let {
+                        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -127,6 +173,12 @@ internal fun ContactThreadDetailScreen(
     onDraftChanged: (String) -> Unit,
     onSendClicked: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(thread.id, thread.messages.size) {
+        if (thread.messages.isNotEmpty()) {
+            listState.animateScrollToItem(thread.messages.size)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -134,6 +186,7 @@ internal fun ContactThreadDetailScreen(
             .testTag("contact_thread_detail")
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -144,6 +197,13 @@ internal fun ContactThreadDetailScreen(
                     Text(thread.target.displayName, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (thread.isFormerAssignment) {
                         Text("旧担当", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (!thread.canReply) {
+                        Text(
+                            text = "この連絡は旧担当のため返信できません",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
             }
@@ -158,7 +218,6 @@ internal fun ContactThreadDetailScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(16.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(12.dp)

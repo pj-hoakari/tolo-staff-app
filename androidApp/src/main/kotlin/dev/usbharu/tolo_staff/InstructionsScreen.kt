@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +42,7 @@ import dev.usbharu.tolo_staff.feature.appshell.InstructionsTabUiState
 internal fun InstructionsListScreen(
     state: InstructionsTabUiState,
     onInstructionSelected: (String) -> Unit,
+    isLoading: Boolean = false,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -50,26 +51,39 @@ internal fun InstructionsListScreen(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        state.featuredInstruction?.let { instruction ->
+        if (isLoading && state.featuredInstruction == null && state.otherInstructions.isEmpty()) {
             item {
-                FeaturedInstructionCard(
-                    instruction = instruction,
-                    identifier = "featured_instruction_card",
-                    onClick = { onInstructionSelected(instruction.id) },
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
             }
-        }
-        if (state.featuredInstruction == null && state.otherInstructions.isEmpty()) {
-            item {
-                EmptyInstructionCard(identifier = "instruction_empty_state")
+        } else {
+            state.featuredInstruction?.let { instruction ->
+                item {
+                    FeaturedInstructionCard(
+                        instruction = instruction,
+                        identifier = "featured_instruction_card",
+                        onClick = { onInstructionSelected(instruction.id) },
+                    )
+                }
             }
-        }
-        if (state.otherInstructions.isNotEmpty()) {
-            item {
-                Text("その他の指示", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (state.featuredInstruction == null && state.otherInstructions.isEmpty()) {
+                item {
+                    EmptyInstructionCard(identifier = "instruction_empty_state")
+                }
             }
-            items(state.otherInstructions, key = { it.id }) { instruction ->
-                InstructionListRow(instruction = instruction, onInstructionSelected = onInstructionSelected)
+            if (state.otherInstructions.isNotEmpty()) {
+                item {
+                    Text("その他の指示", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                items(state.otherInstructions, key = { it.id }) { instruction ->
+                    InstructionListRow(instruction = instruction, onInstructionSelected = onInstructionSelected)
+                }
             }
         }
     }
@@ -91,20 +105,23 @@ internal fun InstructionDetailScreen(
         item {
             InstructionDetailHero(instruction = instruction)
         }
-        item {
-            Button(
-                onClick = onThreadOpened,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("instruction_detail_open_thread_button")
-            ) {
-                Text("スレッドを見る")
+        if (instruction.threadId != null) {
+            item {
+                Button(
+                    onClick = onThreadOpened,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("instruction_detail_open_thread_button")
+                ) {
+                    Text("スレッドを見る")
+                }
             }
         }
     }
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun InstructionListRow(
     instruction: InstructionSummaryUiModel,
     onInstructionSelected: (String) -> Unit,
@@ -138,7 +155,10 @@ private fun InstructionListRow(
                 )
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             CompactInfoChip(instruction.targetName)
             CompactInfoChip(instruction.statusLabel)
             if (instruction.priorityLabel.isNotBlank()) {
@@ -164,11 +184,6 @@ private fun InstructionDetailHero(instruction: InstructionDetailUiModel) {
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    "優先対応",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelLarge
-                )
                 Text(
                     instruction.title,
                     style = MaterialTheme.typography.headlineSmall,
@@ -205,34 +220,6 @@ private fun InstructionDetailHero(instruction: InstructionDetailUiModel) {
         }
         instruction.attachmentSummary?.let {
             DetailInfoRow(icon = Icons.Default.TaskAlt, label = "共有物", value = it)
-        }
-    }
-}
-
-@Composable
-private fun MetricPill(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Column {
-                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-                Text(value, fontWeight = FontWeight.Bold)
-            }
         }
     }
 }

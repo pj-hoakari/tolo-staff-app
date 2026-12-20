@@ -38,7 +38,6 @@ import dev.usbharu.tolo_staff.feature.appshell.InstructionSummaryUiModel
 @Composable
 internal fun HomeOverviewContent(
     overview: AppShellHomeOverview,
-    errorMessage: String?,
     isLoading: Boolean,
     onOpenInstruction: () -> Unit,
     onOpenContactThread: (String) -> Unit,
@@ -51,16 +50,6 @@ internal fun HomeOverviewContent(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            errorMessage?.let {
-                item {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.testTag("app_shell_home_error")
-                    )
-                }
-            }
-
             item {
                 HeroShiftCard(overview = overview)
             }

@@ -32,6 +32,7 @@ internal fun ReportTypeSelectionScreen(
     state: ReportsTabUiState,
     onTypeSelected: (String) -> Unit,
     onReportSelected: (String) -> Unit,
+    isLoading: Boolean = false,
 ) {
     LazyColumn(
         modifier = Modifier
@@ -43,7 +44,22 @@ internal fun ReportTypeSelectionScreen(
         item {
             ScreenHeader("報告", "本部へ送る報告種別を選択します。")
         }
-        if (state.reportTypes.isEmpty()) {
+        if (isLoading && state.reportTypes.isEmpty()) {
+            item {
+                SectionCard {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Text("読み込んでいます", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else if (state.reportTypes.isEmpty()) {
             item {
                 SectionCard {
                     Text(
@@ -67,7 +83,7 @@ internal fun ReportTypeSelectionScreen(
             ScreenHeader("関連報告一覧", "自分が作成した報告と担当に関連する報告を表示します。")
         }
         when {
-            state.isLoadingRelatedReports -> item {
+            isLoading || state.isLoadingRelatedReports -> item {
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         CircularProgressIndicator()
@@ -99,7 +115,11 @@ internal fun ReportTypeSelectionScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(report.title, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                report.title,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
                             if (report.isAuthoredByCurrentStaff) {
                                 Text("自分の報告", color = MaterialTheme.colorScheme.primary)
                             }
@@ -109,7 +129,7 @@ internal fun ReportTypeSelectionScreen(
                         }
                         Text(report.summary, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text("${report.targetLabel} / ${report.authorName}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        report.timeLabel?.let { timeLabel ->
+                        AndroidTimestampFormatter.format(report.timeLabel)?.let { timeLabel ->
                             Text(timeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -124,8 +144,6 @@ internal fun ReportDraftInputScreen(
     state: ReportsTabUiState,
     onCommentChanged: (String) -> Unit,
     onUrgencySelected: (String) -> Unit,
-    onImageToggleChanged: (Boolean) -> Unit,
-    onLocationToggleChanged: (Boolean) -> Unit,
     onReportSubmitted: () -> Unit,
 ) {
     LazyColumn(
@@ -161,12 +179,6 @@ internal fun ReportDraftInputScreen(
                         )
                     }
                 }
-            }
-        }
-        item {
-            SectionCard {
-                ToggleRow("画像を添付", state.draft.includesImage, onImageToggleChanged)
-                ToggleRow("位置情報を添付", state.draft.includesLocation, onLocationToggleChanged)
             }
         }
         if (state.isSubmittingReport) {
@@ -242,7 +254,7 @@ internal fun ReportDetailScreen(
                         "${report.targetLabel} / ${report.authorName}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    report.timeLabel?.let { timeLabel ->
+                    AndroidTimestampFormatter.format(report.timeLabel)?.let { timeLabel ->
                         Text(timeLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

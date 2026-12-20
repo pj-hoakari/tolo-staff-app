@@ -16,7 +16,6 @@ internal object AppShellRoutes {
     const val INSTRUCTIONS_DETAIL = "instructions/detail"
     const val REPORTS_TYPE = "reports/type"
     const val REPORTS_DETAIL = "reports/detail"
-    const val REPORTS_THREAD = "reports/thread"
     const val REPORTS_DRAFT = "reports/draft"
     const val CONTACTS_LIST = "contacts/list"
     const val CONTACTS_TARGET = "contacts/target"
