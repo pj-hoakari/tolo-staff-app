@@ -16,6 +16,94 @@ import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsStreamingConfig
 import java.util.UUID
 
+internal data class AndroidFirebaseConfigValues(
+    val projectId: String,
+    val applicationId: String,
+    val apiKey: String,
+    val senderId: String,
+    val emulatorHost: String,
+    val firestorePort: String,
+    val authPort: String,
+    val useEmulator: String,
+)
+
+internal fun parseBooleanFlag(value: String): Boolean? =
+    when (value.trim().lowercase()) {
+        "true", "yes", "1" -> true
+        "false", "no", "0" -> false
+        else -> null
+    }
+
+internal fun resolveUseEmulator(
+    rawValue: String,
+    environment: DeploymentEnvironment,
+    debugBuild: Boolean,
+): Boolean = debugBuild && (parseBooleanFlag(rawValue) ?: environment.isDebugOnly)
+
+internal fun buildOperationsStreamingConfig(
+    environment: DeploymentEnvironment,
+    debugBuild: Boolean,
+    values: AndroidFirebaseConfigValues,
+): OperationsStreamingConfig {
+    val projectId = values.projectId.trim()
+    val applicationId = values.applicationId.trim()
+    val apiKey = values.apiKey.trim()
+    val senderId = values.senderId.trim()
+    if (!debugBuild) {
+        val missing = buildList {
+            if (projectId.isEmpty()) add("TOLO_FIREBASE_PROJECT_ID")
+            if (applicationId.isEmpty()) add("TOLO_FIREBASE_APP_ID")
+            if (apiKey.isEmpty()) add("TOLO_FIREBASE_API_KEY")
+            if (senderId.isEmpty()) add("TOLO_FIREBASE_SENDER_ID")
+        }
+        check(missing.isEmpty()) {
+            "Release build requires Firebase configuration values: ${missing.joinToString(", ")}"
+        }
+    }
+    return OperationsStreamingConfig(
+        enabled = resolveUseEmulator(values.useEmulator, environment, debugBuild),
+        host = values.emulatorHost.trim().ifBlank { "10.0.2.2" },
+        port = values.firestorePort.trim().toIntOrNull() ?: 8081,
+        authPort = values.authPort.trim().toIntOrNull() ?: 9099,
+        projectId = projectId.ifBlank { "demo-tolo" },
+        applicationId = applicationId.ifBlank { "1:1234567890:tolostaff:streaming" },
+        apiKey = apiKey.ifBlank { "fake-api-key" },
+        senderId = senderId.ifBlank { "1234567890" },
+    )
+}
+
+internal fun deploymentEnvironmentFromConfig(
+    environmentId: String,
+    stackUrl: String,
+    gatewayUrl: String,
+    issuerUrl: String,
+    resourceBaseUrl: String,
+    defaultEnvironment: DeploymentEnvironment,
+): DeploymentEnvironment = when (environmentId) {
+    "staging" -> EnvironmentCatalog.staging(
+        tenantUrl = stackUrl,
+        gatewayUrlOverride = gatewayUrl.ifBlank { null },
+        issuerUrlOverride = issuerUrl.ifBlank { null },
+        resourceBaseUrlOverride = resourceBaseUrl.ifBlank { null },
+    )
+    "prod" -> EnvironmentCatalog.prod(
+        tenantUrl = stackUrl,
+        gatewayUrlOverride = gatewayUrl.ifBlank { null },
+        issuerUrlOverride = issuerUrl.ifBlank { null },
+        resourceBaseUrlOverride = resourceBaseUrl.ifBlank { null },
+    )
+    else -> if (stackUrl.isBlank()) {
+        defaultEnvironment
+    } else {
+        EnvironmentCatalog.local(
+            tenantUrl = stackUrl,
+            gatewayUrl = gatewayUrl.ifBlank { null },
+            issuerUrl = issuerUrl.ifBlank { null },
+            resourceBaseUrl = resourceBaseUrl.ifBlank { null },
+        )
+    }
+}
+
 class ToloStaffApplication : Application() {
     override fun onCreate() {
         super.onCreate()
@@ -59,57 +147,31 @@ class ToloStaffApplication : Application() {
         return generated
     }
 
-    private fun deploymentEnvironment(): DeploymentEnvironment {
-        val stackUrl = BuildConfig.TOLO_STACK_URL
-        val gatewayUrl = BuildConfig.TOLO_STACK_GATEWAY_URL
-        val issuerUrl = BuildConfig.TOLO_STACK_ISSUER_URL
-        val resourceBaseUrl = BuildConfig.TOLO_STACK_RESOURCE_BASE_URL
-        return when (BuildConfig.TOLO_ENVIRONMENT_ID) {
-            "staging" -> EnvironmentCatalog.staging(
-                tenantUrl = stackUrl,
-                gatewayUrlOverride = gatewayUrl.ifBlank { null },
-                issuerUrlOverride = issuerUrl.ifBlank { null },
-                resourceBaseUrlOverride = resourceBaseUrl.ifBlank { null },
-            )
-            "prod" -> EnvironmentCatalog.prod(
-                tenantUrl = stackUrl,
-                gatewayUrlOverride = gatewayUrl.ifBlank { null },
-                issuerUrlOverride = issuerUrl.ifBlank { null },
-                resourceBaseUrlOverride = resourceBaseUrl.ifBlank { null },
-            )
-            else -> if (stackUrl.isBlank()) {
-                defaultDeploymentEnvironment()
-            } else {
-                EnvironmentCatalog.local(
-                    tenantUrl = stackUrl,
-                    gatewayUrl = gatewayUrl.ifBlank { null },
-                    issuerUrl = issuerUrl.ifBlank { null },
-                    resourceBaseUrl = resourceBaseUrl.ifBlank { null },
-                )
-            }
-        }
-    }
-
-    private fun firebaseConfig(environment: DeploymentEnvironment): OperationsStreamingConfig {
-        val useEmulator = environment.isDebugOnly ||
-            parseBooleanFlag(BuildConfig.TOLO_FIREBASE_USE_EMULATOR)
-        return OperationsStreamingConfig(
-            enabled = useEmulator,
-            host = BuildConfig.TOLO_FIREBASE_EMULATOR_HOST.ifBlank { "10.0.2.2" },
-            port = BuildConfig.TOLO_FIREBASE_FIRESTORE_PORT.ifBlank { "8081" }.toIntOrNull() ?: 8081,
-            authPort = BuildConfig.TOLO_FIREBASE_AUTH_PORT.ifBlank { "9099" }.toIntOrNull() ?: 9099,
-            projectId = BuildConfig.TOLO_FIREBASE_PROJECT_ID.ifBlank { "demo-tolo" },
-            applicationId = BuildConfig.TOLO_FIREBASE_APP_ID.ifBlank { "1:1234567890:tolostaff:streaming" },
-            apiKey = BuildConfig.TOLO_FIREBASE_API_KEY.ifBlank { "fake-api-key" },
-            senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID.ifBlank { "1234567890" },
+    private fun deploymentEnvironment(): DeploymentEnvironment =
+        deploymentEnvironmentFromConfig(
+            environmentId = BuildConfig.TOLO_ENVIRONMENT_ID,
+            stackUrl = BuildConfig.TOLO_STACK_URL,
+            gatewayUrl = BuildConfig.TOLO_STACK_GATEWAY_URL,
+            issuerUrl = BuildConfig.TOLO_STACK_ISSUER_URL,
+            resourceBaseUrl = BuildConfig.TOLO_STACK_RESOURCE_BASE_URL,
+            defaultEnvironment = defaultDeploymentEnvironment(),
         )
-    }
 
-    private fun parseBooleanFlag(value: String): Boolean =
-        when (value.trim().lowercase()) {
-            "true", "yes", "1" -> true
-            else -> false
-        }
+    private fun firebaseConfig(environment: DeploymentEnvironment): OperationsStreamingConfig =
+        buildOperationsStreamingConfig(
+            environment = environment,
+            debugBuild = BuildConfig.DEBUG,
+            values = AndroidFirebaseConfigValues(
+                projectId = BuildConfig.TOLO_FIREBASE_PROJECT_ID,
+                applicationId = BuildConfig.TOLO_FIREBASE_APP_ID,
+                apiKey = BuildConfig.TOLO_FIREBASE_API_KEY,
+                senderId = BuildConfig.TOLO_FIREBASE_SENDER_ID,
+                emulatorHost = BuildConfig.TOLO_FIREBASE_EMULATOR_HOST,
+                firestorePort = BuildConfig.TOLO_FIREBASE_FIRESTORE_PORT,
+                authPort = BuildConfig.TOLO_FIREBASE_AUTH_PORT,
+                useEmulator = BuildConfig.TOLO_FIREBASE_USE_EMULATOR,
+            ),
+        )
 
     private companion object {
         const val DEVICE_PREFERENCES_NAME = "tolo_staff_device"
