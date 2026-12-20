@@ -26,6 +26,11 @@ class StackUrlResolver {
         require(parsed.query.isEmpty() && parsed.fragment.isEmpty()) {
             "接続先URLにクエリやフラグメントは指定できません: $tenantUrl"
         }
+        if (!environment.isDebugOnly) {
+            require(parsed.scheme == "https") {
+                "接続先URLはhttpsスキームである必要があります: $tenantUrl"
+            }
+        }
         val origin = parsed.origin()
         val labels = parsed.host.split('.').filter(String::isNotBlank)
         require(labels.isNotEmpty()) {
@@ -43,6 +48,9 @@ class StackUrlResolver {
 
             matchedConfiguredTarget -> environment.resolveUrls()
             else -> resolveSubdomain(environment, labels, parsed, origin, tenantUrl)
+        }
+        if (!environment.isDebugOnly) {
+            requireHttps(urls)
         }
         logger.info {
             "Resolved stack URL: input=$tenantUrl, tenant=${urls.tenantSubdomain}, gateway=${urls.gatewayUrl}, issuer=${urls.issuerUrl}, resource=${urls.resourceBaseUrl}"
@@ -96,7 +104,7 @@ class StackUrlResolver {
             tenantSubdomain = tenantSubdomain,
             gatewayUrl = gatewayUrl,
             issuerUrl = issuerUrl,
-            resourceBaseUrl = environment.resourceBaseUrlOverride ?: gatewayUrl,
+            resourceBaseUrl = gatewayUrl,
         ).also {
             logger.debug { "Subdomain stack resolved from $origin for root $rootDomain" }
         }
@@ -107,7 +115,10 @@ class StackUrlResolver {
         environment: DeploymentEnvironment,
     ): Boolean {
         if (environment.tenantUrl.isBlank()) return false
-        if (environment.gatewayUrlOverride == null && environment.issuerUrlOverride == null) {
+        if (environment.gatewayUrlOverride == null &&
+            environment.issuerUrlOverride == null &&
+            environment.resourceBaseUrlOverride == null
+        ) {
             return false
         }
         val configured = runCatching { UrlParts.parse(environment.tenantUrl) }.getOrNull()
@@ -137,6 +148,14 @@ class StackUrlResolver {
             issuerUrl = issuerUrl,
             resourceBaseUrl = resourceBaseUrl,
         )
+    }
+
+    private fun requireHttps(urls: DeploymentUrls) {
+        listOf(urls.gatewayUrl, urls.issuerUrl, urls.resourceBaseUrl).forEach { url ->
+            require(UrlParts.parse(url).scheme == "https") {
+                "https スキームのURLが必要です: $url"
+            }
+        }
     }
 
     private companion object {
