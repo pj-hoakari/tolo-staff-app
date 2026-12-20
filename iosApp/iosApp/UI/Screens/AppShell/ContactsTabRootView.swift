@@ -2,6 +2,11 @@ import SwiftUI
 import SharedLogic
 
 struct ContactsTabRootView: View {
+    private enum ContactRoute: Hashable {
+        case targetSelection
+        case thread(String)
+    }
+
     let state: ContactsTabUiState
     let currentStaff: CurrentStaffUiModel
     var onThreadSelected: (String) -> Void = { _ in }
@@ -14,8 +19,11 @@ struct ContactsTabRootView: View {
     var onSendClicked: () -> Void = {}
     var onLogout: () -> Void = {}
 
+    @State private var path: [ContactRoute] = []
+    @State private var cachedThread: ContactThreadDetailUiModel?
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ContactThreadListView(
                 state: state,
                 onThreadSelected: onThreadSelected
@@ -35,46 +43,86 @@ struct ContactsTabRootView: View {
                         .accessibilityIdentifier("auth_logout_button")
                 }
             }
-            .navigationDestination(
-                isPresented: Binding(
-                    get: { state.isChoosingTargetType },
-                    set: { isPresented in
-                        if !isPresented {
-                            onBackToList()
-                        }
-                    }
-                )
-            ) {
-                ContactTargetSelectionView(
-                    state: state,
-                    onTargetTypeSelected: onTargetTypeSelected,
-                    onTargetSelected: onTargetSelected
-                )
-                .navigationTitle("宛先を選択")
-                .navigationBarTitleDisplayMode(.inline)
-            }
-            .navigationDestination(
-                isPresented: Binding(
-                    get: { state.selectedThread != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            onBackToList()
-                        }
-                    }
-                )
-            ) {
-                if let selectedThread = state.selectedThread {
-                    ContactThreadDetailView(
-                        thread: selectedThread,
-                        onReportSelected: onReportSelected,
-                        onDraftChanged: onDraftChanged,
-                        onSendClicked: onSendClicked
+            .navigationDestination(for: ContactRoute.self) { route in
+                switch route {
+                case .targetSelection:
+                    ContactTargetSelectionView(
+                        state: state,
+                        onTargetTypeSelected: onTargetTypeSelected,
+                        onTargetSelected: onTargetSelected
                     )
-                    .navigationTitle(selectedThread.title)
+                    .navigationTitle("宛先を選択")
                     .navigationBarTitleDisplayMode(.inline)
+                case .thread:
+                    if let thread = state.selectedThread ?? cachedThread {
+                        ContactThreadDetailView(
+                            thread: thread,
+                            onReportSelected: onReportSelected,
+                            onDraftChanged: onDraftChanged,
+                            onSendClicked: onSendClicked
+                        )
+                        .navigationTitle(thread.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                    } else {
+                        ContentUnavailableView(
+                            "表示できる連絡はありません",
+                            systemImage: "message"
+                        )
+                    }
                 }
             }
         }
+        .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
+            if path != newRoutes {
+                path = newRoutes
+            }
+        }
+        .onChange(of: selectedThreadCacheKey, initial: true) { _, _ in
+            if let thread = state.selectedThread {
+                cachedThread = thread
+            }
+        }
+        .onChange(of: path) { oldPath, newPath in
+            guard newPath.count < oldPath.count else { return }
+            let removedRoutes = oldPath.dropFirst(newPath.count).reversed()
+            for route in removedRoutes {
+                switch route {
+                case .targetSelection:
+                    if state.isChoosingTargetType {
+                        onBackToList()
+                    }
+                case .thread:
+                    if state.selectedThread != nil {
+                        onBackToList()
+                    }
+                }
+            }
+        }
+    }
+
+    private var desiredRoutes: [ContactRoute] {
+        if state.isChoosingTargetType {
+            return [.targetSelection]
+        }
+        if let thread = state.selectedThread {
+            return [.thread(thread.id)]
+        }
+        return []
+    }
+
+    private var selectedThreadCacheKey: String {
+        guard let thread = state.selectedThread else { return "" }
+        let lastMessage = thread.messages.last
+        return [
+            thread.id,
+            thread.title,
+            thread.draftMessage,
+            String(thread.messages.count),
+            lastMessage?.id ?? "",
+            lastMessage?.body ?? "",
+            String(thread.canReply),
+            String(thread.isFormerAssignment),
+        ].joined(separator: "|")
     }
 }
 

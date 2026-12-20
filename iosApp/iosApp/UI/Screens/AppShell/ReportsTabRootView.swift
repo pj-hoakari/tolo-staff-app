@@ -2,11 +2,6 @@ import SwiftUI
 import SharedLogic
 
 struct ReportsTabRootView: View {
-    private enum ReportRoute: Hashable {
-        case draft
-        case detail
-    }
-
     let state: ReportsTabUiState
     let currentStaff: CurrentStaffUiModel
     var onTypeSelected: (String) -> Void = { _ in }
@@ -25,9 +20,11 @@ struct ReportsTabRootView: View {
     @State private var draftUrgencyLabel: String = "通常"
     @State private var draftIncludesImage: Bool = false
     @State private var draftIncludesLocation: Bool = false
+    @State private var path: [ReportRoute] = []
+    @State private var cachedReport: ReportDetailUiModel?
 
     var body: some View {
-        NavigationStack(path: navigationPath) {
+        NavigationStack(path: $path) {
             reportTypeSelection
                 .navigationTitle("app_shell_reports_title")
                 .navigationBarTitleDisplayMode(.inline)
@@ -47,52 +44,70 @@ struct ReportsTabRootView: View {
                             .navigationTitle("報告内容入力")
                             .navigationBarTitleDisplayMode(.inline)
                     case .detail:
-                        if let selectedReport = state.selectedReport {
+                        if let selectedReport = state.selectedReport ?? cachedReport {
                             ReportDetailView(
                                 report: selectedReport,
                                 onOpenThread: onReportThreadOpened
                             )
                             .navigationTitle("報告詳細")
                             .navigationBarTitleDisplayMode(.inline)
+                        } else {
+                            ContentUnavailableView(
+                                "関連する報告はまだありません",
+                                systemImage: "doc.text"
+                            )
                         }
                     }
                 }
         }
-    }
-
-    private var navigationPath: Binding<[ReportRoute]> {
-        Binding(
-            get: { navigationRoutes },
-            set: { newValue in
-                guard newValue.count < navigationRoutes.count else { return }
-                let removedRoutes = navigationRoutes.dropFirst(newValue.count).reversed()
-                for route in removedRoutes {
-                    switch route {
-                    case .draft:
+        .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
+            if path != newRoutes {
+                path = newRoutes
+            }
+        }
+        .onChange(of: selectedReportCacheKey, initial: true) { _, _ in
+            if let report = state.selectedReport {
+                cachedReport = report
+            }
+        }
+        .onChange(of: path) { oldPath, newPath in
+            guard newPath.count < oldPath.count else { return }
+            let removedRoutes = oldPath.dropFirst(newPath.count).reversed()
+            for route in removedRoutes {
+                switch route {
+                case .draft:
+                    if state.step == .draftInput {
                         onBack()
-                    case .detail:
+                    }
+                case .detail:
+                    if state.selectedReport != nil {
                         onReportDetailClosed()
                     }
                 }
             }
+        }
+    }
+
+    private var desiredRoutes: [ReportRoute] {
+        ReportNavigation.routes(
+            step: state.step,
+            hasSelectedReport: state.selectedReport != nil
         )
     }
 
-    private var navigationRoutes: [ReportRoute] {
-        var routes: [ReportRoute] = []
-
-        switch state.step {
-        case .typeSelection:
-            break
-        case .draftInput:
-            routes.append(.draft)
-        }
-
-        if state.selectedReport != nil {
-            routes.append(.detail)
-        }
-
-        return routes
+    private var selectedReportCacheKey: String {
+        guard let report = state.selectedReport else { return "" }
+        return [
+            report.reportId,
+            report.threadId,
+            report.title,
+            report.summary,
+            report.priorityLabel,
+            report.authorName,
+            report.targetLabel,
+            report.timeLabel ?? "",
+            report.detailPlaceholderMessage,
+        ].joined(separator: "|")
     }
 
     private var reportTypeSelection: some View {

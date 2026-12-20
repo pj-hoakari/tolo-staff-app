@@ -2,6 +2,10 @@ import SwiftUI
 import SharedLogic
 
 struct InstructionsTabRootView: View {
+    private enum InstructionRoute: Hashable {
+        case detail(String)
+    }
+
     let state: InstructionsTabUiState
     let currentStaff: CurrentStaffUiModel
     var onInstructionSelected: (String) -> Void = { _ in }
@@ -9,8 +13,11 @@ struct InstructionsTabRootView: View {
     var onDetailClosed: () -> Void = {}
     var onLogout: () -> Void = {}
 
+    @State private var path: [InstructionRoute] = []
+    @State private var cachedInstruction: InstructionDetailUiModel?
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             InstructionListView(
                 featuredInstruction: state.featuredInstruction,
                 otherInstructions: state.otherInstructions,
@@ -27,26 +34,74 @@ struct InstructionsTabRootView: View {
                         .accessibilityIdentifier("auth_logout_button")
                 }
             }
-            .navigationDestination(
-                isPresented: Binding(
-                    get: { state.selectedInstruction != nil },
-                    set: { isPresented in
-                        if !isPresented {
-                            onDetailClosed()
-                        }
+            .navigationDestination(for: InstructionRoute.self) { route in
+                switch route {
+                case .detail:
+                    if let selectedInstruction = state.selectedInstruction ?? cachedInstruction {
+                        InstructionDetailView(
+                            instruction: selectedInstruction,
+                            onOpenThread: onThreadOpened
+                        )
+                        .navigationTitle("指示詳細")
+                        .navigationBarTitleDisplayMode(.inline)
+                    } else {
+                        ContentUnavailableView(
+                            "表示できる指示はありません",
+                            systemImage: "checklist"
+                        )
                     }
-                )
-            ) {
-                if let selectedInstruction = state.selectedInstruction {
-                    InstructionDetailView(
-                        instruction: selectedInstruction,
-                        onOpenThread: onThreadOpened
-                    )
-                    .navigationTitle("指示詳細")
-                    .navigationBarTitleDisplayMode(.inline)
                 }
             }
         }
+        .onChange(of: desiredRoutes, initial: true) { _, newRoutes in
+            if path != newRoutes {
+                path = newRoutes
+            }
+        }
+        .onChange(of: selectedInstructionCacheKey, initial: true) { _, _ in
+            if let instruction = state.selectedInstruction {
+                cachedInstruction = instruction
+            }
+        }
+        .onChange(of: path) { oldPath, newPath in
+            guard newPath.count < oldPath.count else { return }
+            let removedRoutes = oldPath.dropFirst(newPath.count).reversed()
+            for route in removedRoutes {
+                switch route {
+                case .detail:
+                    if state.selectedInstruction != nil {
+                        onDetailClosed()
+                    }
+                }
+            }
+        }
+    }
+
+    private var desiredRoutes: [InstructionRoute] {
+        if let instruction = state.selectedInstruction {
+            return [.detail(instruction.id)]
+        }
+        return []
+    }
+
+    private var selectedInstructionCacheKey: String {
+        guard let instruction = state.selectedInstruction else { return "" }
+        let lastThreadMessage = instruction.thread.last
+        return [
+            instruction.id,
+            instruction.threadId ?? "",
+            instruction.title,
+            instruction.body,
+            instruction.target.id,
+            instruction.target.displayName,
+            instruction.priorityLabel,
+            instruction.statusLabel,
+            instruction.locationLabel ?? "",
+            instruction.attachmentSummary ?? "",
+            String(instruction.thread.count),
+            lastThreadMessage?.id ?? "",
+            lastThreadMessage?.body ?? "",
+        ].joined(separator: "|")
     }
 }
 
