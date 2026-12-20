@@ -38,9 +38,10 @@ final class FirestoreDeliveryWatcher {
         let scope: OperationsScope
     }
 
-    private var runTask: Task<Void, Never>?
-    private var fallbackTask: Task<Void, Never>?
-    private var listener: ListenerRegistration?
+    nonisolated(unsafe) private var runTask: Task<Void, Never>?
+    nonisolated(unsafe) private var fallbackTask: Task<Void, Never>?
+    nonisolated(unsafe) private var listener: ListenerRegistration?
+    private var listenerGeneration = 0
     private var eventAccessExpiresAt: Date?
     private var activeEventId: String?
     private var isAppActive = false
@@ -49,7 +50,8 @@ final class FirestoreDeliveryWatcher {
     private var reportedConnectionStates: [String: Bool] = [:]
     private var lastRequestedConnectionStates: [String: Bool] = [:]
     private var pendingConnectionReports: [ConnectionReport] = []
-    private var connectionReportTask: Task<Void, Never>?
+    nonisolated(unsafe) private var connectionReportTask: Task<Void, Never>?
+    private var connectionReportGeneration = 0
 
     init(
         tokenIssuer: FirestoreTokenIssuer = KoinHelper().getFirestoreTokenIssuer(),
@@ -75,11 +77,12 @@ final class FirestoreDeliveryWatcher {
         refreshEventAccess: @escaping EventAccessRefresher
     ) {
         let eventId = eventId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !eventId.isEmpty else {
+        let tenantId = tenantId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !eventId.isEmpty, !tenantId.isEmpty, !eventId.contains("/") else {
             stop()
             return
         }
-        if activeEventId == eventId, runTask != nil {
+        if activeEventId == eventId, watchedScope?.tenantId == tenantId, runTask != nil {
             return
         }
 
@@ -119,6 +122,9 @@ final class FirestoreDeliveryWatcher {
         runTask = nil
         fallbackTask?.cancel()
         fallbackTask = nil
+        connectionReportTask?.cancel()
+        connectionReportTask = nil
+        connectionReportGeneration += 1
         listener?.remove()
         listener = nil
         eventAccessExpiresAt = nil
@@ -134,6 +140,7 @@ final class FirestoreDeliveryWatcher {
     deinit {
         runTask?.cancel()
         fallbackTask?.cancel()
+        connectionReportTask?.cancel()
         listener?.remove()
     }
 
@@ -238,12 +245,17 @@ final class FirestoreDeliveryWatcher {
         let (signals, continuation) = AsyncStream<Result<Void, Error>>.makeStream()
         var connected = false
         listener?.remove()
-        listener = Firestore.firestore()
+        listener = nil
+        listenerGeneration += 1
+        let generation = listenerGeneration
+        let registration = Firestore.firestore()
             .collection(Self.collectionName)
             .document(eventId)
             .addSnapshotListener { [weak self] snapshot, error in
                 Task { @MainActor in
-                    guard let self, self.activeEventId == eventId else { return }
+                    guard let self,
+                          self.activeEventId == eventId,
+                          self.listenerGeneration == generation else { return }
                     if let error {
                         self.setListenerConnected(false)
                         self.logger.warning(
@@ -265,10 +277,13 @@ final class FirestoreDeliveryWatcher {
                     self.notifier.onLatestDeliveryId(latestDeliveryId: latestDeliveryId)
                 }
             }
+        listener = registration
 
         defer {
-            listener?.remove()
-            listener = nil
+            registration.remove()
+            if listenerGeneration == generation {
+                listener = nil
+            }
             continuation.finish()
         }
 
@@ -324,17 +339,26 @@ final class FirestoreDeliveryWatcher {
 
     private func startConnectionReportLoopIfNeeded() {
         guard connectionReportTask == nil else { return }
+        connectionReportGeneration += 1
+        let generation = connectionReportGeneration
         connectionReportTask = Task { @MainActor [weak self] in
-            await self?.runConnectionReportLoop()
+            await self?.runConnectionReportLoop(generation: generation)
         }
     }
 
-    private func runConnectionReportLoop() async {
-        defer { connectionReportTask = nil }
+    private func runConnectionReportLoop(generation: Int) async {
+        defer {
+            if connectionReportGeneration == generation {
+                connectionReportTask = nil
+            }
+        }
         while !Task.isCancelled {
             guard !pendingConnectionReports.isEmpty else { return }
-            let report = pendingConnectionReports.removeFirst()
+            var report = pendingConnectionReports.removeFirst()
             let key = connectionScopeKey(report.scope)
+            if let latestScope = watchedScope, connectionScopeKey(latestScope) == key {
+                report = ConnectionReport(connected: report.connected, scope: latestScope)
+            }
             if reportedConnectionStates[key] == report.connected {
                 continue
             }
@@ -351,8 +375,16 @@ final class FirestoreDeliveryWatcher {
                 reportedConnectionStates[key] = report.connected
             } else {
                 reportedConnectionStates.removeValue(forKey: key)
+                guard let latestScope = watchedScope,
+                      connectionScopeKey(latestScope) == key else {
+                    lastRequestedConnectionStates.removeValue(forKey: key)
+                    continue
+                }
                 if !pendingConnectionReports.contains(where: { connectionScopeKey($0.scope) == key }) {
-                    pendingConnectionReports.insert(report, at: 0)
+                    pendingConnectionReports.insert(
+                        ConnectionReport(connected: report.connected, scope: latestScope),
+                        at: 0
+                    )
                 }
                 try? await Task.sleep(for: .seconds(5))
             }
