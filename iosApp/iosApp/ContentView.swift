@@ -10,6 +10,8 @@ struct ContentView: View {
     }
 }
 
+#if DEBUG
 #Preview {
-    ContentView()
+    UITestAppShellView()
 }
+#endif

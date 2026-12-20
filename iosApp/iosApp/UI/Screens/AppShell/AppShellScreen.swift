@@ -9,11 +9,11 @@ struct AppShellScreen: View {
     init(
         onLogout: @escaping () -> Void = {},
         onChangeTenant: @escaping () -> Void = {},
-        wrapper: AppShellViewModelWrapper = AppShellViewModelWrapper()
+        wrapper: @autoclosure @escaping () -> AppShellViewModelWrapper = AppShellViewModelWrapper()
     ) {
         self.onLogout = onLogout
         self.onChangeTenant = onChangeTenant
-        _wrapper = StateObject(wrappedValue: wrapper)
+        _wrapper = StateObject(wrappedValue: wrapper())
     }
 
     var body: some View {
