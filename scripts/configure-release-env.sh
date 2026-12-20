@@ -70,11 +70,25 @@ for var_name in "${INPUT_VARS[@]}"; do
   fi
 done
 
-# Java .properties escaping for values: escape backslashes and colons.
+# Java .properties escaping for values: escape backslashes and special
+# characters (:, =, #, !), and escape leading spaces so they are preserved.
 escape_properties() {
   local value="$1"
   value="${value//\\/\\\\}"
   value="${value//:/\\:}"
+  value="${value//=/\\=}"
+  value="${value//#/\\#}"
+  value="${value//!/\\!}"
+  local out=""
+  local i=0
+  local length=${#value}
+  while (( i < length )) && [[ "${value:$i:1}" == " " ]]; do
+    out+='\ '
+    i=$((i + 1))
+  done
+  if (( i > 0 )); then
+    value="$out${value:$i}"
+  fi
   printf '%s' "$value"
 }
 
