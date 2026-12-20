@@ -108,6 +108,126 @@ class EventAccessTokenRefresherTest {
     }
 
     @Test
+    fun `refreshes with a short delay when the initial access token is blank`() = runTest {
+        val now = 1_800_000_000L
+        val refreshedToken = jwtWithExpiry(now + 900)
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = "",
+            )
+        )
+        var refreshCount = 0
+        val refresher = EventAccessTokenRefresher(
+            session = session,
+            refreshAccessToken = { _, _ ->
+                refreshCount += 1
+                refreshedToken
+            },
+            nowEpochSeconds = { now },
+        )
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { refresher.run() }
+
+        advanceTimeBy(4_999)
+        runCurrent()
+        assertEquals(0, refreshCount)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, refreshCount)
+        assertEquals(refreshedToken, session.current.accessToken)
+    }
+
+    @Test
+    fun `token updates do not restart the refresh timer`() = runTest {
+        val now = 1_800_000_000L
+        val initialToken = jwtWithExpiry(now + 300)
+        val updatedToken = jwtWithExpiry(now + 900)
+        val refreshedToken = jwtWithExpiry(now + 1_800)
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = initialToken,
+            )
+        )
+        var refreshCount = 0
+        val refresher = EventAccessTokenRefresher(
+            session = session,
+            refreshAccessToken = { _, _ ->
+                refreshCount += 1
+                refreshedToken
+            },
+            nowEpochSeconds = { now },
+        )
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { refresher.run() }
+
+        advanceTimeBy(100_000)
+        runCurrent()
+        session.updateEventAccessToken(updatedToken)
+        advanceTimeBy(139_000)
+        runCurrent()
+        assertEquals(0, refreshCount)
+
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(1, refreshCount)
+        assertEquals(refreshedToken, session.current.accessToken)
+    }
+
+    @Test
+    fun `retry delay grows exponentially and is bounded`() = runTest {
+        val now = 1_800_000_000L
+        val token = jwtWithExpiry(now + 300)
+        val session = OperationsSession(
+            OperationsScope(
+                tenantId = "tenant-1",
+                eventId = "event-1",
+                accessToken = token,
+            )
+        )
+        var attempts = 0
+        val refresher = EventAccessTokenRefresher(
+            session = session,
+            refreshAccessToken = { _, _ ->
+                attempts += 1
+                error("temporary failure")
+            },
+            nowEpochSeconds = { now },
+            retryDelaySeconds = 5,
+            maxRetryDelaySeconds = 12,
+        )
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { refresher.run() }
+
+        advanceTimeBy(240_000)
+        runCurrent()
+        assertEquals(1, attempts)
+
+        advanceTimeBy(5_000)
+        runCurrent()
+        assertEquals(2, attempts)
+
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(3, attempts)
+
+        advanceTimeBy(11_999)
+        runCurrent()
+        assertEquals(3, attempts)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(4, attempts)
+
+        advanceTimeBy(11_999)
+        runCurrent()
+        assertEquals(4, attempts)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(5, attempts)
+    }
+
+    @Test
     fun `parses jwt expiry from base64url payload`() {
         assertEquals(1_800_000_000L, jwtExpiresAtEpochSeconds(jwtWithExpiry(1_800_000_000L)))
         assertEquals(null, jwtExpiresAtEpochSeconds("not-a-jwt"))

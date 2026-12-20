@@ -29,73 +29,77 @@ class EventAccessTokenRefresher(
     private val minimumRefreshDelaySeconds: Long = 5,
     private val retryDelaySeconds: Long = 5,
     private val defaultTokenLifetimeSeconds: Long = 15 * 60,
+    private val maxRetryDelaySeconds: Long = 300,
 ) {
     private val logger = AppLogger.withTag("EventAccessTokenRefresher")
 
     suspend fun run() {
         session.scope
-            .map { scope ->
-                ScopeSnapshot(
-                    tenantId = scope.tenantId,
-                    eventId = scope.eventId,
-                    accessToken = scope.accessToken,
-                )
-            }
+            .map { scope -> scope.tenantId to scope.eventId }
             .distinctUntilChanged()
-            .collectLatest { snapshot ->
-                if (!snapshot.isBound) {
+            .collectLatest { (tenantId, eventId) ->
+                if (tenantId.isBlank() || eventId.isBlank()) {
                     return@collectLatest
                 }
-                var currentToken = snapshot.accessToken
+                var currentToken = session.current.accessToken
                 var nextDelayMillis = refreshDelayMillis(currentToken)
+                var consecutiveFailures = 0
                 while (currentCoroutineContext().isActive) {
                     delay(nextDelayMillis)
                     try {
-                        val refreshed = refreshAccessToken(snapshot.tenantId, snapshot.eventId)
+                        val refreshed = refreshAccessToken(tenantId, eventId)
                         if (refreshed.isBlank()) {
                             logger.warn {
-                                "Event access token refresh returned a blank token: tenantId=${snapshot.tenantId}, eventId=${snapshot.eventId}"
+                                "Event access token refresh returned a blank token: tenantId=$tenantId, eventId=$eventId"
                             }
-                            nextDelayMillis = retryDelayMillis()
+                            consecutiveFailures += 1
+                            nextDelayMillis = retryDelayMillis(consecutiveFailures)
                             continue
                         }
                         currentToken = refreshed
+                        consecutiveFailures = 0
                         nextDelayMillis = refreshDelayMillis(currentToken)
                         session.updateEventAccessToken(refreshed)
                         logger.info {
-                            "Refreshed event access token: tenantId=${snapshot.tenantId}, eventId=${snapshot.eventId}"
+                            "Refreshed event access token: tenantId=$tenantId, eventId=$eventId"
                         }
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (throwable: Throwable) {
+                        consecutiveFailures += 1
+                        nextDelayMillis = retryDelayMillis(consecutiveFailures)
                         logger.warn(throwable) {
-                            "Failed to refresh event access token; retrying in ${retryDelaySeconds}s: tenantId=${snapshot.tenantId}, eventId=${snapshot.eventId}"
+                            "Failed to refresh event access token; retrying in ${nextDelayMillis / 1_000L}s: tenantId=$tenantId, eventId=$eventId"
                         }
-                        nextDelayMillis = retryDelayMillis()
                     }
                 }
             }
     }
 
     private fun refreshDelayMillis(token: String): Long {
+        if (token.isBlank()) {
+            return minimumRefreshDelaySeconds.coerceAtLeast(1) * 1_000L
+        }
         val expiresAt = jwtExpiresAtEpochSeconds(token)
         val delaySeconds = if (expiresAt == null) {
             defaultTokenLifetimeSeconds - refreshLeewaySeconds
         } else {
             expiresAt - nowEpochSeconds() - refreshLeewaySeconds
         }
-        return delaySeconds.coerceAtLeast(minimumRefreshDelaySeconds) * 1_000L
+        return delaySeconds.coerceAtLeast(minimumRefreshDelaySeconds).coerceAtLeast(1) * 1_000L
     }
 
-    private fun retryDelayMillis(): Long = retryDelaySeconds.coerceAtLeast(1) * 1_000L
-
-    private data class ScopeSnapshot(
-        val tenantId: String,
-        val eventId: String,
-        val accessToken: String,
-    ) {
-        val isBound: Boolean
-            get() = tenantId.isNotBlank() && eventId.isNotBlank()
+    private fun retryDelayMillis(consecutiveFailures: Int): Long {
+        val baseSeconds = retryDelaySeconds.coerceAtLeast(1)
+        val maxSeconds = maxRetryDelaySeconds.coerceAtLeast(baseSeconds)
+        val exponent = (consecutiveFailures - 1).coerceIn(0, 16)
+        val multiplier = 1L shl exponent
+        val delaySeconds = if (baseSeconds > maxSeconds / multiplier) {
+            maxSeconds
+        } else {
+            (baseSeconds * multiplier).coerceAtMost(maxSeconds)
+        }
+        return delaySeconds * 1_000L
     }
 }
 
