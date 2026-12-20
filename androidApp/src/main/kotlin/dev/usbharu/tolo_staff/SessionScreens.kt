@@ -79,7 +79,7 @@ internal class SessionAndroidViewModel(
             return
         }
         restoredTenantId = tenantId
-        oidcCoordinator.restore()
+        oidcCoordinator.restore(tenantId)
     }
 
     override fun onCleared() {

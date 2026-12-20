@@ -3,7 +3,8 @@ package dev.usbharu.tolo_staff
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Base64
+import dev.gitlive.firebase.Firebase
+import dev.gitlive.firebase.auth.auth
 import dev.usbharu.tolo_staff.auth.DpopKeyStore
 import dev.usbharu.tolo_staff.feature.auth.AuthFailure
 import dev.usbharu.tolo_staff.feature.auth.AuthRepository
@@ -12,6 +13,10 @@ import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import java.io.Closeable
 import java.net.HttpURLConnection
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +26,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import net.openid.appauth.AppAuthConfiguration
 import net.openid.appauth.AuthorizationException
 import net.openid.appauth.AuthorizationRequest
@@ -32,9 +43,57 @@ import net.openid.appauth.TokenRequest
 import net.openid.appauth.TokenResponse
 import net.openid.appauth.connectivity.ConnectionBuilder
 import net.openid.appauth.connectivity.DefaultConnectionBuilder
-import org.json.JSONObject
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+
+internal fun normalizeOidcEndpoint(url: String): String =
+    url.trim().substringBefore('?').substringBefore('#').trimEnd('/')
+
+internal fun isTokenEndpoint(
+    uri: String,
+    discoveredTokenEndpoint: String?,
+    issuerUrl: String?,
+): Boolean {
+    val normalized = normalizeOidcEndpoint(uri)
+    val discovered = discoveredTokenEndpoint
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::normalizeOidcEndpoint)
+    if (discovered != null) {
+        return normalized == discovered
+    }
+    val issuer = issuerUrl?.takeIf { it.isNotBlank() } ?: return false
+    return normalized == normalizeOidcEndpoint("${issuer.trimEnd('/')}/oauth2/token")
+}
+
+@OptIn(ExperimentalEncodingApi::class)
+internal fun subjectFromJwt(jwt: String): String? {
+    val payload = jwt.split('.').getOrNull(1)?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching {
+        val decoded = Base64.UrlSafe
+            .withPadding(Base64.PaddingOption.ABSENT_OPTIONAL)
+            .decode(payload)
+            .decodeToString()
+        Json.parseToJsonElement(decoded)
+            .jsonObject["sub"]
+            ?.jsonPrimitive
+            ?.contentOrNull
+            ?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+}
+
+internal fun tenantResource(tenantId: String, resourceBaseUrl: String): String =
+    "${resourceBaseUrl.trimEnd('/')}/tenants/$tenantId"
+
+internal fun eventResource(tenantId: String, eventId: String, resourceBaseUrl: String): String =
+    "${tenantResource(tenantId, resourceBaseUrl)}/events/$eventId"
+
+internal fun classifyTokenRefreshFailure(error: AuthorizationException?): AuthFailure {
+    if (error?.type == AuthorizationException.TYPE_OAUTH_TOKEN_ERROR) {
+        val oauthError = error.error?.lowercase()
+        if (oauthError != "server_error" && oauthError != "temporarily_unavailable") {
+            return AuthFailure.SESSION_EXPIRED
+        }
+    }
+    return AuthFailure.NETWORK
+}
 
 internal class AndroidOidcCoordinator(
     context: Context,
@@ -53,7 +112,21 @@ internal class AndroidOidcCoordinator(
     private val dpopKeyStore: DpopKeyStore,
 ) : Closeable {
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val refreshMutex = Mutex()
+    @Volatile
     private var restoreRefreshJob: Job? = null
+    @Volatile
+    private var serviceConfiguration: AuthorizationServiceConfiguration? = null
+    @Volatile
+    private var serviceConfigurationIssuer: String? = null
+    @Volatile
+    private var authorizationIssuerUrl: String? = null
+    @Volatile
+    private var authorizationTenantId: String? = null
+    @Volatile
+    private var activeTenantId: String? = null
+    @Volatile
+    private var closed = false
     private val connectionBuilder = ConnectionBuilder { uri ->
         val connection = openConnection(uri)
         if (isTokenEndpoint(uri)) {
@@ -70,49 +143,61 @@ internal class AndroidOidcCoordinator(
         .build()
     private val service = AuthorizationService(context, appAuthConfiguration)
     private val vault = AndroidAuthVault(context)
-    private var serviceConfiguration: AuthorizationServiceConfiguration? = null
-    private var serviceConfigurationIssuer: String? = null
-    private var authorizationIssuerUrl: String? = null
 
     init {
         restore()
     }
 
-    fun restore() {
+    fun restore(tenantId: String? = null) {
         restoreRefreshJob?.cancel()
+        restoreRefreshJob = null
+        activeTenantId = tenantId
         val urls = endpointProvider.current
         if (urls == null) {
             repository.restore(null)
             return
         }
-        val restored = vault.load(urls.issuerUrl)
-        if (restored == null) {
-            vault.clear()
-        }
         val now = System.currentTimeMillis() / 1000
-        repository.restore(restored, now)
-        if (
-            restored != null &&
-            restored.tenantExpiresAtEpochSeconds <= now &&
-            !restored.refreshToken.isNullOrBlank()
-        ) {
-            restoreRefreshJob = coroutineScope.launch {
-                try {
-                    refresh(restored)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Throwable) {
-                    if (isActive) {
-                        repository.fail(AuthFailure.SESSION_EXPIRED)
+        when (val result = vault.load(urls.issuerUrl, tenantId)) {
+            is LoadResult.Found -> {
+                val restored = result.tokens
+                repository.restore(restored, now)
+                if (
+                    restored.tenantExpiresAtEpochSeconds <= now &&
+                    !restored.refreshToken.isNullOrBlank()
+                ) {
+                    restoreRefreshJob = coroutineScope.launch {
+                        try {
+                            refresh(restored)
+                        } catch (cancellation: CancellationException) {
+                            throw cancellation
+                        } catch (_: Throwable) {
+                            // refresh() records the failure without wiping tokens on transient errors.
+                        }
                     }
                 }
+            }
+            LoadResult.NotFound,
+            LoadResult.Mismatch,
+            -> {
+                vault.clear()
+                repository.restore(null)
+            }
+            is LoadResult.Error -> {
+                // Transient KeyStore failures must not erase the stored session.
+                repository.restore(null)
             }
         }
     }
 
     fun beginAuthorization(tenantId: String, launch: (Intent) -> Unit) {
         restoreRefreshJob?.cancel()
+        restoreRefreshJob = null
         require(tenantId.isNotBlank()) { "tenantId must not be blank" }
+        if (closed) {
+            repository.fail(AuthFailure.CONFIGURATION)
+            return
+        }
         repository.startAuthorization()
         val urls = endpointProvider.current
         if (urls == null) {
@@ -121,7 +206,12 @@ internal class AndroidOidcCoordinator(
         }
         val issuer = Uri.parse(urls.issuerUrl)
         authorizationIssuerUrl = urls.issuerUrl
+        authorizationTenantId = tenantId
+        activeTenantId = tenantId
         AuthorizationServiceConfiguration.fetchFromIssuer(issuer, { configuration, error ->
+            if (closed) {
+                return@fetchFromIssuer
+            }
             if (configuration == null || error != null) {
                 repository.fail(AuthFailure.CONFIGURATION)
                 return@fetchFromIssuer
@@ -142,11 +232,21 @@ internal class AndroidOidcCoordinator(
                     )
                 )
                 .build()
-            launch(service.getAuthorizationRequestIntent(request))
+            try {
+                val intent = service.getAuthorizationRequestIntent(request)
+                launch(intent)
+            } catch (_: Throwable) {
+                if (!closed) {
+                    repository.fail(AuthFailure.CONFIGURATION)
+                }
+            }
         }, connectionBuilder)
     }
 
     fun handleAuthorizationResult(data: Intent?) {
+        if (closed) {
+            return
+        }
         if (data == null) {
             repository.fail(AuthFailure.CANCELLED)
             return
@@ -163,32 +263,52 @@ internal class AndroidOidcCoordinator(
             )
             return
         }
-        service.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, error ->
-            if (tokenResponse?.accessToken == null || error != null) {
+        try {
+            service.performTokenRequest(response.createTokenExchangeRequest()) { tokenResponse, error ->
+                if (closed) {
+                    return@performTokenRequest
+                }
+                val idToken = tokenResponse?.idToken?.takeIf { it.isNotBlank() }
+                if (error != null || tokenResponse?.accessToken.isNullOrBlank() || idToken == null) {
+                    repository.fail(AuthFailure.AUTHORIZATION)
+                    return@performTokenRequest
+                }
+                val subject = subjectFromJwt(idToken)
+                if (subject.isNullOrBlank()) {
+                    repository.fail(AuthFailure.AUTHORIZATION)
+                    return@performTokenRequest
+                }
+                val issuerUrl = authorizationIssuerUrl ?: endpointProvider.current?.issuerUrl
+                if (issuerUrl == null) {
+                    repository.fail(AuthFailure.CONFIGURATION)
+                    return@performTokenRequest
+                }
+                val tokens = tokenResponse.toAuthTokens(subject)
+                val saveResult = runCatching {
+                    vault.save(tokens, issuerUrl, authorizationTenantId ?: activeTenantId)
+                }
+                if (saveResult.isFailure) {
+                    repository.fail(AuthFailure.CONFIGURATION)
+                    return@performTokenRequest
+                }
+                repository.authenticate(tokens)
+            }
+        } catch (_: Throwable) {
+            if (!closed) {
                 repository.fail(AuthFailure.AUTHORIZATION)
-                return@performTokenRequest
             }
-            val subject = subjectFromJwt(tokenResponse.idToken ?: tokenResponse.accessToken.orEmpty())
-            if (subject.isNullOrBlank()) {
-                repository.fail(AuthFailure.AUTHORIZATION)
-                return@performTokenRequest
-            }
-            val tokens = tokenResponse.toAuthTokens(subject)
-            val issuerUrl = authorizationIssuerUrl ?: endpointProvider.current?.issuerUrl
-            if (issuerUrl == null) {
-                repository.fail(AuthFailure.CONFIGURATION)
-                return@performTokenRequest
-            }
-            vault.save(tokens, issuerUrl)
-            repository.authenticate(tokens)
         }
     }
 
     suspend fun exchangeEventAccess(tenantId: String, eventId: String): String {
+        activeTenantId = tenantId
         val urls = currentUrls()
         val tenantToken = ensureTenantToken()
         val configuration = configuration()
         return suspendCancellableCoroutine { continuation ->
+            if (!continuation.isActive) {
+                return@suspendCancellableCoroutine
+            }
             val request = TokenRequest.Builder(configuration, clientId)
                 .setGrantType(TOKEN_EXCHANGE_GRANT)
                 .setScope(scopes.filter { it.startsWith("events.") }.joinToString(" "))
@@ -201,14 +321,23 @@ internal class AndroidOidcCoordinator(
                     )
                 )
                 .build()
-            service.performTokenRequest(request) { response, error ->
-                val token = response?.accessToken
-                if (token.isNullOrBlank() || error != null) {
-                    continuation.resumeWithException(
-                        IllegalStateException(error?.message ?: "event token exchange failed")
-                    )
-                } else {
-                    continuation.resume(token)
+            try {
+                service.performTokenRequest(request) { response, error ->
+                    if (!continuation.isActive) {
+                        return@performTokenRequest
+                    }
+                    val token = response?.accessToken
+                    if (token.isNullOrBlank() || error != null) {
+                        continuation.resumeWithException(
+                            IllegalStateException(error?.message ?: "event token exchange failed")
+                        )
+                    } else {
+                        continuation.resume(token)
+                    }
+                }
+            } catch (throwable: Throwable) {
+                if (continuation.isActive) {
+                    continuation.resumeWithException(throwable)
                 }
             }
         }
@@ -216,21 +345,38 @@ internal class AndroidOidcCoordinator(
 
     suspend fun ensureTenantToken(): String {
         repository.validTenantAccessToken()?.let { return it }
-        val tokens = repository.currentTokens() ?: run {
-            repository.fail(AuthFailure.SESSION_EXPIRED)
-            throw IllegalStateException("OIDC session is missing")
+        return refreshMutex.withLock {
+            repository.validTenantAccessToken()?.let { return@withLock it }
+            val tokens = repository.currentTokens() ?: run {
+                repository.fail(AuthFailure.SESSION_EXPIRED)
+                throw IllegalStateException("OIDC session is missing")
+            }
+            refreshLocked(tokens)
         }
-        return refresh(tokens)
     }
 
     fun logout() {
         restoreRefreshJob?.cancel()
-        vault.clear()
+        restoreRefreshJob = null
+        runCatching { vault.clear() }
+        runCatching {
+            coroutineScope.launch {
+                runCatching { Firebase.auth.signOut() }
+            }
+        }
+        runCatching { dpopKeyStore.reset() }
+        activeTenantId = null
+        authorizationTenantId = null
         repository.logout()
     }
 
     override fun close() {
+        if (closed) {
+            return
+        }
+        closed = true
         restoreRefreshJob?.cancel()
+        restoreRefreshJob = null
         coroutineScope.cancel()
         service.dispose()
     }
@@ -244,12 +390,12 @@ internal class AndroidOidcCoordinator(
         }
     }
 
-    private fun isTokenEndpoint(uri: Uri): Boolean {
-        val issuer = endpointProvider.current?.issuerUrl ?: return false
-        val tokenEndpoint = "${issuer.trimEnd('/')}/oauth2/token"
-        val normalized = uri.toString().substringBefore('?').substringBefore('#').trimEnd('/')
-        return normalized == tokenEndpoint
-    }
+    private fun isTokenEndpoint(uri: Uri): Boolean =
+        isTokenEndpoint(
+            uri.toString(),
+            serviceConfiguration?.tokenEndpoint?.toString(),
+            endpointProvider.current?.issuerUrl,
+        )
 
     private fun currentUrls(): DeploymentUrls =
         endpointProvider.current ?: error("The stack URL has not been resolved yet")
@@ -260,50 +406,117 @@ internal class AndroidOidcCoordinator(
         return discovery()
     }
 
-    private suspend fun refresh(previous: AuthTokens): String {
+    private suspend fun refresh(previous: AuthTokens): String =
+        refreshMutex.withLock {
+            repository.validTenantAccessToken()?.let { return@withLock it }
+            refreshLocked(previous)
+        }
+
+    private suspend fun refreshLocked(previous: AuthTokens): String {
         val refreshToken = previous.refreshToken ?: run {
             repository.fail(AuthFailure.SESSION_EXPIRED)
             throw IllegalStateException("OIDC refresh token is missing")
         }
-        val configuration = configuration()
+        val configuration = try {
+            configuration()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (throwable: Throwable) {
+            repository.fail(AuthFailure.NETWORK)
+            throw throwable
+        }
         return suspendCancellableCoroutine { continuation ->
+            if (!continuation.isActive) {
+                return@suspendCancellableCoroutine
+            }
             val request = TokenRequest.Builder(configuration, clientId)
                 .setGrantType("refresh_token")
                 .setRefreshToken(refreshToken)
                 .build()
-            service.performTokenRequest(request) { response, error ->
-                if (!continuation.isActive) {
-                    return@performTokenRequest
+            try {
+                service.performTokenRequest(request) { response, error ->
+                    if (!continuation.isActive) {
+                        return@performTokenRequest
+                    }
+                    if (closed) {
+                        continuation.cancel()
+                        return@performTokenRequest
+                    }
+                    val accessToken = response?.accessToken
+                    if (response == null || accessToken.isNullOrBlank() || error != null) {
+                        repository.fail(classifyTokenRefreshFailure(error))
+                        continuation.resumeWithException(
+                            IllegalStateException(error?.message ?: "tenant token refresh failed")
+                        )
+                        return@performTokenRequest
+                    }
+                    val refreshedIdToken = response.idToken?.takeIf { it.isNotBlank() }
+                    if (refreshedIdToken != null) {
+                        val refreshedSubject = subjectFromJwt(refreshedIdToken)
+                        if (refreshedSubject.isNullOrBlank() || refreshedSubject != previous.subject) {
+                            repository.fail(AuthFailure.SESSION_EXPIRED)
+                            continuation.resumeWithException(
+                                IllegalStateException("refreshed ID token subject does not match the session")
+                            )
+                            return@performTokenRequest
+                        }
+                    }
+                    val tokens = response.toAuthTokens(previous.subject, previous)
+                    val saveResult = runCatching {
+                        vault.save(tokens, currentUrls().issuerUrl, activeTenantId)
+                    }
+                    if (saveResult.isFailure) {
+                        repository.fail(AuthFailure.CONFIGURATION)
+                        continuation.resumeWithException(
+                            IllegalStateException(
+                                "failed to persist refreshed OIDC tokens",
+                                saveResult.exceptionOrNull(),
+                            )
+                        )
+                        return@performTokenRequest
+                    }
+                    repository.updateTokens(tokens)
+                    continuation.resume(tokens.tenantAccessToken)
                 }
-                if (response?.accessToken == null || error != null) {
-                    repository.fail(AuthFailure.SESSION_EXPIRED)
-                    continuation.resumeWithException(
-                        IllegalStateException(error?.message ?: "tenant token refresh failed")
-                    )
-                    return@performTokenRequest
+            } catch (throwable: Throwable) {
+                if (continuation.isActive) {
+                    repository.fail(AuthFailure.NETWORK)
+                    continuation.resumeWithException(throwable)
                 }
-                val tokens = response.toAuthTokens(previous.subject, previous)
-                repository.updateTokens(tokens)
-                vault.save(tokens, currentUrls().issuerUrl)
-                continuation.resume(tokens.tenantAccessToken)
             }
         }
     }
 
     private suspend fun discovery(): AuthorizationServiceConfiguration =
         suspendCancellableCoroutine { continuation ->
+            if (!continuation.isActive) {
+                return@suspendCancellableCoroutine
+            }
             val issuerUrl = currentUrls().issuerUrl
-            AuthorizationServiceConfiguration.fetchFromIssuer(Uri.parse(issuerUrl), { configuration, error ->
-                if (configuration == null || error != null) {
-                    continuation.resumeWithException(
-                        IllegalStateException(error?.message ?: "OIDC discovery failed")
-                    )
-                } else {
-                    serviceConfiguration = configuration
-                    serviceConfigurationIssuer = issuerUrl
-                    continuation.resume(configuration)
+            try {
+                AuthorizationServiceConfiguration.fetchFromIssuer(
+                    Uri.parse(issuerUrl),
+                    { configuration, error ->
+                        if (!continuation.isActive || closed) {
+                            return@fetchFromIssuer
+                        }
+                        if (configuration == null || error != null) {
+                            continuation.resumeWithException(
+                                IllegalStateException(error?.message ?: "OIDC discovery failed")
+                            )
+                        } else {
+                            serviceConfiguration = configuration
+                            serviceConfigurationIssuer = issuerUrl
+                            continuation.resume(configuration)
+                        }
+                    },
+                    connectionBuilder,
+                )
+            } catch (throwable: Throwable) {
+                if (continuation.isActive) {
+                    continuation.resumeWithException(throwable)
                 }
-            }, connectionBuilder)
+            }
         }
 
     private fun TokenResponse.toAuthTokens(
@@ -319,19 +532,6 @@ internal class AndroidOidcCoordinator(
             subject = subject,
         )
     }
-
-    private fun tenantResource(tenantId: String, resourceBaseUrl: String): String =
-        "${resourceBaseUrl.trimEnd('/')}/tenants/$tenantId"
-
-    private fun eventResource(tenantId: String, eventId: String, resourceBaseUrl: String): String =
-        "${tenantResource(tenantId, resourceBaseUrl)}/events/$eventId"
-
-    private fun subjectFromJwt(jwt: String): String? = runCatching {
-        val payload = jwt.split('.')[1]
-        JSONObject(
-            String(Base64.decode(payload, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP))
-        ).getString("sub")
-    }.getOrNull()
 
     private companion object {
         const val TOKEN_EXCHANGE_GRANT = "urn:ietf:params:oauth:grant-type:token-exchange"
