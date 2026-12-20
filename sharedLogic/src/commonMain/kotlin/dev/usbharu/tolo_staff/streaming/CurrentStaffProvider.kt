@@ -29,6 +29,8 @@ interface CurrentStaffSession {
     fun selectStaff(staffId: String)
 
     fun updateAuthenticatedStaff(staffId: String, displayName: String, roleLabel: String?) = Unit
+
+    fun clear() = Unit
 }
 
 class AuthenticatedCurrentStaffSession : CurrentStaffSession {
@@ -50,6 +52,12 @@ class AuthenticatedCurrentStaffSession : CurrentStaffSession {
         _currentStaff.value = member
         _availableStaff.value = listOf(member)
         _isReady.value = true
+    }
+
+    override fun clear() {
+        _currentStaff.value = unknownCurrentStaffMember()
+        _availableStaff.value = emptyList()
+        _isReady.value = false
     }
 
     override fun selectStaff(staffId: String) = Unit

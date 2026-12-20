@@ -24,6 +24,8 @@ import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
 import dev.usbharu.tolo_staff.streaming.randomUuidString
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
+import org.koin.mp.KoinPlatform
+import kotlinx.coroutines.flow.MutableStateFlow
 
 val coreModule = module {
     single<DpopKeyStore> { createDpopKeyStore() }
@@ -60,7 +62,7 @@ val coreModule = module {
 
 object KoinInitializer {
     private val logger = AppLogger.withTag("KoinInitializer")
-    private var started = false
+    private val started = MutableStateFlow(false)
 
     fun start(scope: OperationsScope = OperationsScope()) {
         start(scope = scope, environment = defaultDeploymentEnvironment())
@@ -83,27 +85,39 @@ object KoinInitializer {
         authRepository: AuthRepository,
         deviceId: String = randomUuidString(),
     ) {
-        if (started) {
+        if (KoinPlatform.getKoinOrNull() != null) {
             logger.debug { "start skipped because Koin is already initialized" }
             return
         }
+        if (!started.compareAndSet(expect = false, update = true)) {
+            logger.debug { "start skipped because another start is already in progress" }
+            return
+        }
 
-        logger.info {
-            "Starting Koin modules for shared logic: environment=${environment.id}, eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}, tenantTokenBlank=${scope.tenantAccessToken.isBlank()}, eventTokenBlank=${scope.accessToken.isBlank()}, deviceId=$deviceId"
+        try {
+            if (KoinPlatform.getKoinOrNull() != null) {
+                logger.debug { "start skipped because Koin was initialized concurrently" }
+                return
+            }
+            logger.info {
+                "Starting Koin modules for shared logic: environment=${environment.id}, eventIdBlank=${scope.eventId.isBlank()}, tenantIdBlank=${scope.tenantId.isBlank()}, tenantTokenBlank=${scope.tenantAccessToken.isBlank()}, eventTokenBlank=${scope.accessToken.isBlank()}, deviceId=$deviceId"
+            }
+            startKoin {
+                modules(
+                    module {
+                        single { scope }
+                        single { environment }
+                        single { authRepository }
+                        single { InstallationDeviceId(deviceId) }
+                    },
+                    coreModule,
+                    platformModule(),
+                )
+            }
+            logger.info { "Koin started successfully" }
+        } catch (error: Throwable) {
+            started.value = false
+            throw error
         }
-        startKoin {
-            modules(
-                module {
-                    single { scope }
-                    single { environment }
-                    single { authRepository }
-                    single { InstallationDeviceId(deviceId) }
-                },
-                coreModule,
-                platformModule(),
-            )
-        }
-        started = true
-        logger.info { "Koin started successfully" }
     }
 }

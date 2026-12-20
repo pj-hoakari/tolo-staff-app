@@ -23,7 +23,11 @@ data class AuthTokens(
     val refreshToken: String? = null,
     val idToken: String? = null,
     val subject: String,
-)
+) {
+    override fun toString(): String =
+        "AuthTokens(tenantAccessToken=redacted, tenantExpiresAtEpochSeconds=$tenantExpiresAtEpochSeconds, " +
+            "refreshToken=${refreshToken?.let { "redacted" }}, idToken=${idToken?.let { "redacted" }}, subject=$subject)"
+}
 
 data class AuthUiState(
     val phase: AuthPhase = AuthPhase.RESTORING,

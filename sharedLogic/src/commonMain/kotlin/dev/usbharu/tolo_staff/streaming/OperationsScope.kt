@@ -12,6 +12,11 @@ data class OperationsScope(
 ) {
     val isBound: Boolean
         get() = eventId.isNotBlank() && tenantId.isNotBlank() && accessToken.isNotBlank()
+
+    override fun toString(): String =
+        "OperationsScope(eventId=$eventId, eventName=$eventName, tenantId=$tenantId, " +
+            "tenantAccessToken=redacted, accessToken=redacted, venueName=$venueName, " +
+            "eventStartsAtIso=$eventStartsAtIso, eventEndsAtIso=$eventEndsAtIso, isBound=$isBound)"
 }
 
 fun OperationsScope.eventGrpcMetadataProvider(): GrpcMetadataProvider =
