@@ -17,6 +17,7 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
@@ -380,5 +381,111 @@ class ConnectRpcClientTest {
         assertEquals("permission_denied", failure.code)
         assertEquals("missing event role", failure.message)
         assertEquals(403, failure.httpStatus)
+    }
+
+    @Test
+    fun `rejects non-proto successful responses before protobuf decoding`() = runTest {
+        val httpClient = HttpClient(
+            MockEngine {
+                respond(
+                    content = ByteReadChannel("<!DOCTYPE html><html><body>proxy login page</body></html>"),
+                    status = HttpStatusCode.OK,
+                    headers = headersOf(HttpHeaders.ContentType, "text/html"),
+                )
+            },
+        )
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            httpClient = httpClient,
+        )
+
+        val failure = assertFailsWith<ConnectRpcException> {
+            client.unary(
+                serviceFullName = "tolo.operation.v1.OperationControlService",
+                methodName = "ListReassignments",
+                request = ListReassignmentsRequest {},
+                requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+                responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+            )
+        }
+
+        assertEquals("internal", failure.code)
+        assertEquals(200, failure.httpStatus)
+        assertFalse(failure.message.orEmpty().contains("<html"))
+    }
+
+    @Test
+    fun `maps http error statuses when the error body is not json`() = runTest {
+        val expectedCodes = mapOf(
+            401 to "unauthenticated",
+            403 to "permission_denied",
+            404 to "unimplemented",
+            408 to "deadline_exceeded",
+            429 to "unavailable",
+            502 to "unavailable",
+            503 to "unavailable",
+            504 to "unavailable",
+        )
+        expectedCodes.forEach { (status, expectedCode) ->
+            val httpClient = HttpClient(
+                MockEngine {
+                    respond(
+                        content = ByteReadChannel("<!DOCTYPE html><html><body>gateway error $status</body></html>"),
+                        status = HttpStatusCode.fromValue(status),
+                        headers = headersOf(HttpHeaders.ContentType, "text/html"),
+                    )
+                },
+            )
+            val client = ConnectRpcClient(
+                gatewayUrl = "https://gateway.example",
+                httpClient = httpClient,
+            )
+
+            val failure = assertFailsWith<ConnectRpcException> {
+                client.unary(
+                    serviceFullName = "tolo.operation.v1.OperationControlService",
+                    methodName = "ListReassignments",
+                    request = ListReassignmentsRequest {},
+                    requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+                    responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+                )
+            }
+
+            assertEquals(expectedCode, failure.code)
+            assertEquals(status, failure.httpStatus)
+            assertFalse(failure.message.orEmpty().contains("<html"))
+            assertFalse(failure.message.orEmpty().contains("gateway error"))
+        }
+    }
+
+    @Test
+    fun `keeps a short plain text error body but maps the status code`() = runTest {
+        val httpClient = HttpClient(
+            MockEngine {
+                respond(
+                    content = ByteReadChannel("upstream overloaded"),
+                    status = HttpStatusCode.ServiceUnavailable,
+                    headers = headersOf(HttpHeaders.ContentType, "text/plain"),
+                )
+            },
+        )
+        val client = ConnectRpcClient(
+            gatewayUrl = "https://gateway.example",
+            httpClient = httpClient,
+        )
+
+        val failure = assertFailsWith<ConnectRpcException> {
+            client.unary(
+                serviceFullName = "tolo.operation.v1.OperationControlService",
+                methodName = "ListReassignments",
+                request = ListReassignmentsRequest {},
+                requestMarshaller = ListReassignmentsRequestInternal.MARSHALLER,
+                responseMarshaller = ListReassignmentsResponseInternal.MARSHALLER,
+            )
+        }
+
+        assertEquals("unavailable", failure.code)
+        assertEquals("upstream overloaded", failure.message)
+        assertEquals(503, failure.httpStatus)
     }
 }
