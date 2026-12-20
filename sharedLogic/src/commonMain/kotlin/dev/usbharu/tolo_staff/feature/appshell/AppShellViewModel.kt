@@ -438,7 +438,7 @@ class AppShellViewModel(
                     state.copy(
                         reportsTab = state.reportsTab.copy(
                             isSubmittingReport = false,
-                            reportSubmitErrorMessage = throwable.message ?: "報告の送信に失敗しました",
+                            reportSubmitErrorMessage = throwable.toUserFacingMessage("報告の送信に失敗しました"),
                         )
                     )
                 }
@@ -661,7 +661,7 @@ class AppShellViewModel(
                         contactsTab = state.contactsTab.copy(
                             selectedThread = restoredThread
                         ),
-                        errorMessage = throwable.message ?: "メッセージ送信に失敗しました",
+                        errorMessage = throwable.toUserFacingMessage("メッセージ送信に失敗しました"),
                     )
                 }
             }
@@ -754,7 +754,7 @@ class AppShellViewModel(
                     state.copy(
                         reportsTab = state.reportsTab.copy(
                             isLoadingRelatedReports = false,
-                            reportsErrorMessage = throwable.message ?: "関連報告の取得に失敗しました",
+                            reportsErrorMessage = throwable.toUserFacingMessage("関連報告の取得に失敗しました"),
                         )
                     )
                 }
@@ -897,7 +897,7 @@ class AppShellViewModel(
                 updateState {
                     it.copy(
                         isLoading = false,
-                        errorMessage = throwable.message ?: "ホーム情報の購読に失敗しました",
+                        errorMessage = throwable.toUserFacingMessage("ホーム情報の購読に失敗しました"),
                     )
                 }
             }
@@ -940,8 +940,15 @@ class AppShellViewModel(
             messages = messages,
             messagesByThreadUi = messagesByThreadUi,
         )
+        val resolvedPlacementName = projection.currentPlacementName
+            .ifBlank { projection.homeOverview.placementStatus.placementName }
+            .ifBlank { projection.homeOverview.placementName }
         val homeOverview = projection.homeOverview.copy(
-            placementStatus = resolvePlacementStatus(projection),
+            placementName = projection.homeOverview.placementName.ifBlank { resolvedPlacementName },
+            placementStatus = resolvePlacementStatus(
+                projection = projection,
+                placementName = resolvedPlacementName,
+            ),
             currentInstructionUnreadCount = 0,
             relatedContacts = contactModels.contactsTab.threads,
         )
@@ -959,7 +966,7 @@ class AppShellViewModel(
         }
         return AppShellSnapshot(
             homeOverview = homeOverview,
-            currentPlacementName = projection.currentPlacementName,
+            currentPlacementName = resolvedPlacementName,
             instructionsTab = instructionModels.instructionsTab.withInstructions(
                 instructions = instructionSummaries,
                 featuredInstructionId = homeOverview.currentInstructionId,
@@ -1026,7 +1033,7 @@ class AppShellViewModel(
                                 phase = previousPhase,
                             )
                         ),
-                        errorMessage = throwable.message ?: "配置ステータスの更新に失敗しました",
+                        errorMessage = throwable.toUserFacingMessage("配置ステータスの更新に失敗しました"),
                     )
                 }
             }
@@ -1035,9 +1042,12 @@ class AppShellViewModel(
 
     private fun resolvePlacementStatus(
         projection: dev.usbharu.tolo_staff.streaming.AppShellOperationsProjection,
+        placementName: String,
     ): PlacementStatusUiModel = withInternalState {
         val assignId = projection.currentAssignmentId
-        val placementName = projection.currentPlacementName
+        val normalizedPlacementName = placementName
+            .ifBlank { projection.homeOverview.placementStatus.placementName }
+            .ifBlank { projection.currentPlacementName }
         if (assignId != lastObservedPlacementAssignId) {
             placementPhaseOverridesByAssignId = placementPhaseOverridesByAssignId
                 .filterKeys { it == assignId }
@@ -1048,7 +1058,7 @@ class AppShellViewModel(
             placementPhaseOverridesByAssignId = emptyMap()
             return@withInternalState placementStatusFor(
                 assignId = null,
-                placementName = placementName,
+                placementName = normalizedPlacementName,
                 phase = serverPhase,
             )
         }
@@ -1064,7 +1074,7 @@ class AppShellViewModel(
         }
         placementStatusFor(
             assignId = assignId,
-            placementName = placementName,
+            placementName = normalizedPlacementName,
             phase = effectivePhase,
         )
     }
