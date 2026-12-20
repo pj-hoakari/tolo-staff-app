@@ -30,6 +30,7 @@ dependencies {
     }
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.process)
     implementation(libs.appauth.android)
     implementation(libs.koin.core)
 
