@@ -4,12 +4,13 @@ import SharedLogic
 @main
 struct iOSApp: App {
     init() {
+        #if DEBUG
         guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else {
             return
         }
+        #endif
         FirebaseBootstrap.configure()
         let authRepository = AuthRepository()
-        authRepository.restoreWithoutSession()
         KoinInitializer.shared.start(
             scope: OperationsScope(
                 eventId: "",

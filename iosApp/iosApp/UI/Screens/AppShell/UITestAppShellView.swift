@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import SwiftUI
 import SharedLogic
@@ -672,3 +673,4 @@ private enum UITestFixture {
         )
     }
 }
+#endif
