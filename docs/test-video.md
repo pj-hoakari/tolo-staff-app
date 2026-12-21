@@ -52,6 +52,16 @@ gh run download <run-id> -n ios-test-video
 gh run download <run-id> -n android-test-video
 ```
 
+## PR への動画リンクコメント
+
+`ios` / `android` ジョブの完了後、`comment-video-links` ジョブが pull request に動画リンクのコメントを投稿します。
+
+- 各プラットフォームの Artifact（`ios-test-video` / `android-test-video`）へのダウンロードリンクと、ジョブの結果を表示します。
+- テストが失敗した場合や片方の Artifact が生成されなかった場合も、`if: always()` でコメントを投稿します。Artifact が存在しないプラットフォームは「生成されませんでした」と表示します。
+- `workflow_dispatch` では pull request がないためコメントしません。
+- 同じ PR で再実行した場合は、`<!-- test-video-links -->` マーカーの付いた既存コメント（`github-actions[bot]` によるもの）を更新し、コメントを増やしません。
+- フォークからの pull request では `GITHUB_TOKEN` が読み取り専用になるため、コメントを投稿できません。
+
 ## テストが失敗した場合
 
 録画停止と Artifact アップロードは `if: always()` で実行されるため、テストが失敗しても録画ファイルは Artifact から確認できます。テスト自体の終了コードは保持され、テスト失敗時はジョブも失敗します。録画ファイルが作成されなかった場合や空だった場合もジョブを失敗させます。
