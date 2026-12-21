@@ -6,7 +6,12 @@ final class SampleScenarioTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        app.launchArguments = ["--uitesting"]
+        // Keep UI test assertions independent of the simulator's system language.
+        app.launchArguments = [
+            "--uitesting",
+            "-AppleLanguages", "(ja)",
+            "-AppleLocale", "ja_JP",
+        ]
         app.launch()
     }
 
