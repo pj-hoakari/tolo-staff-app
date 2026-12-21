@@ -104,11 +104,6 @@ fun ToloStaffAndroidContent(
             }
         }
 
-        BackHandler(
-            enabled = currentRoute != null && currentRoute != AppShellRoutes.HOME,
-            onBack = navigateBack,
-        )
-
         LaunchedEffect(targetRoute) {
             if (navController.currentDestination == null) {
                 return@LaunchedEffect
@@ -339,6 +334,12 @@ fun ToloStaffAndroidContent(
                         }
                     }
                 }
+                // Compose this after NavHost so this callback handles system back before
+                // NavHost's built-in back handling and keeps the UI state in sync with the route.
+                BackHandler(
+                    enabled = currentRoute != null && currentRoute != AppShellRoutes.HOME,
+                    onBack = navigateBack,
+                )
             }
         }
 

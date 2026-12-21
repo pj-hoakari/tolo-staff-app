@@ -572,3 +572,86 @@ jobs:
           name: android-test-video
           path: build/test-video/android/
           if-no-files-found: error
+
+  comment-video-links:
+    name: Comment video links on PR
+    needs: [ios, android]
+    if: |
+      always() &&
+      github.event_name == 'pull_request' &&
+      (needs.ios.result != 'skipped' || needs.android.result != 'skipped')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      - name: Comment video links on PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          IOS_RESULT: ${{ needs.ios.result }}
+          ANDROID_RESULT: ${{ needs.android.result }}
+        run: |
+          set -euo pipefail
+
+          run_url="$SERVER_URL/$REPO/actions/runs/$RUN_ID"
+          artifacts_json="$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100")"
+
+          artifact_url() {
+            local name="$1"
+            local id
+            id="$(printf '%s' "$artifacts_json" | jq -r --arg name "$name" '
+              [.artifacts[] | select(.name == $name)]
+              | sort_by(.created_at)
+              | if length > 0 then last.id else empty end
+            ')"
+            if [ -n "$id" ]; then
+              printf '%s' "$SERVER_URL/$REPO/actions/runs/$RUN_ID/artifacts/$id"
+            fi
+          }
+
+          format_platform() {
+            local label="$1"
+            local result="$2"
+            local artifact_name="$3"
+            local url
+            url="$(artifact_url "$artifact_name")"
+            printf -- '- %s (job: %s): ' "$label" "$result"
+            if [ -n "$url" ]; then
+              printf '[%s をダウンロード (動画 ZIP)](%s)\n' "$artifact_name" "$url"
+            else
+              printf '動画 Artifact は生成されませんでした\n'
+            fi
+          }
+
+          comment_body="<!-- test-video-links -->
+          ## テスト動画
+
+          Test Video ワークフローが完了しました。
+
+          $(format_platform 'iOS' "$IOS_RESULT" 'ios-test-video')
+          $(format_platform 'Android' "$ANDROID_RESULT" 'android-test-video')
+
+          [ワークフロー実行を開く]($run_url)
+
+          Artifact を展開すると mp4 ファイルを確認できます。"
+
+          existing_id="$(
+            gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100" \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | select(.body | contains("<!-- test-video-links -->")) | .id' \
+              | sed -n '1p'
+          )"
+
+          if [ -n "$existing_id" ]; then
+            gh api --method PATCH "repos/$REPO/issues/comments/$existing_id" \
+              -f "body=$comment_body" >/dev/null
+            echo "Updated existing PR comment: $existing_id"
+          else
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/comments" \
+              -f "body=$comment_body" >/dev/null
+            echo "Created PR comment on #$PR_NUMBER"
+          fi
