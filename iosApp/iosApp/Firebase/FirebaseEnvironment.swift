@@ -74,7 +74,7 @@ struct FirebaseEnvironment {
     private enum LocalDefaults {
         static let projectId = "demo-tolo"
         static let appId = "1:1234567890:ios:0123456789abcdef"
-        static let apiKey = "fake-api-key"
+        static let apiKey = "A-fake-api-key-for-local-emulators-only"
         static let senderId = "1234567890"
         static let emulatorHost = "127.0.0.1"
         static let firestorePort = 8081

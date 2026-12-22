@@ -15,7 +15,7 @@ final class SampleViewTests: XCTestCase {
 
         XCTAssertEqual(environment.projectId, "demo-tolo")
         XCTAssertEqual(environment.appId, "1:1234567890:ios:0123456789abcdef")
-        XCTAssertEqual(environment.apiKey, "fake-api-key")
+        XCTAssertEqual(environment.apiKey, "A-fake-api-key-for-local-emulators-only")
         XCTAssertEqual(environment.senderId, "1234567890")
         XCTAssertTrue(environment.useEmulator)
         XCTAssertEqual(environment.emulatorHost, "127.0.0.1")

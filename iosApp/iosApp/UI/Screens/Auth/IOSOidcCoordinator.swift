@@ -9,6 +9,7 @@ final class IOSOidcCoordinator: NSObject {
     private let repository: AuthRepository
     private let currentUrls: () -> DeploymentUrls?
     private let dpopKeyStore: DpopKeyStore
+    private let deviceTokenRegistrar: DeviceTokenRegistrar
     private let clientId = "tolo-staff-mobile"
     private let redirectUri = "dev.usbharu.tolostaff:/oauth2redirect"
     private let scopes = ["openid", "profile", "tenant.read", "events.read", "events.operate"]
@@ -37,11 +38,13 @@ final class IOSOidcCoordinator: NSObject {
     init(
         repository: AuthRepository = KoinHelper().getAuthRepository(),
         currentUrls: @escaping () -> DeploymentUrls? = { KoinHelper().getCurrentStackUrls() },
-        dpopKeyStore: DpopKeyStore = KoinHelper().getDpopKeyStore()
+        dpopKeyStore: DpopKeyStore = KoinHelper().getDpopKeyStore(),
+        deviceTokenRegistrar: DeviceTokenRegistrar = KoinHelper().getDeviceTokenRegistrar()
     ) {
         self.repository = repository
         self.currentUrls = currentUrls
         self.dpopKeyStore = dpopKeyStore
+        self.deviceTokenRegistrar = deviceTokenRegistrar
         super.init()
     }
 
@@ -197,6 +200,7 @@ final class IOSOidcCoordinator: NSObject {
         inFlightRefreshTask?.cancel()
         inFlightRefreshTask = nil
         activeTenantId = nil
+        deviceTokenRegistrar.unregister()
         vault.delete()
         dpopKeyStore.reset()
         try? Auth.auth().signOut()
