@@ -1,6 +1,6 @@
-# ToloStaff
+# tolo-staff-app
 
-Android / iOS のスタッフアプリ（Kotlin Multiplatform）。
+Android / iOS のスタッフアプリ ToloStaff（Kotlin Multiplatform）。
 
 ## ローカル起動
 
