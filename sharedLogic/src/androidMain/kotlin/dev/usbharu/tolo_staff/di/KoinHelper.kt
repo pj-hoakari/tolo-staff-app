@@ -8,6 +8,7 @@ import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.streaming.AppForegroundState
 import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
@@ -28,6 +29,8 @@ class KoinHelper : KoinComponent {
     fun getConnectionStateReporter(): ConnectionStateReporter = get()
 
     fun getAppForegroundState(): AppForegroundState = get()
+
+    fun getDeviceTokenRegistrar(): DeviceTokenRegistrar = get()
 
     fun getOperationsSession(): OperationsSession = get()
 }

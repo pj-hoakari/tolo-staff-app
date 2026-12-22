@@ -20,6 +20,7 @@ import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.runtime.StackUrlResolver
 import dev.usbharu.tolo_staff.streaming.ConnectCommunicationClient
 import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
 import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.GrpcDpopProofProvider
 import dev.usbharu.tolo_staff.streaming.GrpcBackedOperationsStreamDataSource
@@ -116,6 +117,15 @@ fun grpcOperationsModule(
                     }
                 ).deliveryCoordinationService
             },
+        )
+    }
+    single {
+        DeviceTokenRegistrar(
+            session = get(),
+            authRepository = get(),
+            deviceTokenService = get<ConnectClients>().tenant.deviceTokenService,
+            pushTokenProvider = get(),
+            deviceId = get<InstallationDeviceId>().value,
         )
     }
     single<EventRepository> { SessionEventRepository(session = get()) }

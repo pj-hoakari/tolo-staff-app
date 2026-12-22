@@ -8,6 +8,7 @@ import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.streaming.ConnectionStateReporter
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
 import dev.usbharu.tolo_staff.streaming.FirestoreOperationsChangeNotifier
 import dev.usbharu.tolo_staff.streaming.FirestoreTokenIssuer
 import dev.usbharu.tolo_staff.streaming.OperationsSession
@@ -34,6 +35,8 @@ class KoinHelper : KoinComponent {
     fun getFirestoreOperationsChangeNotifier(): FirestoreOperationsChangeNotifier = get()
 
     fun getConnectionStateReporter(): ConnectionStateReporter = get()
+
+    fun getDeviceTokenRegistrar(): DeviceTokenRegistrar = get()
 
     fun getOperationsSession(): OperationsSession = get()
 }

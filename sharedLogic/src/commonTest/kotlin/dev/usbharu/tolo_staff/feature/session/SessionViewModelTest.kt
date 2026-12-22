@@ -13,8 +13,11 @@ import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.EnvironmentCatalog
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
+import dev.usbharu.tolo_staff.streaming.FakePushTokenProvider
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsSession
+import dev.usbharu.tolo_staff.streaming.RecordingDeviceTokenService
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -672,6 +675,55 @@ class SessionViewModelTest {
         advanceUntilIdle()
 
         assertEquals(SessionPhase.AUTH_REQUIRED, viewModel.uiState.value.phase)
+        viewModel.clear()
+    }
+
+    @Test
+    fun `leaving the tenant unregisters the device while the tenant session is still bound`() = runTest {
+        val operationsSession = OperationsSession(OperationsScope())
+        val authRepository = authenticatedRepository()
+        val service = RecordingDeviceTokenService(operationsSession)
+        val provider = StackEndpointProvider()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val viewModel = SessionViewModel(
+            environment = EnvironmentCatalog.local(tenantUrl = ""),
+            tenantDirectory = FakeTenantDirectory(events = listOf(event("event-1", "One"))),
+            membershipDirectory = FakeMembershipDirectory(setOf("event-1")),
+            authRepository = authRepository,
+            currentStaffSession = AuthenticatedCurrentStaffSession(),
+            operationsSession = operationsSession,
+            endpointProvider = provider,
+            deviceTokenRegistrar = DeviceTokenRegistrar(
+                session = operationsSession,
+                authRepository = authRepository,
+                deviceTokenService = service,
+                pushTokenProvider = FakePushTokenProvider(),
+                deviceId = "device-1",
+                coroutineContext = dispatcher,
+            ),
+            coroutineContext = dispatcher,
+        )
+        viewModel.submitTenantUrl("https://first.trycloudflare.com")
+        advanceUntilIdle()
+
+        viewModel.showTenantInput()
+        viewModel.submitTenantUrl("https://first.trycloudflare.com")
+        advanceUntilIdle()
+
+        val expected = listOf(
+            "register device-1 fcm-1 as tenant-token",
+            "unregister device-1 as tenant-token",
+            "register device-1 fcm-2 as tenant-token",
+        )
+        assertEquals(expected, service.calls)
+
+        var gatewayAtUnregister: String? = null
+        service.onUnregister = { gatewayAtUnregister = provider.current?.gatewayUrl }
+        viewModel.submitTenantUrl("https://second.trycloudflare.com")
+        advanceUntilIdle()
+
+        assertEquals(expected + "unregister device-1 as tenant-token", service.calls)
+        assertEquals("https://first.trycloudflare.com", gatewayAtUnregister)
         viewModel.clear()
     }
 
