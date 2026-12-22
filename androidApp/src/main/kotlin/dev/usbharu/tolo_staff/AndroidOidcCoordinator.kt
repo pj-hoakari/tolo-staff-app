@@ -11,6 +11,7 @@ import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.auth.AuthTokens
 import dev.usbharu.tolo_staff.runtime.DeploymentUrls
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
 import java.io.Closeable
 import java.net.HttpURLConnection
 import kotlin.coroutines.resume
@@ -110,6 +111,7 @@ internal class AndroidOidcCoordinator(
     private val audience: String = "backend-api",
     private val repository: AuthRepository,
     private val dpopKeyStore: DpopKeyStore,
+    private val deviceTokenRegistrar: DeviceTokenRegistrar,
 ) : Closeable {
     private val coroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val refreshMutex = Mutex()
@@ -358,6 +360,7 @@ internal class AndroidOidcCoordinator(
     fun logout() {
         restoreRefreshJob?.cancel()
         restoreRefreshJob = null
+        deviceTokenRegistrar.unregister()
         runCatching { vault.clear() }
         runCatching {
             coroutineScope.launch {

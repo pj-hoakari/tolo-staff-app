@@ -2,6 +2,8 @@ package dev.usbharu.tolo_staff
 
 import android.app.Application
 import android.content.Context
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -112,11 +114,20 @@ class ToloStaffApplication : Application() {
             context = applicationContext,
             config = firebaseConfig(environment),
         )
+        NotificationManagerCompat.from(this).createNotificationChannel(
+            NotificationChannelCompat.Builder(
+                PROPOSALS_CHANNEL_ID,
+                NotificationManagerCompat.IMPORTANCE_HIGH,
+            )
+                .setName(getString(R.string.notification_channel_proposals))
+                .build()
+        )
         val authRepository = AuthRepository()
         KoinInitializer.start(
             scope = OperationsScope(),
             environment = environment,
             authRepository = authRepository,
+            pushTokenProvider = FirebasePushTokenProvider(applicationContext),
             deviceId = installationDeviceId(),
         )
         val foregroundState = KoinHelper().getAppForegroundState()
@@ -176,5 +187,6 @@ class ToloStaffApplication : Application() {
     private companion object {
         const val DEVICE_PREFERENCES_NAME = "tolo_staff_device"
         const val DEVICE_ID_KEY = "device_id"
+        const val PROPOSALS_CHANNEL_ID = "proposals"
     }
 }
