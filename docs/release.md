@@ -58,7 +58,7 @@ semver は使わず、Asia/Tokyo の日付とその日の連番で付ける。
 | `IOS_PROVISIONING_PROFILE_BASE64` | provisioning profile を base64 エンコードしたもの |
 | `IOS_PROVISIONING_PROFILE_NAME` | provisioning profile 名 |
 
-- iOS の provisioning profile は `dev.usbharu.tolostaff.ToloStaff` 用のものを用意する。
+- iOS の provisioning profile は `dev.usbharu.tolostaff.ToloStaff` 用のもので、Push Notifications を含むものを用意する。アプリが `aps-environment` entitlement を要求するため、含まない profile では署名に失敗する。App ID で Push Notifications を有効にした後に profile を作り直し、`IOS_PROVISIONING_PROFILE_BASE64` を更新する。
 - `.ipa` のエクスポート方法は任意のリポジトリ変数 `IOS_EXPORT_METHOD` で変更できる（既定は `release-testing`）。署名 identity は任意のリポジトリ変数 `IOS_CODE_SIGN_IDENTITY`（既定は `Apple Distribution`）。
 - `IOS_EXPORT_METHOD=debugging` かつ `IOS_CODE_SIGN_IDENTITY=Apple Development` の実機デバッグ配布では、Xcode-managed の開発用 provisioning profile に合わせて自動署名（`IOS_SIGNING_STYLE=automatic`）で archive / export する。インストールできるのは profile に登録された端末のみで、profile の有効期限に注意する。
 - 上記以外の配布用ビルドは手動署名（`IOS_SIGNING_STYLE=manual`）で、ExportOptions の `provisioningProfiles` に profile 名を指定する。

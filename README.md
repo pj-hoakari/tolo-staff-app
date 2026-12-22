@@ -121,6 +121,14 @@ gateway / issuer / resource base を明示する場合は、それぞれ `tolo.s
 
 `local.properties` と `iosApp/Configuration/Config.local.xcconfig` はどちらも git 管理外。実値や秘密値を書いてもコミットされないよう、`git status` を確認してからコミットする。
 
+## プッシュ通知
+
+アプリを閉じている間の提案の通知には FCM を使う。Firebase Emulator は FCM に対応していないため、受信を確認するには実在の Firebase プロジェクトの値を設定する。ダミーの設定ではトークンの取得に失敗してログに記録されるが、ログインや他の機能は使える。
+
+- Android: Google Play 開発者サービスが入った端末かエミュレータを使う。
+- iOS: Apple Developer で App ID `dev.usbharu.tolostaff.ToloStaff` の Push Notifications を有効にし、APNs 認証キーを Firebase コンソールの Cloud Messaging に登録する。
+- iOS の `TOLO_FIREBASE_API_KEY` は、`A` で始まる 39 文字でなければ起動時にクラッシュする。ローカルで Firebase Emulator だけを使う場合は空のままにする。
+
 ## テスト
 
 ```bash
