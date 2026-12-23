@@ -2,6 +2,7 @@ package dev.usbharu.tolo_staff
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import dev.usbharu.tolo_staff.feature.appshell.ContactTargetUiModel
 import dev.usbharu.tolo_staff.feature.appshell.PlacementPhase
 import org.junit.Assert.assertEquals
@@ -175,6 +177,30 @@ class ToloStaffAndroidContentTest {
 
         composeRule.onNodeWithTag("contact_new_thread_button").performClick()
         composeRule.onNodeWithTag("contact_target_selection").assertExists()
+
+        pressBack()
+        composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()
+    }
+
+    @Test
+    fun guestAnnouncementIsSentAndRevokedAfterConfirmation() {
+        setTestContent()
+
+        composeRule.onNodeWithTag("app_shell_tab_contacts").performClick()
+        composeRule.onNodeWithTag("guest_announcements_open").performClick()
+        composeRule.onNodeWithTag("guest_announcement_send_button").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("guest_announcement_input").performTextInput("開場しました")
+        composeRule.onNodeWithTag("guest_announcement_send_button").performClick()
+        composeRule.onNodeWithTag("guest_announcements_screen")
+            .performScrollToNode(hasTestTag("guest_announcement_guest-announcement-sent"))
+
+        composeRule.onNodeWithTag("guest_announcements_screen")
+            .performScrollToNode(hasTestTag("guest_announcement_guest-announcement-1"))
+        composeRule.onNodeWithTag("guest_announcement_revoke_guest-announcement-1").performClick()
+        composeRule.onNodeWithTag("guest_announcement_guest-announcement-1").assertExists()
+        composeRule.onNodeWithTag("guest_announcement_revoke_confirm_button").performClick()
+        composeRule.onNodeWithTag("guest_announcement_guest-announcement-1").assertDoesNotExist()
 
         pressBack()
         composeRule.onNodeWithText("現在のスレッドと新規連絡の開始").assertExists()

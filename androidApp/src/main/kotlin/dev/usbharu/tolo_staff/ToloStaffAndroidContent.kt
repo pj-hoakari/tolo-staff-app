@@ -73,6 +73,10 @@ fun ToloStaffAndroidContent(
     onContactTargetTypeSelected: (ContactTargetType) -> Unit = {},
     onContactDraftChanged: (String) -> Unit = {},
     onContactSendClicked: () -> Unit = {},
+    onGuestAnnouncementsOpened: () -> Unit = {},
+    onGuestAnnouncementDraftChanged: (String) -> Unit = {},
+    onGuestAnnouncementSendClicked: () -> Unit = {},
+    onGuestAnnouncementRevokeConfirmed: (String) -> Unit = {},
     onCurrentStaffSelected: (String) -> Unit = {},
     onLogout: () -> Unit = {},
     onChangeTenant: () -> Unit = {},
@@ -99,7 +103,8 @@ fun ToloStaffAndroidContent(
                 AppShellRoutes.REPORTS_DRAFT -> onReportBack()
                 AppShellRoutes.REPORTS_DETAIL -> onReportDetailClosed()
                 AppShellRoutes.CONTACTS_TARGET,
-                AppShellRoutes.CONTACTS_DETAIL -> onContactBackToList()
+                AppShellRoutes.CONTACTS_DETAIL,
+                AppShellRoutes.CONTACTS_GUEST_ANNOUNCEMENTS -> onContactBackToList()
                 else -> if (currentTab != AppTab.HOME) onTabSelected(AppTab.HOME)
             }
         }
@@ -309,6 +314,7 @@ fun ToloStaffAndroidContent(
                             ContactThreadListScreen(
                                 state = state.contactsTab,
                                 onThreadSelected = onContactThreadSelected,
+                                onGuestAnnouncementsOpened = onGuestAnnouncementsOpened,
                                 isLoading = state.isLoading,
                             )
                         }
@@ -331,6 +337,15 @@ fun ToloStaffAndroidContent(
                             } else {
                                 DetailUnavailableContent()
                             }
+                        }
+                        composable(AppShellRoutes.CONTACTS_GUEST_ANNOUNCEMENTS) {
+                            GuestAnnouncementsScreen(
+                                state = state.guestAnnouncements,
+                                onDraftChanged = onGuestAnnouncementDraftChanged,
+                                onSendClicked = onGuestAnnouncementSendClicked,
+                                onRevokeConfirmed = onGuestAnnouncementRevokeConfirmed,
+                                onRetry = onGuestAnnouncementsOpened,
+                            )
                         }
                     }
                 }
@@ -407,6 +422,7 @@ private fun appBarTitle(
         AppShellRoutes.CONTACTS_TARGET -> stringResource(R.string.contact_target_title)
         AppShellRoutes.CONTACTS_DETAIL -> state.contactsTab.selectedThread?.title
             ?: stringResource(R.string.contacts_title)
+        AppShellRoutes.CONTACTS_GUEST_ANNOUNCEMENTS -> stringResource(R.string.guest_announcements_title)
         else -> stringResource(R.string.app_name)
     }
 
