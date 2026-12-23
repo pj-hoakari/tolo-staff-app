@@ -654,6 +654,17 @@ private enum UITestFixture {
             instructionsTab: instructionsTab ?? makeInstructionsTab(selectedInstruction: nil),
             reportsTab: reportsTab ?? makeReportsTab(),
             contactsTab: contactsTab ?? makeContactsTab(),
+            guestAnnouncements: GuestAnnouncementsUiState(
+                isOpen: false,
+                announcements: [],
+                isLoading: false,
+                loadErrorMessage: nil,
+                draft: "",
+                isSending: false,
+                sendErrorMessage: nil,
+                revokingId: nil,
+                revokeErrorMessage: nil
+            ),
             isLoading: false,
             errorMessage: nil
         )

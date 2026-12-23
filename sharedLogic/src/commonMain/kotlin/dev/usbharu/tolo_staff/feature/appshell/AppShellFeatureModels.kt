@@ -1,5 +1,9 @@
 package dev.usbharu.tolo_staff.feature.appshell
 
+import dev.usbharu.tolo_staff.feature.guestannouncement.GuestAnnouncement
+import dev.usbharu.tolo_staff.streaming.MAX_STAFF_MESSAGE_CODE_POINTS
+import dev.usbharu.tolo_staff.streaming.unicodeCodePointCount
+
 enum class ContactTargetType {
     PLACE,
     ROLE,
@@ -161,3 +165,19 @@ data class ContactsTabUiState(
     val isChoosingTargetType: Boolean = false,
     val formerAssignments: List<FormerAssignmentUiModel> = emptyList(),
 )
+
+data class GuestAnnouncementsUiState(
+    val isOpen: Boolean = false,
+    val announcements: List<GuestAnnouncement> = emptyList(),
+    val isLoading: Boolean = false,
+    val loadErrorMessage: String? = null,
+    val draft: String = "",
+    val isSending: Boolean = false,
+    val sendErrorMessage: String? = null,
+    val revokingId: String? = null,
+    val revokeErrorMessage: String? = null,
+) {
+    val draftLength: Int = draft.trim().unicodeCodePointCount()
+    val maxDraftLength: Int = MAX_STAFF_MESSAGE_CODE_POINTS
+    val canSend: Boolean = !isSending && draftLength in 1..maxDraftLength
+}

@@ -191,6 +191,17 @@ final class AppShellViewModelWrapper: ObservableObject {
                 isChoosingTargetType: false,
                 formerAssignments: []
             ),
+            guestAnnouncements: GuestAnnouncementsUiState(
+                isOpen: false,
+                announcements: [],
+                isLoading: false,
+                loadErrorMessage: nil,
+                draft: "",
+                isSending: false,
+                sendErrorMessage: nil,
+                revokingId: nil,
+                revokeErrorMessage: nil
+            ),
             isLoading: true,
             errorMessage: nil
         )

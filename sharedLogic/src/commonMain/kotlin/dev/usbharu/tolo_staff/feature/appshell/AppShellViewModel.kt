@@ -2,6 +2,8 @@ package dev.usbharu.tolo_staff.feature.appshell
 
 import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.NoOpContactChatService
+import dev.usbharu.tolo_staff.feature.guestannouncement.GuestAnnouncementRepository
+import dev.usbharu.tolo_staff.feature.guestannouncement.NoOpGuestAnnouncementRepository
 import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.streaming.AuthenticatedCurrentStaffSession
 import dev.usbharu.tolo_staff.streaming.CurrentStaffSession
@@ -41,6 +43,7 @@ class AppShellViewModel(
     private val reportRepository: ReportRepository = NoOpReportRepository(),
     private val assignmentStatusService: AssignmentStatusService = NoOpAssignmentStatusService(),
     private val eventRepository: EventRepository = NoOpEventRepository(),
+    private val guestAnnouncementRepository: GuestAnnouncementRepository = NoOpGuestAnnouncementRepository(),
     coroutineContext: CoroutineContext = Dispatchers.Default
 ) : StateEffectViewModel<AppShellUiState, Unit>(
     initialState = buildInitialAppShellUiState(
@@ -55,6 +58,7 @@ class AppShellViewModel(
     private var overviewJob: Job? = null
     private var staffSessionJob: Job? = null
     private var reportLoadJob: Job? = null
+    private var guestAnnouncementsLoadJob: Job? = null
     private var observedStaffId: String? = null
     private var instructionDetailsById: Map<String, InstructionDetailUiModel> = emptyMap()
     private var contactDetailsById: Map<String, ContactThreadDetailUiModel> = emptyMap()
@@ -89,6 +93,10 @@ class AppShellViewModel(
                         lastObservedPlacementAssignId = null
                     }
                     readinessChanged to didChange
+                }
+
+                if (didChange || readinessChanged) {
+                    guestAnnouncementsLoadJob?.cancel()
                 }
 
                 updateState { state ->
@@ -504,7 +512,12 @@ class AppShellViewModel(
                     selectedThread = null,
                     isChoosingTargetType = false,
                     selectedTargetType = null,
-                )
+                ),
+                guestAnnouncements = state.guestAnnouncements.copy(
+                    isOpen = false,
+                    sendErrorMessage = null,
+                    revokeErrorMessage = null,
+                ),
             )
         }
     }
@@ -628,12 +641,124 @@ class AppShellViewModel(
         }
     }
 
+    fun onGuestAnnouncementsOpened() {
+        updateState { state ->
+            state.copy(
+                selectedTab = AppTab.CONTACTS,
+                guestAnnouncements = state.guestAnnouncements.copy(isOpen = true),
+            )
+        }
+        loadGuestAnnouncements()
+    }
+
+    fun onGuestAnnouncementDraftChanged(text: String) {
+        updateGuestAnnouncements { if (it.isSending) it else it.copy(draft = text) }
+    }
+
+    fun onGuestAnnouncementSendClicked() {
+        var draft: String? = null
+        updateGuestAnnouncements { announcements ->
+            draft = announcements.draft.takeIf { announcements.canSend }
+            if (draft == null) {
+                announcements
+            } else {
+                announcements.copy(isSending = true, sendErrorMessage = null)
+            }
+        }
+        val text = draft ?: return
+
+        viewModelScope.launch {
+            try {
+                val sent = guestAnnouncementRepository.send(text)
+                updateGuestAnnouncements { state ->
+                    state.copy(
+                        announcements = (listOf(sent) + state.announcements).distinctBy { it.id },
+                        draft = "",
+                        isSending = false,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) { "Failed to send guest announcement" }
+                updateGuestAnnouncements {
+                    it.copy(
+                        isSending = false,
+                        sendErrorMessage = throwable.toUserFacingMessage("ゲストへのお知らせの送信に失敗しました"),
+                    )
+                }
+            }
+            loadGuestAnnouncements()
+        }
+    }
+
+    fun onGuestAnnouncementRevokeConfirmed(announcementId: String) {
+        var shouldRevoke = false
+        updateGuestAnnouncements { announcements ->
+            shouldRevoke = announcements.revokingId == null
+            if (shouldRevoke) {
+                announcements.copy(revokingId = announcementId, revokeErrorMessage = null)
+            } else {
+                announcements
+            }
+        }
+        if (!shouldRevoke) return
+
+        viewModelScope.launch {
+            try {
+                guestAnnouncementRepository.revoke(announcementId)
+                updateGuestAnnouncements { state ->
+                    state.copy(
+                        announcements = state.announcements.filterNot { it.id == announcementId },
+                        revokingId = null,
+                    )
+                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) { "Failed to revoke guest announcement: announcementId=$announcementId" }
+                updateGuestAnnouncements {
+                    it.copy(
+                        revokingId = null,
+                        revokeErrorMessage = throwable.toUserFacingMessage("ゲストへのお知らせの取り下げに失敗しました"),
+                    )
+                }
+            }
+            loadGuestAnnouncements()
+        }
+    }
+
     override fun clear() {
         logger.trace { "Clearing AppShellViewModel subscriptions" }
         overviewJob?.cancel()
         staffSessionJob?.cancel()
         reportLoadJob?.cancel()
         super.clear()
+    }
+
+    private fun updateGuestAnnouncements(reducer: (GuestAnnouncementsUiState) -> GuestAnnouncementsUiState) {
+        updateState { it.copy(guestAnnouncements = reducer(it.guestAnnouncements)) }
+    }
+
+    private fun loadGuestAnnouncements() {
+        guestAnnouncementsLoadJob?.cancel()
+        updateGuestAnnouncements { it.copy(isLoading = true, loadErrorMessage = null) }
+        guestAnnouncementsLoadJob = viewModelScope.launch {
+            try {
+                val announcements = guestAnnouncementRepository.list()
+                updateGuestAnnouncements { it.copy(announcements = announcements, isLoading = false) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                logger.warn(throwable) { "Failed to load guest announcements" }
+                updateGuestAnnouncements {
+                    it.copy(
+                        isLoading = false,
+                        loadErrorMessage = throwable.toUserFacingMessage("ゲストへのお知らせの取得に失敗しました"),
+                    )
+                }
+            }
+        }
     }
 
     private fun loadRelatedReports(currentStaffId: String) {
