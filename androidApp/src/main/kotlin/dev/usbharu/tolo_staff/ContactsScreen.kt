@@ -33,6 +33,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ContactsTabUiState
 internal fun ContactThreadListScreen(
     state: ContactsTabUiState,
     onThreadSelected: (String) -> Unit,
+    onGuestAnnouncementsOpened: () -> Unit,
     isLoading: Boolean = false,
 ) {
     val activeThreads = remember(state.threads) {
@@ -51,6 +52,19 @@ internal fun ContactThreadListScreen(
                 title = stringResource(R.string.contacts_title),
                 description = stringResource(R.string.contacts_list_description),
             )
+        }
+        item {
+            SectionCard(
+                onClick = onGuestAnnouncementsOpened,
+                testTag = "guest_announcements_open",
+            ) {
+                GuestAudiencePill()
+                Text(stringResource(R.string.guest_announcements_title), fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.guest_announcements_row_description),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (isLoading && state.threads.isEmpty() && state.formerAssignments.isEmpty()) {
             item {

@@ -70,4 +70,19 @@
     <string name="contact_target_empty">選択できる宛先はありません</string>
     <string name="contact_thread_no_reply">この連絡は旧担当のため返信できません</string>
     <string name="contact_chat_send">送信</string>
+    <string name="guest_announcements_title">ゲストへのお知らせ</string>
+    <string name="guest_announcements_audience">ゲスト向け（一般公開）</string>
+    <string name="guest_announcements_row_description">来場者のゲストページに表示するお知らせを送信、取り下げます。</string>
+    <string name="guest_announcements_description">送信した内容は、来場者のゲストページに表示されます。スタッフへの連絡には使わないでください。送信と取り下げは、反映まで1分ほどかかることがあります。</string>
+    <string name="guest_announcement_input_label">ゲストに見せる文章</string>
+    <string name="guest_announcement_length_format">%1$d / %2$d 文字</string>
+    <string name="guest_announcement_send">ゲストに送信</string>
+    <string name="guest_announcement_sending">送信しています</string>
+    <string name="guest_announcements_sent_section">送信済みのお知らせ</string>
+    <string name="guest_announcements_empty">送信済みのお知らせはありません</string>
+    <string name="guest_announcements_retry">再読み込み</string>
+    <string name="guest_announcement_revoke">取り下げる</string>
+    <string name="guest_announcement_revoking">取り下げています</string>
+    <string name="guest_announcement_revoke_dialog_title">お知らせを取り下げますか？</string>
+    <string name="guest_announcement_revoke_dialog_message">来場者のゲストページに表示されなくなります。この操作は取り消せません。</string>
 </resources>

@@ -133,6 +133,26 @@ final class SampleScenarioTests: XCTestCase {
         tapBack()
         waitFor(element("contact_thread_list"))
 
+        element("guest_announcements_open").tap()
+        settle()
+        waitFor(element("guest_announcement_revoke_guest-announcement-1"))
+        attachScreenshot(name: "guest-announcements")
+        XCTAssertFalse(element("guest_announcement_send_button").isEnabled)
+        let announcementInput = element("guest_announcement_input")
+        announcementInput.tap()
+        announcementInput.typeText("Gate A is open")
+        element("guest_announcement_send_button").tap()
+        waitFor(app.staticTexts["Gate A is open"])
+        element("guest_announcement_revoke_guest-announcement-1").tap()
+        let revokeAlert = app.alerts.firstMatch
+        waitFor(revokeAlert)
+        attachScreenshot(name: "guest-announcement-revoke-confirmation")
+        revokeAlert.buttons["取り下げる"].tap()
+        settle()
+        XCTAssertFalse(element("guest_announcement_revoke_guest-announcement-1").exists)
+        tapBack()
+        waitFor(element("contact_thread_list"))
+
         // Back to home tab.
         tabBarButtons.element(boundBy: 0).tap()
         settle()

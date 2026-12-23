@@ -9,6 +9,10 @@ enum AppShellLocalization {
         String(format: String(localized: "app_shell_unread_count_format"), Int64(count))
     }
 
+    static func guestAnnouncementLength(count: Int, max: Int) -> String {
+        String(format: String(localized: "app_shell_guest_announcement_length_format"), Int64(count), Int64(max))
+    }
+
     static func targetAuthor(target: String, author: String) -> String {
         String(format: String(localized: "app_shell_target_author_format"), target, author)
     }

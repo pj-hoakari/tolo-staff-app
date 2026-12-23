@@ -6,6 +6,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ContactTargetUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ContactTargetType
 import dev.usbharu.tolo_staff.feature.appshell.ContactThreadDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ContactsTabUiState
+import dev.usbharu.tolo_staff.feature.appshell.GuestAnnouncementsUiState
 import dev.usbharu.tolo_staff.feature.appshell.InstructionDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionsTabUiState
 import dev.usbharu.tolo_staff.feature.appshell.ReportDetailUiModel
@@ -92,6 +93,13 @@ class AppShellRoutesTest {
                         target = ContactTargetUiModel("target", ContactTargetType.HEADQUARTERS, "All"),
                     ),
                 ),
+            ).navigationRoute(),
+        )
+        assertEquals(
+            AppShellRoutes.CONTACTS_GUEST_ANNOUNCEMENTS,
+            AppShellUiState(
+                selectedTab = AppTab.CONTACTS,
+                guestAnnouncements = GuestAnnouncementsUiState(isOpen = true),
             ).navigationRoute(),
         )
     }

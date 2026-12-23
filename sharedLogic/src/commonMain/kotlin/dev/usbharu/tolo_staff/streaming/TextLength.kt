@@ -18,6 +18,15 @@ fun String.unicodeCodePointCount(): Int {
     return count
 }
 
+internal fun normalizeStaffMessageBody(text: String): String {
+    val body = text.trim()
+    require(body.isNotEmpty()) { "メッセージを入力してください" }
+    require(body.unicodeCodePointCount() <= MAX_STAFF_MESSAGE_CODE_POINTS) {
+        "メッセージは${MAX_STAFF_MESSAGE_CODE_POINTS}文字以内で入力してください"
+    }
+    return body
+}
+
 private fun Char.isHighSurrogateChar(): Boolean = this in '\uD800'..'\uDBFF'
 
 private fun Char.isLowSurrogateChar(): Boolean = this in '\uDC00'..'\uDFFF'

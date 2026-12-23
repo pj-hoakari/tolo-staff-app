@@ -114,6 +114,22 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onContactSendClicked()
     }
 
+    func onGuestAnnouncementsOpened() {
+        viewModel.onGuestAnnouncementsOpened()
+    }
+
+    func onGuestAnnouncementDraftChanged(_ text: String) {
+        viewModel.onGuestAnnouncementDraftChanged(text: text)
+    }
+
+    func onGuestAnnouncementSendClicked() {
+        viewModel.onGuestAnnouncementSendClicked()
+    }
+
+    func onGuestAnnouncementRevokeConfirmed(_ announcementId: String) {
+        viewModel.onGuestAnnouncementRevokeConfirmed(announcementId: announcementId)
+    }
+
     deinit {
         stateTask?.cancel()
         viewModel.clear()
@@ -190,6 +206,17 @@ final class AppShellViewModelWrapper: ObservableObject {
                 selectedTargetType: nil,
                 isChoosingTargetType: false,
                 formerAssignments: []
+            ),
+            guestAnnouncements: GuestAnnouncementsUiState(
+                isOpen: false,
+                announcements: [],
+                isLoading: false,
+                loadErrorMessage: nil,
+                draft: "",
+                isSending: false,
+                sendErrorMessage: nil,
+                revokingId: nil,
+                revokeErrorMessage: nil
             ),
             isLoading: true,
             errorMessage: nil

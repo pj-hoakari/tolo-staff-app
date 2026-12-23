@@ -21,6 +21,7 @@ internal object AppShellRoutes {
     const val CONTACTS_LIST = "contacts/list"
     const val CONTACTS_TARGET = "contacts/target"
     const val CONTACTS_DETAIL = "contacts/detail"
+    const val CONTACTS_GUEST_ANNOUNCEMENTS = "contacts/guest-announcements"
 }
 
 internal data class AppShellTabItem(
@@ -56,6 +57,7 @@ internal fun AppShellUiState.navigationRoute(): String =
         AppTab.CONTACTS -> when {
             contactsTab.selectedThread != null -> AppShellRoutes.CONTACTS_DETAIL
             contactsTab.isChoosingTargetType -> AppShellRoutes.CONTACTS_TARGET
+            guestAnnouncements.isOpen -> AppShellRoutes.CONTACTS_GUEST_ANNOUNCEMENTS
             else -> AppShellRoutes.CONTACTS_LIST
         }
     }

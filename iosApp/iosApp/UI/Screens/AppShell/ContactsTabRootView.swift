@@ -5,9 +5,11 @@ struct ContactsTabRootView: View {
     private enum ContactRoute: Hashable {
         case targetSelection
         case thread(String)
+        case guestAnnouncements
     }
 
     let state: ContactsTabUiState
+    let guestAnnouncements: GuestAnnouncementsUiState
     let currentStaff: CurrentStaffUiModel
     var isLoading: Bool = false
     var onChangeTenant: () -> Void = {}
@@ -18,6 +20,10 @@ struct ContactsTabRootView: View {
     var onTargetTypeSelected: (ContactTargetType) -> Void = { _ in }
     var onDraftChanged: (String) -> Void = { _ in }
     var onSendClicked: () -> Void = {}
+    var onGuestAnnouncementsOpened: () -> Void = {}
+    var onGuestAnnouncementDraftChanged: (String) -> Void = { _ in }
+    var onGuestAnnouncementSendClicked: () -> Void = {}
+    var onGuestAnnouncementRevokeConfirmed: (String) -> Void = { _ in }
     var onLogout: () -> Void = {}
 
     @State private var path: [ContactRoute] = []
@@ -28,7 +34,8 @@ struct ContactsTabRootView: View {
             NavigationStack(path: $path) {
                 ContactThreadListView(
                     state: state,
-                    onThreadSelected: onThreadSelected
+                    onThreadSelected: onThreadSelected,
+                    onGuestAnnouncementsOpened: onGuestAnnouncementsOpened
                 )
                 .navigationTitle("app_shell_contacts_title")
                 .navigationBarTitleDisplayMode(.inline)
@@ -68,6 +75,16 @@ struct ContactsTabRootView: View {
                                 systemImage: "message"
                             )
                         }
+                    case .guestAnnouncements:
+                        GuestAnnouncementsView(
+                            state: guestAnnouncements,
+                            onDraftChanged: onGuestAnnouncementDraftChanged,
+                            onSendClicked: onGuestAnnouncementSendClicked,
+                            onRevokeConfirmed: onGuestAnnouncementRevokeConfirmed,
+                            onRetry: onGuestAnnouncementsOpened
+                        )
+                        .navigationTitle("app_shell_guest_announcements_title")
+                        .navigationBarTitleDisplayMode(.inline)
                     }
                 }
             }
@@ -100,6 +117,10 @@ struct ContactsTabRootView: View {
                     if state.selectedThread != nil {
                         onBackToList()
                     }
+                case .guestAnnouncements:
+                    if guestAnnouncements.isOpen {
+                        onBackToList()
+                    }
                 }
             }
         }
@@ -111,6 +132,9 @@ struct ContactsTabRootView: View {
         }
         if let thread = state.selectedThread {
             return [.thread(thread.id)]
+        }
+        if guestAnnouncements.isOpen {
+            return [.guestAnnouncements]
         }
         return []
     }
@@ -134,10 +158,15 @@ struct ContactsTabRootView: View {
 private struct ContactThreadListView: View {
     let state: ContactsTabUiState
     let onThreadSelected: (String) -> Void
+    let onGuestAnnouncementsOpened: () -> Void
 
     var body: some View {
         let currentThreads = state.threads.filter { !$0.isFormerAssignment }
         List {
+            Section {
+                guestAnnouncementsRow
+            }
+
             if currentThreads.isEmpty && state.formerAssignments.isEmpty {
                 Section {
                     Text("app_shell_no_contacts")
@@ -167,6 +196,24 @@ private struct ContactThreadListView: View {
             }
         }
         .accessibilityIdentifier("contact_thread_list")
+    }
+
+    private var guestAnnouncementsRow: some View {
+        Button(action: onGuestAnnouncementsOpened) {
+            VStack(alignment: .leading, spacing: 6) {
+                GuestAudienceBadge()
+                Text("app_shell_guest_announcements_title")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text("app_shell_guest_announcements_row_description")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("guest_announcements_open")
     }
 
     private func contactThreadRow(_ thread: ContactThreadSummaryUiModel) -> some View {

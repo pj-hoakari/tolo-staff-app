@@ -35,6 +35,7 @@ val coreModule = module {
             reportRepository = get(),
             assignmentStatusService = get(),
             eventRepository = get(),
+            guestAnnouncementRepository = get(),
         )
     }
     factory {

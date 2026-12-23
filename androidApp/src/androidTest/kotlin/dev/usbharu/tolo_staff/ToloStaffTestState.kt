@@ -14,6 +14,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ContactThreadDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ContactThreadSummaryUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ContactsTabUiState
 import dev.usbharu.tolo_staff.feature.appshell.CurrentStaffUiModel
+import dev.usbharu.tolo_staff.feature.appshell.GuestAnnouncementsUiState
 import dev.usbharu.tolo_staff.feature.appshell.InstructionDetailUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionSummaryUiModel
 import dev.usbharu.tolo_staff.feature.appshell.InstructionsTabUiState
@@ -26,6 +27,7 @@ import dev.usbharu.tolo_staff.feature.appshell.ReportsTabUiState
 import dev.usbharu.tolo_staff.feature.appshell.RelatedReportUiModel
 import dev.usbharu.tolo_staff.feature.appshell.ThreadMessageUiModel
 import dev.usbharu.tolo_staff.feature.appshell.placementStatusFor
+import dev.usbharu.tolo_staff.feature.guestannouncement.GuestAnnouncement
 
 internal class ToloStaffTestState(
     private var initialPlacementPhase: PlacementPhase = PlacementPhase.ACTIVE,
@@ -161,6 +163,15 @@ internal class ToloStaffTestState(
                 availableTargets = availableContactTargets ?: (
                     reportPlaces + listOf(
                         ContactTargetUiModel("user-1", ContactTargetType.USER, "佐藤", "本部")
+                    )
+                ),
+            ),
+            guestAnnouncements = GuestAnnouncementsUiState(
+                announcements = listOf(
+                    GuestAnnouncement(
+                        id = "guest-announcement-1",
+                        body = "北口が混雑しています。南口をご利用ください。",
+                        sentAtLabel = "2026-06-19T09:00:00Z",
                     )
                 ),
             ),
@@ -382,7 +393,8 @@ internal class ToloStaffTestState(
                         selectedThread = null,
                         isChoosingTargetType = false,
                         selectedTargetType = null,
-                    )
+                    ),
+                    guestAnnouncements = state.guestAnnouncements.copy(isOpen = false),
                 )
             },
             onContactNewThreadStarted = {
@@ -414,6 +426,30 @@ internal class ToloStaffTestState(
                 )
             },
             onContactSendClicked = {},
+            onGuestAnnouncementsOpened = {
+                state = state.copy(guestAnnouncements = state.guestAnnouncements.copy(isOpen = true))
+            },
+            onGuestAnnouncementDraftChanged = {
+                state = state.copy(guestAnnouncements = state.guestAnnouncements.copy(draft = it))
+            },
+            onGuestAnnouncementSendClicked = {
+                val guestAnnouncements = state.guestAnnouncements
+                state = state.copy(
+                    guestAnnouncements = guestAnnouncements.copy(
+                        announcements = listOf(
+                            GuestAnnouncement("guest-announcement-sent", guestAnnouncements.draft)
+                        ) + guestAnnouncements.announcements,
+                        draft = "",
+                    )
+                )
+            },
+            onGuestAnnouncementRevokeConfirmed = { id ->
+                state = state.copy(
+                    guestAnnouncements = state.guestAnnouncements.copy(
+                        announcements = state.guestAnnouncements.announcements.filterNot { it.id == id },
+                    )
+                )
+            },
             onCurrentStaffSelected = {},
             onLogout = onLogout,
         )

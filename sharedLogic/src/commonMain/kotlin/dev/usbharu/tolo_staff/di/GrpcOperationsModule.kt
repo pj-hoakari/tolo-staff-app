@@ -10,6 +10,8 @@ import dev.usbharu.tolo_staff.feature.auth.AuthRepository
 import dev.usbharu.tolo_staff.feature.contactchat.ContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.GrpcContactChatService
 import dev.usbharu.tolo_staff.feature.contactchat.GrpcContactChatWriter
+import dev.usbharu.tolo_staff.feature.guestannouncement.GrpcGuestAnnouncementRepository
+import dev.usbharu.tolo_staff.feature.guestannouncement.GuestAnnouncementRepository
 import dev.usbharu.tolo_staff.feature.session.SessionEventRepository
 import dev.usbharu.tolo_staff.feature.tenant.GrpcMembershipDirectory
 import dev.usbharu.tolo_staff.feature.tenant.GrpcTenantDirectory
@@ -116,6 +118,12 @@ fun grpcOperationsModule(
                     }
                 ).deliveryCoordinationService
             },
+        )
+    }
+    single<GuestAnnouncementRepository> {
+        GrpcGuestAnnouncementRepository(
+            eventClient = get<ConnectClients>().event,
+            session = get(),
         )
     }
     single<EventRepository> { SessionEventRepository(session = get()) }

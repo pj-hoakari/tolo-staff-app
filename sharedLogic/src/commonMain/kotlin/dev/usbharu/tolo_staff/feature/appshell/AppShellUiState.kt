@@ -11,6 +11,7 @@ data class AppShellUiState(
     val instructionsTab: InstructionsTabUiState = InstructionsTabUiState(),
     val reportsTab: ReportsTabUiState = ReportsTabUiState(),
     val contactsTab: ContactsTabUiState = ContactsTabUiState(),
+    val guestAnnouncements: GuestAnnouncementsUiState = GuestAnnouncementsUiState(),
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
 )
