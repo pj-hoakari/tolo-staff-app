@@ -273,6 +273,246 @@
         }
       }
     },
+    "app_shell_guest_announcement_input_label": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text shown to guests"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲストに見せる文章"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_length_format": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld characters"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld / %2$lld 文字"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_revoke": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り下げる"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_revoke_confirm_message": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will no longer appear on the visitors' guest page. This cannot be undone."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来場者のゲストページに表示されなくなります。この操作は取り消せません。"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_revoke_confirm_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdraw this announcement?"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お知らせを取り下げますか？"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_revoking": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Withdrawing"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取り下げています"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_send": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to guests"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲストに送信"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcement_sending": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信しています"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_audience": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For guests (public)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲスト向け（一般公開）"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you send appears on the visitors' guest page. Do not use it to contact staff. Sending and withdrawing can take about a minute to take effect."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信した内容は、来場者のゲストページに表示されます。スタッフへの連絡には使わないでください。送信と取り下げは、反映まで1分ほどかかることがあります。"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_empty": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sent announcements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みのお知らせはありません"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_retry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再読み込み"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_row_description": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send and withdraw announcements shown on the visitors' guest page."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来場者のゲストページに表示するお知らせを送信、取り下げます。"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_sent": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent announcements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信済みのお知らせ"
+          }
+        }
+      }
+    },
+    "app_shell_guest_announcements_title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guest announcements"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゲストへのお知らせ"
+          }
+        }
+      }
+    },
     "app_shell_home_event_card_title": {
       "localizations": {
         "en": {

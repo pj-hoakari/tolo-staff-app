@@ -44,7 +44,11 @@ struct AppShellScreen: View {
             onContactNewThreadStarted: wrapper.onContactNewThreadStarted,
             onContactTargetTypeSelected: wrapper.onContactTargetTypeSelected,
             onContactDraftChanged: wrapper.onContactDraftChanged,
-            onContactSendClicked: wrapper.onContactSendClicked
+            onContactSendClicked: wrapper.onContactSendClicked,
+            onGuestAnnouncementsOpened: wrapper.onGuestAnnouncementsOpened,
+            onGuestAnnouncementDraftChanged: wrapper.onGuestAnnouncementDraftChanged,
+            onGuestAnnouncementSendClicked: wrapper.onGuestAnnouncementSendClicked,
+            onGuestAnnouncementRevokeConfirmed: wrapper.onGuestAnnouncementRevokeConfirmed
         )
     }
 }
@@ -76,6 +80,10 @@ struct AppShellContentView: View {
     var onContactTargetTypeSelected: (ContactTargetType) -> Void = { _ in }
     var onContactDraftChanged: (String) -> Void = { _ in }
     var onContactSendClicked: () -> Void = {}
+    var onGuestAnnouncementsOpened: () -> Void = {}
+    var onGuestAnnouncementDraftChanged: (String) -> Void = { _ in }
+    var onGuestAnnouncementSendClicked: () -> Void = {}
+    var onGuestAnnouncementRevokeConfirmed: (String) -> Void = { _ in }
 
     @State private var selectedTab: AppTab = .home
     @State private var isShowingLogoutConfirmation = false
@@ -228,6 +236,7 @@ struct AppShellContentView: View {
                 tabContent {
                     ContactsTabRootView(
                         state: state.contactsTab,
+                        guestAnnouncements: state.guestAnnouncements,
                         currentStaff: state.currentStaff,
                         isLoading: state.isLoading,
                         onChangeTenant: onChangeTenant,
@@ -238,6 +247,10 @@ struct AppShellContentView: View {
                         onTargetTypeSelected: onContactTargetTypeSelected,
                         onDraftChanged: onContactDraftChanged,
                         onSendClicked: onContactSendClicked,
+                        onGuestAnnouncementsOpened: onGuestAnnouncementsOpened,
+                        onGuestAnnouncementDraftChanged: onGuestAnnouncementDraftChanged,
+                        onGuestAnnouncementSendClicked: onGuestAnnouncementSendClicked,
+                        onGuestAnnouncementRevokeConfirmed: onGuestAnnouncementRevokeConfirmed,
                         onLogout: requestLogout
                     )
                 }

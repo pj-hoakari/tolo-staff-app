@@ -114,6 +114,22 @@ final class AppShellViewModelWrapper: ObservableObject {
         viewModel.onContactSendClicked()
     }
 
+    func onGuestAnnouncementsOpened() {
+        viewModel.onGuestAnnouncementsOpened()
+    }
+
+    func onGuestAnnouncementDraftChanged(_ text: String) {
+        viewModel.onGuestAnnouncementDraftChanged(text: text)
+    }
+
+    func onGuestAnnouncementSendClicked() {
+        viewModel.onGuestAnnouncementSendClicked()
+    }
+
+    func onGuestAnnouncementRevokeConfirmed(_ announcementId: String) {
+        viewModel.onGuestAnnouncementRevokeConfirmed(announcementId: announcementId)
+    }
+
     deinit {
         stateTask?.cancel()
         viewModel.clear()

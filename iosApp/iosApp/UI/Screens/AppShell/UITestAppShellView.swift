@@ -245,7 +245,46 @@ struct UITestAppShellView: View {
                         isChoosingTargetType: state.contactsTab.isChoosingTargetType
                     )
                 )
+            },
+            onGuestAnnouncementsOpened: {
+                updateGuestAnnouncements()
+            },
+            onGuestAnnouncementDraftChanged: { text in
+                updateGuestAnnouncements(draft: text)
+            },
+            onGuestAnnouncementSendClicked: {
+                let sent = GuestAnnouncement(
+                    id: "guest-announcement-sent",
+                    body: state.guestAnnouncements.draft,
+                    sentAtLabel: "2026-06-19T09:30:00Z"
+                )
+                updateGuestAnnouncements(
+                    announcements: [sent] + state.guestAnnouncements.announcements,
+                    draft: ""
+                )
+            },
+            onGuestAnnouncementRevokeConfirmed: { announcementId in
+                updateGuestAnnouncements(
+                    announcements: state.guestAnnouncements.announcements.filter { $0.id != announcementId }
+                )
             }
+        )
+    }
+
+    private func updateGuestAnnouncements(
+        announcements: [GuestAnnouncement]? = nil,
+        draft: String? = nil
+    ) {
+        state = UITestFixture.makeState(
+            selectedTab: .contacts,
+            instructionsTab: state.instructionsTab,
+            reportsTab: state.reportsTab,
+            contactsTab: state.contactsTab,
+            guestAnnouncements: UITestFixture.makeGuestAnnouncements(
+                isOpen: true,
+                announcements: announcements ?? state.guestAnnouncements.announcements,
+                draft: draft ?? state.guestAnnouncements.draft
+            )
         )
     }
 
@@ -639,11 +678,36 @@ private enum UITestFixture {
         )
     }
 
+    static func makeGuestAnnouncements(
+        isOpen: Bool = false,
+        announcements: [GuestAnnouncement] = [
+            GuestAnnouncement(
+                id: "guest-announcement-1",
+                body: "北口が混雑しています。南口をご利用ください。",
+                sentAtLabel: "2026-06-19T09:00:00Z"
+            )
+        ],
+        draft: String = ""
+    ) -> GuestAnnouncementsUiState {
+        GuestAnnouncementsUiState(
+            isOpen: isOpen,
+            announcements: announcements,
+            isLoading: false,
+            loadErrorMessage: nil,
+            draft: draft,
+            isSending: false,
+            sendErrorMessage: nil,
+            revokingId: nil,
+            revokeErrorMessage: nil
+        )
+    }
+
     static func makeState(
         selectedTab: AppTab,
         instructionsTab: InstructionsTabUiState? = nil,
         reportsTab: ReportsTabUiState? = nil,
-        contactsTab: ContactsTabUiState? = nil
+        contactsTab: ContactsTabUiState? = nil,
+        guestAnnouncements: GuestAnnouncementsUiState = makeGuestAnnouncements()
     ) -> AppShellUiState {
         AppShellUiState(
             homeOverview: homeOverview,
@@ -654,17 +718,7 @@ private enum UITestFixture {
             instructionsTab: instructionsTab ?? makeInstructionsTab(selectedInstruction: nil),
             reportsTab: reportsTab ?? makeReportsTab(),
             contactsTab: contactsTab ?? makeContactsTab(),
-            guestAnnouncements: GuestAnnouncementsUiState(
-                isOpen: false,
-                announcements: [],
-                isLoading: false,
-                loadErrorMessage: nil,
-                draft: "",
-                isSending: false,
-                sendErrorMessage: nil,
-                revokingId: nil,
-                revokeErrorMessage: nil
-            ),
+            guestAnnouncements: guestAnnouncements,
             isLoading: false,
             errorMessage: nil
         )
