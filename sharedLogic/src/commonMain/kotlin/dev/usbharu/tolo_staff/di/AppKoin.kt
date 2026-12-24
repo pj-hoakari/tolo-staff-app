@@ -15,6 +15,7 @@ import dev.usbharu.tolo_staff.streaming.InstallationDeviceId
 import dev.usbharu.tolo_staff.streaming.OperationsScope
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepository
 import dev.usbharu.tolo_staff.streaming.OperationsOverviewRepositoryImpl
+import dev.usbharu.tolo_staff.streaming.PushTokenProvider
 import dev.usbharu.tolo_staff.streaming.randomUuidString
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -47,6 +48,7 @@ val coreModule = module {
             operationsSession = get(),
             endpointProvider = get(),
             stackUrlResolver = get(),
+            deviceTokenRegistrar = getOrNull(),
         )
     }
 }
@@ -55,18 +57,27 @@ object KoinInitializer {
     private val logger = AppLogger.withTag("KoinInitializer")
     private val started = MutableStateFlow(false)
 
-    fun start(scope: OperationsScope = OperationsScope()) {
-        start(scope = scope, environment = defaultDeploymentEnvironment())
+    fun start(
+        scope: OperationsScope = OperationsScope(),
+        pushTokenProvider: PushTokenProvider,
+    ) {
+        start(
+            scope = scope,
+            environment = defaultDeploymentEnvironment(),
+            pushTokenProvider = pushTokenProvider,
+        )
     }
 
     fun start(
         scope: OperationsScope,
         environment: DeploymentEnvironment,
+        pushTokenProvider: PushTokenProvider,
     ) {
         start(
             scope = scope,
             environment = environment,
             authRepository = AuthRepository().apply { restoreWithoutSession() },
+            pushTokenProvider = pushTokenProvider,
         )
     }
 
@@ -74,6 +85,7 @@ object KoinInitializer {
         scope: OperationsScope,
         environment: DeploymentEnvironment,
         authRepository: AuthRepository,
+        pushTokenProvider: PushTokenProvider,
         deviceId: String = randomUuidString(),
     ) {
         if (KoinPlatform.getKoinOrNull() != null) {
@@ -100,6 +112,7 @@ object KoinInitializer {
                         single { environment }
                         single { authRepository }
                         single { InstallationDeviceId(deviceId) }
+                        single { pushTokenProvider }
                     },
                     coreModule,
                     platformModule(),

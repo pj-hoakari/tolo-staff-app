@@ -3,6 +3,8 @@ import SharedLogic
 
 @main
 struct iOSApp: App {
+    @UIApplicationDelegateAdaptor(PushNotificationAppDelegate.self) private var appDelegate
+
     init() {
         #if DEBUG
         guard !ProcessInfo.processInfo.arguments.contains("--uitesting") else {
@@ -24,6 +26,7 @@ struct iOSApp: App {
             ),
             environment: Self.deploymentEnvironment,
             authRepository: authRepository,
+            pushTokenProvider: FirebasePushTokenProvider(),
             deviceId: Self.installationDeviceId
         )
     }

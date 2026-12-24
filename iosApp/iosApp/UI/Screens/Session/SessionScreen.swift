@@ -74,6 +74,10 @@ struct SessionRootView: View {
                 wrapper.failEventExchange(error.localizedDescription)
             }
         }
+        .task(id: wrapper.state.phase == .ready) {
+            guard wrapper.state.phase == .ready else { return }
+            await PushNotificationAppDelegate.requestAuthorization()
+        }
         .onChange(of: wrapper.state.tenantResolved, initial: true) { _, resolved in
             guard resolved else { return }
             auth.restore(tenantId: wrapper.state.tenantId)

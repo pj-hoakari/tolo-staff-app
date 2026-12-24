@@ -1,6 +1,8 @@
 package dev.usbharu.tolo_staff
 
+import android.Manifest
 import android.content.Context
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -101,6 +103,7 @@ internal fun sessionAndroidViewModelFactory(context: Context): ViewModelProvider
                     endpointProvider = koin.getStackEndpointProvider(),
                     repository = koin.getAuthRepository(),
                     dpopKeyStore = koin.getDpopKeyStore(),
+                    deviceTokenRegistrar = koin.getDeviceTokenRegistrar(),
                 ),
                 operationsSession = koin.getOperationsSession(),
             )
@@ -120,6 +123,16 @@ internal fun ToloStaffAndroidRoot() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         oidcCoordinator.handleAuthorizationResult(result.data)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) {}
+
+    LaunchedEffect(state.phase) {
+        if (state.phase == SessionPhase.READY && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     val tenantResolved = state.tenantId.isNotBlank()

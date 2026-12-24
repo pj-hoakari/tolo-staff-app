@@ -8,6 +8,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import kotlinx.rpc.internal.utils.InternalRpcApi
 import tolo.graph.v1.*
+import tolo.notification.v1.*
 import tolo.operation.v1.*
 import tolo.realtime.v1.*
 import tolo.relation.v1.*
@@ -74,6 +75,9 @@ open class ConnectCommunicationClient private constructor(
     }
     open val graphAuthoringService: GraphAuthoringService by lazy {
         ConnectGraphAuthoringService(rpc)
+    }
+    open val deviceTokenService: DeviceTokenService by lazy {
+        ConnectDeviceTokenService(rpc)
     }
 
     fun close() {
@@ -557,5 +561,31 @@ private class ConnectGraphAuthoringService(
 
     private companion object {
         const val SERVICE = "tolo.graph.v1.GraphAuthoringService"
+    }
+}
+
+private class ConnectDeviceTokenService(
+    private val rpc: ConnectRpcClient,
+) : DeviceTokenService {
+    override suspend fun registerDeviceToken(message: RegisterDeviceTokenRequest): RegisterDeviceTokenResponse =
+        rpc.unary(
+            SERVICE,
+            "RegisterDeviceToken",
+            message,
+            RegisterDeviceTokenRequestInternal.MARSHALLER,
+            RegisterDeviceTokenResponseInternal.MARSHALLER,
+        )
+
+    override suspend fun unregisterDeviceToken(message: UnregisterDeviceTokenRequest): UnregisterDeviceTokenResponse =
+        rpc.unary(
+            SERVICE,
+            "UnregisterDeviceToken",
+            message,
+            UnregisterDeviceTokenRequestInternal.MARSHALLER,
+            UnregisterDeviceTokenResponseInternal.MARSHALLER,
+        )
+
+    private companion object {
+        const val SERVICE = "tolo.notification.v1.DeviceTokenService"
     }
 }

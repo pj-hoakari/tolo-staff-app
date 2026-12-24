@@ -9,6 +9,7 @@ import dev.usbharu.tolo_staff.logging.AppLogger
 import dev.usbharu.tolo_staff.runtime.DeploymentEnvironment
 import dev.usbharu.tolo_staff.runtime.StackEndpointProvider
 import dev.usbharu.tolo_staff.runtime.StackUrlResolver
+import dev.usbharu.tolo_staff.streaming.DeviceTokenRegistrar
 import dev.usbharu.tolo_staff.streaming.OperationsSession
 import dev.usbharu.tolo_staff.viewmodel.StateEffectViewModel
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,7 @@ class SessionViewModel(
         runCatching { environment.resolveUrls() }.getOrNull(),
     ),
     private val stackUrlResolver: StackUrlResolver = StackUrlResolver(),
+    private val deviceTokenRegistrar: DeviceTokenRegistrar? = null,
     coroutineContext: CoroutineContext = Dispatchers.Default,
 ) : StateEffectViewModel<SessionUiState, Unit>(
     initialState = SessionUiState(
@@ -81,6 +83,7 @@ class SessionViewModel(
         tenantResolved = false
         loadedSubject = null
         currentStaffSession.clear()
+        deviceTokenRegistrar?.unregister()
         operationsSession.clear()
         updateState {
             it.copy(
@@ -301,8 +304,6 @@ class SessionViewModel(
                     (previousUrls.gatewayUrl != urls.gatewayUrl ||
                         previousUrls.issuerUrl != urls.issuerUrl ||
                         previousUrls.resourceBaseUrl != urls.resourceBaseUrl)
-                endpointProvider.update(urls)
-                stackResolved = true
                 var sessionDiscarded = false
                 if (stackChanged) {
                     logger.info {
@@ -311,6 +312,8 @@ class SessionViewModel(
                     discardSessionForNewTarget()
                     sessionDiscarded = true
                 }
+                endpointProvider.update(urls)
+                stackResolved = true
                 val tenant = tenantDirectory.resolveTenant(urls.tenantSubdomain)
                 tenantResolved = true
                 if (!sessionDiscarded &&
@@ -358,6 +361,7 @@ class SessionViewModel(
         loadJob = null
         loadedSubject = null
         currentStaffSession.clear()
+        deviceTokenRegistrar?.unregister()
         operationsSession.clear()
         authRepository.logout()
     }
