@@ -22,7 +22,7 @@ navigationCompose = "2.10.2"
 skie = "0.10.17"
 kotlinx-rpc = "0.11.0-grpc-191"
 grpc = "1.86.0"
-ktor = "3.6.2"
+ktor = "3.6.3"
 
 [libraries]
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
